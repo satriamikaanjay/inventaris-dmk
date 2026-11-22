@@ -11,18 +11,19 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object ApiClient {
+    const val DEFAULT_PRODUCTION_URL = "https://inventarisdmk.cu.ma/api/"
     const val DEFAULT_HOST_IP = "192.168.1.117"
     const val DEFAULT_APACHE_URL = "http://$DEFAULT_HOST_IP/INVENTARIS-DMK/public/api/"
     const val DEFAULT_ARTISAN_URL = "http://$DEFAULT_HOST_IP:8000/api/"
     const val LOCALHOST_USB_URL = "http://127.0.0.1:8000/api/"
     const val DEFAULT_TUNNEL_URL = "https://category-namespace-floating-obtaining.trycloudflare.com/INVENTARIS-DMK/public/api/"
-    const val DEFAULT_BASE_URL = DEFAULT_TUNNEL_URL
+    const val DEFAULT_BASE_URL = DEFAULT_PRODUCTION_URL
 
     private const val PREF_NAME = "ApiClientPrefs"
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_CUSTOM_LOCKED = "custom_locked"
     private const val KEY_DEFAULT_URL_VERSION = "default_url_version"
-    private const val CURRENT_DEFAULT_URL_VERSION = 3
+    private const val CURRENT_DEFAULT_URL_VERSION = 4
 
     @Volatile
     private var currentBaseUrl: String = DEFAULT_BASE_URL
@@ -162,6 +163,7 @@ object ApiClient {
             val port = parsed.port
             val isApache = url.contains("/INVENTARIS-DMK/public", ignoreCase = true)
             when {
+                host.contains("inventarisdmk.cu.ma", ignoreCase = true) -> "inventarisdmk.cu.ma (Online)"
                 scheme.equals("https", ignoreCase = true) -> "$host (HTTPS)"
                 port > 0 && port != 80 && port != 443 -> "$host:$port"
                 isApache -> "$host (Apache)"
@@ -180,6 +182,12 @@ object ApiClient {
         }
     }
 
+    fun isIpv4(host: String): Boolean {
+        val parts = host.split(".")
+        if (parts.size != 4) return false
+        return parts.all { it.toIntOrNull() in 0..255 }
+    }
+
     fun normalizeBaseUrl(rawInput: String, preferArtisanPortIfNoPath: Boolean = false): String {
         var cleaned = rawInput.trim()
         if (cleaned.isEmpty()) return DEFAULT_BASE_URL
@@ -187,7 +195,12 @@ object ApiClient {
         if (!cleaned.startsWith("http://", ignoreCase = true) &&
             !cleaned.startsWith("https://", ignoreCase = true)
         ) {
-            cleaned = "http://$cleaned"
+            val hostPart = cleaned.substringBefore("/").substringBefore(":")
+            cleaned = if (isIpv4(hostPart)) {
+                "http://$cleaned"
+            } else {
+                "https://$cleaned"
+            }
         }
 
         val uri = try {
@@ -210,6 +223,8 @@ object ApiClient {
                 } else if (preferArtisanPortIfNoPath && port <= 0) {
                     return "$scheme://$host:8000/api/"
                 } else if (host == "127.0.0.1" || host == "localhost") {
+                    "/api/"
+                } else if (!isIpv4(host)) {
                     "/api/"
                 } else {
                     "/INVENTARIS-DMK/public/api/"

@@ -71,7 +71,7 @@ object ServerConfigDialog {
         container.addView(etInput)
 
         val tvLabelMode = TextView(context).apply {
-            text = "Mode Server di Laptop"
+            text = "Mode Server"
             textSize = 12f
             setTextColor(Color.parseColor("#0F172A"))
             setPadding(0, dp(10), 0, dp(4))
@@ -80,9 +80,14 @@ object ServerConfigDialog {
 
         val rgMode = RadioGroup(context)
 
+        val rbHosting = RadioButton(context).apply {
+            id = android.view.View.generateViewId()
+            text = "Hosting Online (inventarisdmk.cu.ma)"
+            textSize = 12.5f
+        }
         val rbApache = RadioButton(context).apply {
             id = android.view.View.generateViewId()
-            text = "Laragon Apache Wi-Fi (Otomatis, Port 80)"
+            text = "Laragon Apache Wi-Fi (Lokal, Port 80)"
             textSize = 12.5f
         }
         val rbArtisan = RadioButton(context).apply {
@@ -96,14 +101,30 @@ object ServerConfigDialog {
             textSize = 12.5f
         }
 
+        rgMode.addView(rbHosting)
         rgMode.addView(rbApache)
         rgMode.addView(rbArtisan)
         rgMode.addView(rbUsb)
 
         when {
+            currentUrl.contains("inventarisdmk.cu.ma") -> rbHosting.isChecked = true
             currentUrl.contains("127.0.0.1") || currentUrl.contains("localhost") -> rbUsb.isChecked = true
             currentUrl.contains(":8000") -> rbArtisan.isChecked = true
+            currentUrl.startsWith("https://") -> rbHosting.isChecked = true
             else -> rbApache.isChecked = true
+        }
+
+        rbHosting.setOnClickListener {
+            etInput.setText("https://inventarisdmk.cu.ma")
+        }
+        rbUsb.setOnClickListener {
+            etInput.setText(ApiClient.LOCALHOST_USB_URL)
+        }
+        rbApache.setOnClickListener {
+            etInput.setText(ApiClient.DEFAULT_HOST_IP)
+        }
+        rbArtisan.setOnClickListener {
+            etInput.setText(ApiClient.DEFAULT_HOST_IP)
         }
 
         container.addView(rgMode)
@@ -154,11 +175,18 @@ object ServerConfigDialog {
         }
 
         AlertDialog.Builder(context)
-            .setTitle("Pengaturan Server Wi-Fi")
+            .setTitle("Pengaturan Server")
             .setView(container)
             .setPositiveButton("Simpan & Hubungkan") { _, _ ->
                 val raw = etInput.text.toString().trim()
                 val newUrl = when (rgMode.checkedRadioButtonId) {
+                    rbHosting.id -> {
+                        if (raw.isNotBlank()) {
+                            ApiClient.normalizeBaseUrl(raw, preferArtisanPortIfNoPath = false)
+                        } else {
+                            ApiClient.DEFAULT_PRODUCTION_URL
+                        }
+                    }
                     rbUsb.id -> ApiClient.LOCALHOST_USB_URL
                     rbArtisan.id -> {
                         if (raw.contains("/")) {
@@ -170,9 +198,7 @@ object ServerConfigDialog {
                     }
                     else -> {
                         val isHttpsDomain = raw.startsWith("https://", ignoreCase = true) ||
-                            raw.contains(".trycloudflare.com", ignoreCase = true) ||
-                            raw.contains(".lhr.life", ignoreCase = true) ||
-                            raw.contains(".ngrok", ignoreCase = true)
+                            !ApiClient.isIpv4(raw.removePrefix("http://").removePrefix("https://").substringBefore("/").substringBefore(":"))
                         if (raw.contains("/") || isHttpsDomain) {
                             val withScheme = if (!raw.startsWith("http://", ignoreCase = true) &&
                                 !raw.startsWith("https://", ignoreCase = true) &&
