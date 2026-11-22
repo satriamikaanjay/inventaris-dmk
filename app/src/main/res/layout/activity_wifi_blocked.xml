@@ -30,7 +30,7 @@
                 android:layout_height="68dp"
                 android:contentDescription="Logo DMK"
                 android:scaleType="fitCenter"
-                android:src="@drawable/logo_dmk" />
+                android:src="@drawable/dmklogo" />
 
             <FrameLayout
                 android:layout_width="68dp"
