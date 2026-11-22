@@ -23,7 +23,6 @@ import com.example.aplikasi_inventaris_dmk.network.PengajuanLocalStore
 import com.example.aplikasi_inventaris_dmk.network.ServerAutoDiscovery
 import com.example.aplikasi_inventaris_dmk.network.ServerConfigDialog
 import com.example.aplikasi_inventaris_dmk.network.UserAccessStatusResponse
-import com.example.aplikasi_inventaris_dmk.network.WifiAccessGuard
 import com.example.aplikasi_inventaris_dmk.notification.PengajuanNotificationService
 import retrofit2.Call
 import retrofit2.Callback
@@ -46,10 +45,8 @@ class LoginActivity : AppCompatActivity() {
         if (!isBlockedLogout) {
             val savedSession = PengajuanLocalStore.getActiveSession(this)
             if (savedSession != null && savedSession.isLoggedIn && savedSession.rememberMe) {
-                if (WifiAccessGuard.isAllowed(this)) {
-                    navigateToHomeFromSession(savedSession)
-                    return
-                }
+                navigateToHomeFromSession(savedSession)
+                return
             } else if (savedSession != null && !savedSession.rememberMe) {
                 // Jika sebelumnya login tanpa "Ingat saya", bersihkan sesi saat kembali membuka halaman login
                 PengajuanNotificationService.stopMonitoring(this)
@@ -280,7 +277,9 @@ class LoginActivity : AppCompatActivity() {
             }
 
             override fun onFailure(call: Call<LoginResponse>, t: Throwable) {
-                if (allowAutoDiscoverRetry && !isFinishing && !isDestroyed) {
+                val currentUrl = ApiClient.getBaseUrl(this@LoginActivity)
+                val isOnlineDomain = !ApiClient.isIpv4(ApiClient.extractHostIp(currentUrl))
+                if (!isOnlineDomain && allowAutoDiscoverRetry && !isFinishing && !isDestroyed) {
                     btnLogin.text = "Mencari server Wi-Fi..."
                     ServerAutoDiscovery.discoverAsync(
                         context = this@LoginActivity,
@@ -303,7 +302,7 @@ class LoginActivity : AppCompatActivity() {
                                 renderServerOffline("Gagal menghubungi ${ApiClient.getDisplayHost()}: ${t.localizedMessage ?: "Timeout"}")
                                 Toast.makeText(
                                     this@LoginActivity,
-                                    "Koneksi Gagal: Pastikan HP & laptop di Wi-Fi ${WifiAccessGuard.REQUIRED_SSID} dan Laragon aktif",
+                                    "Koneksi Gagal: Pastikan koneksi internet aktif (${ApiClient.getDisplayHost()})",
                                     Toast.LENGTH_LONG
                                 ).show()
                             }
@@ -317,7 +316,7 @@ class LoginActivity : AppCompatActivity() {
                 renderServerOffline("Gagal menghubungi ${ApiClient.getDisplayHost()}: ${t.localizedMessage ?: "Timeout"}")
                 Toast.makeText(
                     this@LoginActivity,
-                    "Koneksi Gagal: Pastikan HP & laptop di Wi-Fi ${WifiAccessGuard.REQUIRED_SSID} dan cek Atur IP (${ApiClient.getDisplayHost()})",
+                    "Koneksi Gagal: Pastikan koneksi internet aktif (${ApiClient.getDisplayHost()})",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -326,9 +325,6 @@ class LoginActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!WifiAccessGuard.isAllowed(this)) {
-            return
-        }
         val isBlockedLogout = intent.getBooleanExtra("FORCE_BLOCKED_LOGOUT", false)
         if (!isBlockedLogout) {
             val savedSession = PengajuanLocalStore.getActiveSession(this)
@@ -360,7 +356,7 @@ class LoginActivity : AppCompatActivity() {
         if (allowAutoProbe &&
             !ServerAutoDiscovery.isHostOnActiveWifiSubnet(this, currentHost)
         ) {
-            runAutoWifiDiscovery("Mencari server baru di Wi-Fi ${WifiAccessGuard.REQUIRED_SSID}")
+            runAutoWifiDiscovery("Mencari server baru di jaringan Wi-Fi...")
             return
         }
 
@@ -405,10 +401,16 @@ class LoginActivity : AppCompatActivity() {
 
             override fun onFailure(call: Call<UserAccessStatusResponse>, t: Throwable) {
                 if (isFinishing || isDestroyed) return
-                if (allowAutoProbe) {
-                    tryAlternateServerEndpoint(currentUrl, "Pastikan HP & laptop di Wi-Fi yang sama ($displayHost)")
+                val isOnlineDomain = !ApiClient.isIpv4(currentHost)
+                val msg = if (isOnlineDomain) {
+                    "Periksa koneksi internet Anda ($displayHost)"
                 } else {
-                    renderServerOffline("Pastikan HP & laptop di Wi-Fi yang sama ($displayHost)")
+                    "Pastikan HP & laptop di Wi-Fi yang sama ($displayHost)"
+                }
+                if (allowAutoProbe && !isOnlineDomain) {
+                    tryAlternateServerEndpoint(currentUrl, msg)
+                } else {
+                    renderServerOffline(msg)
                 }
             }
         })

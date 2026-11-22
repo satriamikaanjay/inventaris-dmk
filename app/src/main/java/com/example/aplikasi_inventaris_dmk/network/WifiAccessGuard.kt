@@ -20,6 +20,7 @@ import java.util.concurrent.CopyOnWriteArraySet
 object WifiAccessGuard {
 
     const val REQUIRED_SSID = "TP-Link_456A"
+    const val ENFORCE_WIFI_RESTRICTION = false
     val ALLOWED_SSIDS = listOf(REQUIRED_SSID)
 
     sealed class WifiCheckResult {
@@ -47,6 +48,7 @@ object WifiAccessGuard {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     fun startMonitoring(context: Context) {
+        if (!ENFORCE_WIFI_RESTRICTION) return
         val ctx = context.applicationContext
         appContext = ctx
         if (networkCallback == null) {
@@ -55,6 +57,7 @@ object WifiAccessGuard {
     }
 
     fun refreshMonitoring(context: Context) {
+        if (!ENFORCE_WIFI_RESTRICTION) return
         val ctx = context.applicationContext
         appContext = ctx
         unregisterCallbackInternal(ctx)
@@ -70,6 +73,7 @@ object WifiAccessGuard {
     }
 
     fun isAllowed(context: Context): Boolean {
+        if (!ENFORCE_WIFI_RESTRICTION) return true
         return checkWifiAccess(context) is WifiCheckResult.Allowed
     }
 
@@ -94,6 +98,9 @@ object WifiAccessGuard {
 
     @SuppressLint("MissingPermission")
     fun checkWifiAccess(context: Context): WifiCheckResult {
+        if (!ENFORCE_WIFI_RESTRICTION) {
+            return WifiCheckResult.Allowed("Semua Jaringan")
+        }
         val ctx = context.applicationContext
         if (appContext == null) {
             startMonitoring(ctx)

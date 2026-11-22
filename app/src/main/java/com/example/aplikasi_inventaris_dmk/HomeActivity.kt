@@ -424,7 +424,8 @@ class HomeActivity : AppCompatActivity() {
                     latestPengajuanList = localItems
                     updateStatsUi(localItems)
 
-                    if (allowAutoDiscover && !isFinishing && !isDestroyed) {
+                    val isOnlineDomain = !ApiClient.isIpv4(ApiClient.extractHostIp())
+                    if (!isOnlineDomain && allowAutoDiscover && !isFinishing && !isDestroyed) {
                         ServerAutoDiscovery.discoverAsync(
                             context = this@HomeActivity,
                             onStatus = { statusText ->
@@ -457,7 +458,11 @@ class HomeActivity : AppCompatActivity() {
                         updateHomeServerStatus(
                             connected = false,
                             title = "Tidak terhubung dengan server",
-                            subtitle = "Mode offline • Pastikan Wi-Fi sama dengan laptop ($host)"
+                            subtitle = if (isOnlineDomain) {
+                                "Mode offline • Periksa koneksi internet Anda ($host)"
+                            } else {
+                                "Mode offline • Pastikan Wi-Fi sama dengan laptop ($host)"
+                            }
                         )
                     }
                 }
