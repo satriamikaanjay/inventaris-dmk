@@ -82,7 +82,7 @@ object ServerConfigDialog {
 
         val rbHosting = RadioButton(context).apply {
             id = android.view.View.generateViewId()
-            text = "Hosting Online (inventarisdmk.cu.ma)"
+            text = "Hosting Online (dmkcargo.id/ga)"
             textSize = 12.5f
         }
         val rbApache = RadioButton(context).apply {
@@ -107,6 +107,7 @@ object ServerConfigDialog {
         rgMode.addView(rbUsb)
 
         when {
+            currentUrl.contains("dmkcargo.id") -> rbHosting.isChecked = true
             currentUrl.contains("inventarisdmk.cu.ma") -> rbHosting.isChecked = true
             currentUrl.contains("127.0.0.1") || currentUrl.contains("localhost") -> rbUsb.isChecked = true
             currentUrl.contains(":8000") -> rbArtisan.isChecked = true
@@ -115,7 +116,7 @@ object ServerConfigDialog {
         }
 
         rbHosting.setOnClickListener {
-            etInput.setText("https://inventarisdmk.cu.ma")
+            etInput.setText("https://dmkcargo.id/ga")
         }
         rbUsb.setOnClickListener {
             etInput.setText(ApiClient.LOCALHOST_USB_URL)

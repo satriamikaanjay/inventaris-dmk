@@ -11,7 +11,8 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object ApiClient {
-    const val DEFAULT_PRODUCTION_URL = "https://inventarisdmk.cu.ma/api/"
+    const val DEFAULT_PRODUCTION_URL = "https://dmkcargo.id/ga/api/"
+    const val LEGACY_HOSTING_URL = "https://inventarisdmk.cu.ma/api/"
     const val DEFAULT_HOST_IP = "192.168.1.117"
     const val DEFAULT_APACHE_URL = "http://$DEFAULT_HOST_IP/INVENTARIS-DMK/public/api/"
     const val DEFAULT_ARTISAN_URL = "http://$DEFAULT_HOST_IP:8000/api/"
@@ -23,7 +24,7 @@ object ApiClient {
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_CUSTOM_LOCKED = "custom_locked"
     private const val KEY_DEFAULT_URL_VERSION = "default_url_version"
-    private const val CURRENT_DEFAULT_URL_VERSION = 4
+    private const val CURRENT_DEFAULT_URL_VERSION = 5
 
     @Volatile
     private var currentBaseUrl: String = DEFAULT_BASE_URL
@@ -47,6 +48,7 @@ object ApiClient {
                 val req = chain.request().newBuilder()
                     .header("Accept", "application/json")
                     .header("ngrok-skip-browser-warning", "true")
+                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile; Aplikasi-Inventaris-DMK) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
                     .build()
                 chain.proceed(req)
             }
@@ -163,6 +165,7 @@ object ApiClient {
             val port = parsed.port
             val isApache = url.contains("/INVENTARIS-DMK/public", ignoreCase = true)
             when {
+                host.contains("dmkcargo.id", ignoreCase = true) -> "dmkcargo.id/ga (Online)"
                 host.contains("inventarisdmk.cu.ma", ignoreCase = true) -> "inventarisdmk.cu.ma (Online)"
                 scheme.equals("https", ignoreCase = true) -> "$host (HTTPS)"
                 port > 0 && port != 80 && port != 443 -> "$host:$port"
@@ -224,12 +227,15 @@ object ApiClient {
                     return "$scheme://$host:8000/api/"
                 } else if (host == "127.0.0.1" || host == "localhost") {
                     "/api/"
+                } else if (host.contains("dmkcargo.id", ignoreCase = true)) {
+                    "/ga/api/"
                 } else if (!isIpv4(host)) {
                     "/api/"
                 } else {
                     "/INVENTARIS-DMK/public/api/"
                 }
             }
+            rawPath.equals("/ga", ignoreCase = true) || rawPath.equals("/ga/", ignoreCase = true) -> "/ga/api/"
             rawPath.endsWith("/api", ignoreCase = true) -> "$rawPath/"
             rawPath.endsWith("/api/", ignoreCase = true) -> rawPath
             else -> "${rawPath.trimEnd('/')}/api/"
