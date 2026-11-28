@@ -26,12 +26,21 @@ class TrackingPengadaanController extends Controller
         $role = $user ? $user->role : null;
         $isMasterAdmin = RolePermission::isMasterAdmin($role);
         $bolehLihat = $isMasterAdmin || RolePermission::can($role, 'tracking_pengadaan', 'view');
+        $bolehEkspor = $isMasterAdmin || RolePermission::can($role, 'tracking_pengadaan', 'export');
 
         if (!$bolehLihat && ($request->ajax() || $request->wantsJson() || $request->filled('export'))) {
             return RolePermission::denyResponse($request, 'Anda tidak memiliki izin melihat Tracking Pengadaan. Hubungi Master Admin.');
         }
 
         $routeName = $isMasterAdmin ? 'tracking_pengadaan.index' : 'admin.tracking_pengadaan.index';
+
+        if ($request->filled('export') && !$bolehEkspor) {
+            $pesanTolak = 'Anda tidak memiliki izin mencetak / mengekspor data Tracking Pengadaan. Hubungi Master Admin.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return RolePermission::denyResponse($request, $pesanTolak);
+            }
+            return redirect()->route($routeName)->withErrors(['permission' => $pesanTolak]);
+        }
         $cabangs = Cabang::orderBy('nama_cabang')->get(['id', 'nama_cabang']);
         $kategoris = Kategori::orderBy('nama_kategori')->get(['id', 'nama_kategori', 'kode_kategori']);
         $statusWarnaMap = StatusAset::all()
@@ -72,10 +81,6 @@ class TrackingPengadaanController extends Controller
         $terfilter = $this->terapkanFilter($semuaBaris, $filter);
         $rekapTanggal = $this->susunRekapTanggal($terfilter);
 
-        if ($request->input('export') === 'csv') {
-            return $this->eksporCsvRekap($rekapTanggal, $terfilter);
-        }
-
         $detailTarget = $terfilter;
         $labelDetailAktif = 'Semua Tanggal Terfilter';
 
@@ -96,6 +101,27 @@ class TrackingPengadaanController extends Controller
             }
         }
 
+        if ($request->input('export') === 'csv') {
+            return $this->eksporCsvRekap($rekapTanggal, $terfilter);
+        }
+
+        $ringkasan = $this->hitungRingkasan($terfilter, $rekapTanggal);
+
+        if ($request->input('export') === 'pdf') {
+            return $this->renderCetakPdf(
+                $request,
+                $isMasterAdmin,
+                $routeName,
+                $filter,
+                $ringkasan,
+                $rekapTanggal,
+                $detailTarget,
+                $labelDetailAktif,
+                $cabangs,
+                $kategoris
+            );
+        }
+
         $perPage = 50;
         $page = max(1, (int) $request->input('page', 1));
         $slice = $detailTarget->forPage($page, $perPage)->values();
@@ -114,7 +140,7 @@ class TrackingPengadaanController extends Controller
             'kategoris'        => $kategoris,
             'statusWarnaMap'   => $statusWarnaMap,
             'filter'           => $filter,
-            'ringkasan'        => $this->hitungRingkasan($terfilter, $rekapTanggal),
+            'ringkasan'        => $ringkasan,
             'rekapTanggal'     => array_values($rekapTanggal),
             'detailPaginated'  => $detailPaginated,
             'labelDetailAktif' => $labelDetailAktif,
@@ -435,6 +461,83 @@ class TrackingPengadaanController extends Controller
         }, $filename, [
             'Content-Type'           => 'text/csv; charset=UTF-8',
             'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    // [KUIZ-PDF] BACKEND: Render tampilan Cetak PDF Tracking Pengadaan (dipanggil dari index() saat parameter ?cetak_pdf=1 aktif)
+    private function renderCetakPdf(
+        Request $request,
+        bool $isMasterAdmin,
+        string $routeName,
+        array $filter,
+        array $ringkasan,
+        array $rekapTanggal,
+        Collection $detailRows,
+        string $labelDetailAktif,
+        Collection $cabangs,
+        Collection $kategoris
+    ) {
+        $rekapUntukPdf = array_values($rekapTanggal);
+        if ($filter['detail_tanggal'] !== '') {
+            $rekapUntukPdf = array_values(array_filter(
+                $rekapUntukPdf,
+                fn (array $r) => ($r['key'] ?? '') === $filter['detail_tanggal']
+            ));
+        }
+
+        $periodeLabel = 'Semua Tanggal Pengadaan';
+        if ($filter['tanggal'] !== '') {
+            $periodeLabel = 'Tanggal ' . $this->formatTanggalIndo($filter['tanggal']);
+        } elseif ($filter['dari'] !== '' && $filter['sampai'] !== '') {
+            $periodeLabel = $this->formatTanggalIndo($filter['dari']) . ' s/d ' . $this->formatTanggalIndo($filter['sampai']);
+        } elseif ($filter['dari'] !== '') {
+            $periodeLabel = 'Mulai ' . $this->formatTanggalIndo($filter['dari']);
+        } elseif ($filter['sampai'] !== '') {
+            $periodeLabel = 'Sampai ' . $this->formatTanggalIndo($filter['sampai']);
+        }
+
+        $cabangLabel = 'Semua Cabang';
+        if ($filter['cabang_id'] !== '') {
+            $cabMatch = $cabangs->firstWhere('id', (int) $filter['cabang_id']);
+            $cabangLabel = $cabMatch ? (string) $cabMatch->nama_cabang : 'Cabang Terpilih';
+        }
+
+        $kategoriLabel = 'Semua Kategori';
+        if ($filter['kategori_id'] !== '') {
+            $katMatch = $kategoris->firstWhere('id', (int) $filter['kategori_id']);
+            $kategoriLabel = $katMatch ? (string) $katMatch->nama_kategori : 'Kategori Terpilih';
+        }
+
+        $user = Auth::user();
+        $namaUserCetak = $user ? (string) ($user->nama_lengkap ?? $user->email ?? 'Administrator') : 'Administrator';
+        $jabatanUserCetak = $isMasterAdmin ? 'Master Admin / Penanggung Jawab Inventaris' : 'Admin Operasional Inventaris';
+
+        if (class_exists(\App\Models\RiwayatAktivitas::class) && Auth::check()) {
+            try {
+                \App\Models\RiwayatAktivitas::create([
+                    'user_id'   => Auth::id(),
+                    'aktivitas' => 'Mencetak PDF Tracking Pengadaan (' . $labelDetailAktif . ', ' . $detailRows->count() . ' aset)',
+                    'modul'     => 'Tracking Pengadaan',
+                    'status'    => 'Berhasil',
+                ]);
+            } catch (\Throwable $e) {
+            }
+        }
+
+        return view('tracking_pengadaan_pdf', [
+            'isMasterAdmin'    => $isMasterAdmin,
+            'routeName'        => $routeName,
+            'filter'           => $filter,
+            'ringkasan'        => $ringkasan,
+            'rekapTanggal'     => $rekapUntukPdf,
+            'detailRows'       => $detailRows,
+            'labelDetailAktif' => $labelDetailAktif,
+            'periodeLabel'     => $periodeLabel,
+            'cabangLabel'      => $cabangLabel,
+            'kategoriLabel'    => $kategoriLabel,
+            'namaUserCetak'    => $namaUserCetak,
+            'jabatanUserCetak' => $jabatanUserCetak,
+            'autoPrint'        => $request->input('autoprint', '1') !== '0',
         ]);
     }
 }

@@ -20,33 +20,11 @@ class AdminAsetController extends Controller
         $statuses = StatusAset::all();
         $cabangs = Cabang::withCount('asets')->orderBy('nama_cabang')->get();
 
-        $query = DetailAset::with(['item', 'kategori', 'cabang'])->orderBy('aset_id', $request->sort === 'terlama' ? 'asc' : 'desc');
-
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('kode_aset', 'like', "%{$search}%")
-                  ->orWhere('merk', 'like', "%{$search}%")
-                  ->orWhere('nomor_seri', 'like', "%{$search}%")
-                  ->orWhere('Ruangan', 'like', "%{$search}%")
-                  ->orWhere('lokasi_saat_ini', 'like', "%{$search}%")
-                  ->orWhere('penanggung_jawab', 'like', "%{$search}%")
-                  ->orWhere('status_aset', 'like', "%{$search}%")
-                  ->orWhereHas('item', function ($qItem) use ($search) {
-                      $qItem->where('nama_aset', 'like', "%{$search}%");
-                  })
-                  ->orWhereHas('kategori', function ($qKat) use ($search) {
-                      $qKat->where('nama_kategori', 'like', "%{$search}%");
-                  })
-                  ->orWhereHas('cabang', function ($qCab) use ($search) {
-                      $qCab->where('nama_cabang', 'like', "%{$search}%");
-                  });
-            });
-        }
-
-        if ($request->filled('filter_tipe') && $request->filter_tipe !== 'Semua') {
-            $query->where('status_berjalan', $request->filter_tipe);
-        }
+        $query = DetailAset::queryTerfilter(
+            $request->input('search'),
+            $request->input('filter_tipe'),
+            $request->input('sort')
+        );
 
         $detailAsets = $query->paginate(100)->withQueryString();
 
@@ -94,6 +72,7 @@ class AdminAsetController extends Controller
         return app(ItemController::class)->bulkDelete($request);
     }
 
+    // [KUIZ-IMPORT] Endpoint Import khusus role Admin: cek permission 'create' dari Roles & Permissions dulu, lalu delegasi ke ItemController::importExcel()
     public function importExcel(Request $request)
     {
         if ($resp = $this->cekIzin($request, 'create', 'Anda tidak memiliki izin mengimpor Data Aset. Hubungi Master Admin.')) {
@@ -102,6 +81,7 @@ class AdminAsetController extends Controller
         return app(ItemController::class)->importExcel($request);
     }
 
+    // [KUIZ-IMPORT] Endpoint Unduh Template khusus role Admin: wajib punya izin 'create' sebelum mengunduh template xlsx/csv
     public function downloadTemplateImport(Request $request, string $format = 'xlsx')
     {
         if ($resp = $this->cekIzin($request, 'create', 'Anda tidak memiliki izin mengunduh template import Data Aset.')) {
@@ -118,5 +98,31 @@ class AdminAsetController extends Controller
     public function downloadLampiran($filename)
     {
         return app(ItemController::class)->downloadLampiran($filename);
+    }
+
+    public function viewFotoBarang($filename)
+    {
+        return app(ItemController::class)->viewFotoBarang($filename);
+    }
+
+    public function downloadFotoBarang($filename)
+    {
+        return app(ItemController::class)->downloadFotoBarang($filename);
+    }
+
+    public function ambilCabangExport(Request $request)
+    {
+        if ($resp = $this->cekIzin($request, 'export', 'Anda tidak memiliki izin mengekspor / mencetak Excel Data Aset. Hubungi Master Admin.')) {
+            return $resp;
+        }
+        return app(ItemController::class)->ambilCabangExport($request);
+    }
+
+    public function exportExcel(Request $request)
+    {
+        if ($resp = $this->cekIzin($request, 'export', 'Anda tidak memiliki izin mengekspor / mencetak Excel Data Aset. Hubungi Master Admin.')) {
+            return $resp;
+        }
+        return app(ItemController::class)->exportExcel($request);
     }
 }

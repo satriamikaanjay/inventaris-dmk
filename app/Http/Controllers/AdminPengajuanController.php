@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cabang;
+use App\Models\DataStok;
 use App\Models\DetailAset;
 use App\Models\RiwayatAktivitas;
 use App\Support\RolePermission;
@@ -15,28 +16,117 @@ use Illuminate\Support\Facades\Schema;
 class AdminPengajuanController extends Controller
 {
     public const JENIS_VALID = [
-        'peminjaman',
-        'permintaan',
-        'peleburan',
         'perpindahan',
+        'peleburan',
         'servis',
+        'lainnya_aset',
+        'permintaan',
+        'lainnya_stok',
+        'peminjaman',
+        'lainnya',
+        'stok_lainnya',
+    ];
+
+    public const JENIS_WEB_UTAMA = [
+        'perpindahan',
+        'peleburan',
+        'servis',
+        'lainnya_aset',
+        'permintaan',
+        'lainnya_stok',
     ];
 
     public const PREFIX_NOMOR = [
-        'peminjaman'  => 'PJN',
-        'permintaan'  => 'PRM',
-        'peleburan'   => 'PLB',
-        'perpindahan' => 'PRP',
-        'servis'      => 'SRV',
+        'perpindahan'  => 'PRP',
+        'peleburan'    => 'PLB',
+        'servis'       => 'SRV',
+        'lainnya_aset' => 'PLA',
+        'permintaan'   => 'PRM',
+        'lainnya_stok' => 'PLS',
+        'peminjaman'   => 'PJN',
+        'lainnya'      => 'PLA',
+        'stok_lainnya' => 'PLS',
     ];
 
     public const LABEL_JENIS = [
-        'peminjaman'  => 'Pengajuan Peminjaman',
-        'permintaan'  => 'Pengajuan Permintaan',
-        'peleburan'   => 'Pengajuan Peleburan',
-        'perpindahan' => 'Pengajuan Perpindahan',
-        'servis'      => 'Pengajuan Servis',
+        'perpindahan'  => 'Pengajuan Perpindahan',
+        'peleburan'    => 'Pengajuan Peleburan',
+        'servis'       => 'Pengajuan Servis',
+        'lainnya_aset' => 'Pengajuan Lainnya (Data Aset)',
+        'permintaan'   => 'Pengajuan Permintaan (Data Stok)',
+        'lainnya_stok' => 'Pengajuan Lainnya (Data Stok)',
+        'peminjaman'   => 'Pengajuan Lainnya (Data Aset)',
+        'lainnya'      => 'Pengajuan Lainnya',
+        'stok_lainnya' => 'Pengajuan Lainnya (Data Stok)',
     ];
+
+    public static function normalisasiStatusUntukWeb(?string $rawStatus): string
+    {
+        $st = strtolower(trim((string) $rawStatus));
+        if ($st === '' || $st === 'menunggu' || $st === 'pending' || str_contains($st, 'tunggu')) {
+            return 'Menunggu';
+        }
+        if ($st === 'disetujui' || $st === 'acc' || $st === 'diterima' || $st === 'approved' || str_contains($st, 'setuju') || str_contains($st, 'terima')) {
+            return 'Disetujui';
+        }
+        if ($st === 'selesai' || $st === 'done' || $st === 'completed' || str_contains($st, 'selesai')) {
+            return 'Selesai';
+        }
+        if ($st === 'ditolak' || $st === 'tolak' || $st === 'rejected' || str_contains($st, 'tolak')) {
+            return 'Ditolak';
+        }
+        return 'Menunggu';
+    }
+
+    public static function normalisasiJenisUntukWeb(?string $rawJenis, ?object $row = null): string
+    {
+        $j = strtolower(trim((string) $rawJenis));
+        $j = str_replace(['pengajuan ', 'pengajuan_'], '', $j);
+        $j = str_replace([' ', '-'], '_', $j);
+
+        if (in_array($j, self::JENIS_WEB_UTAMA, true)) {
+            return $j;
+        }
+        if (in_array($j, ['stok_lainnya', 'lainnya_data_stok'], true) || (str_contains($j, 'lain') && str_contains($j, 'stok'))) {
+            return 'lainnya_stok';
+        }
+        if (in_array($j, ['aset_lainnya', 'lainnya_data_aset', 'peminjaman'], true) || (str_contains($j, 'lain') && str_contains($j, 'aset'))) {
+            return 'lainnya_aset';
+        }
+        if (str_contains($j, 'minta') || str_contains($j, 'permintaan')) {
+            return 'permintaan';
+        }
+        if (str_contains($j, 'lebur') || str_contains($j, 'hapus')) {
+            return 'peleburan';
+        }
+        if (str_contains($j, 'servis') || str_contains($j, 'perbaikan') || str_contains($j, 'maintenance')) {
+            return 'servis';
+        }
+        if (str_contains($j, 'pindah') || str_contains($j, 'mutasi')) {
+            return 'perpindahan';
+        }
+        if ($j === 'lainnya' || str_contains($j, 'lain')) {
+            if ($row) {
+                $katLower = mb_strtolower(trim((string) ($row->kategori_nama ?? '')));
+                $kodeUpper = mb_strtoupper(trim((string) ($row->kode_aset ?? '')));
+                if (!empty($row->data_stok_id) || str_contains($katLower, 'stok') || str_starts_with($kodeUpper, 'STK')) {
+                    return 'lainnya_stok';
+                }
+            }
+            return 'lainnya_aset';
+        }
+
+        if ($row) {
+            $nomorUpper = mb_strtoupper(trim((string) ($row->nomor_pengajuan ?? '')));
+            if (str_starts_with($nomorUpper, 'PLS')) return 'lainnya_stok';
+            if (str_starts_with($nomorUpper, 'PLA') || str_starts_with($nomorUpper, 'PJN')) return 'lainnya_aset';
+            if (str_starts_with($nomorUpper, 'PRM')) return 'permintaan';
+            if (str_starts_with($nomorUpper, 'PLB')) return 'peleburan';
+            if (str_starts_with($nomorUpper, 'SRV')) return 'servis';
+        }
+
+        return 'perpindahan';
+    }
 
     public static function pastikanTabelTersedia(): void
     {
@@ -48,10 +138,12 @@ class AdminPengajuanController extends Controller
                     $table->string('jenis', 30)->index();
                     $table->unsignedBigInteger('user_id')->nullable()->index();
                     $table->unsignedBigInteger('aset_id')->nullable()->index();
+                    $table->unsignedBigInteger('data_stok_id')->nullable()->index();
                     $table->string('kode_aset', 120)->nullable();
                     $table->string('nama_aset', 255)->nullable();
                     $table->string('kategori_nama', 120)->nullable();
                     $table->integer('unit_jumlah')->default(1);
+                    $table->string('satuan', 50)->nullable();
                     $table->string('pemohon', 150)->nullable();
                     $table->string('divisi', 120)->nullable();
                     $table->string('cabang_asal', 120)->nullable();
@@ -73,6 +165,7 @@ class AdminPengajuanController extends Controller
                     $table->text('catatan_admin')->nullable();
                     $table->string('sumber', 50)->default('User Mobile');
                     $table->string('status', 40)->default('Menunggu')->index();
+                    $table->boolean('stok_sudah_dipotong')->default(false);
                     $table->timestamps();
                 });
             } else {
@@ -80,11 +173,20 @@ class AdminPengajuanController extends Controller
                     if (!Schema::hasColumn('pengajuan_asets', 'user_id')) {
                         $table->unsignedBigInteger('user_id')->nullable()->index()->after('jenis');
                     }
+                    if (!Schema::hasColumn('pengajuan_asets', 'data_stok_id')) {
+                        $table->unsignedBigInteger('data_stok_id')->nullable()->index()->after('aset_id');
+                    }
+                    if (!Schema::hasColumn('pengajuan_asets', 'satuan')) {
+                        $table->string('satuan', 50)->nullable()->after('unit_jumlah');
+                    }
                     if (!Schema::hasColumn('pengajuan_asets', 'lampiran')) {
                         $table->string('lampiran', 255)->nullable()->after('keterangan');
                     }
                     if (!Schema::hasColumn('pengajuan_asets', 'lampiran_nama')) {
                         $table->string('lampiran_nama', 255)->nullable()->after('lampiran');
+                    }
+                    if (!Schema::hasColumn('pengajuan_asets', 'stok_sudah_dipotong')) {
+                        $table->boolean('stok_sudah_dipotong')->default(false)->after('status');
                     }
                 });
             }
@@ -92,11 +194,17 @@ class AdminPengajuanController extends Controller
         }
     }
 
+    private static function apakahMasterAdmin(?string $role): bool
+    {
+        $norm = strtolower(str_replace(' ', '_', trim((string) ($role ?? ''))));
+        return $norm === 'master_admin' || $norm === 'masteradmin';
+    }
+
     public static function formatRowUntukWeb(object $r): array
     {
         $lampiranFile = !empty($r->lampiran) ? (string) $r->lampiran : '';
-        $lampiranUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['filename' => $lampiranFile]) : '';
-        $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['filename' => $lampiranFile, 'download' => 1]) : '';
+        $lampiranUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['filename' => $lampiranFile], false) : '';
+        $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['filename' => $lampiranFile, 'download' => 1], false) : '';
         $tglFormatted = '-';
         if (!empty($r->tanggal_pengajuan)) {
             try {
@@ -114,17 +222,26 @@ class AdminPengajuanController extends Controller
             }
         }
 
+        $jenisNorm = self::normalisasiJenisUntukWeb($r->jenis ?? 'perpindahan', $r);
+        $statusNorm = self::normalisasiStatusUntukWeb($r->status ?? 'Menunggu');
+        $grupTarget = in_array($jenisNorm, ['permintaan', 'lainnya_stok'], true) ? 'data_stok' : 'data_aset';
+
         return [
             'id'                    => (int) $r->id,
             'nomor_pengajuan'       => (string) ($r->nomor_pengajuan ?? '-'),
-            'jenis'                 => strtolower((string) ($r->jenis ?? 'peminjaman')),
-            'jenis_label'           => self::LABEL_JENIS[strtolower((string) ($r->jenis ?? 'peminjaman'))] ?? 'Pengajuan Aset',
+            'jenis'                 => $jenisNorm,
+            'jenis_asli'            => strtolower((string) ($r->jenis ?? $jenisNorm)),
+            'grup_target'           => $grupTarget,
+            'jenis_label'           => self::LABEL_JENIS[$jenisNorm] ?? 'Pengajuan Aset',
             'user_id'               => $r->user_id ? (int) $r->user_id : null,
             'aset_id'               => $r->aset_id ? (int) $r->aset_id : null,
+            'data_stok_id'          => isset($r->data_stok_id) && $r->data_stok_id ? (int) $r->data_stok_id : null,
             'kode_aset'             => (string) ($r->kode_aset ?? '-'),
             'nama_aset'             => (string) ($r->nama_aset ?? '-'),
             'kategori_nama'         => (string) ($r->kategori_nama ?? '-'),
             'unit_jumlah'           => (int) ($r->unit_jumlah ?? 1),
+            'satuan'                => (string) ($r->satuan ?? '-'),
+            'stok_sudah_dipotong'   => !empty($r->stok_sudah_dipotong),
             'pemohon'               => (string) ($r->pemohon ?? '-'),
             'divisi'                => (string) ($r->divisi ?? '-'),
             'cabang_asal'           => (string) ($r->cabang_asal ?? '-'),
@@ -150,8 +267,9 @@ class AdminPengajuanController extends Controller
             'lampiran_download_url' => $lampiranDownloadUrl,
             'catatan_admin'         => (string) ($r->catatan_admin ?? ''),
             'sumber'                => (string) ($r->sumber ?? 'User Mobile'),
-            'status'                => (string) ($r->status ?? 'Menunggu'),
-            'status_url'            => route('pengajuan.status', $r->id),
+            'status'                => $statusNorm,
+            'status_url'            => route('pengajuan.status', $r->id, false),
+            'harga_url'             => route('pengajuan.harga', $r->id, false),
         ];
     }
 
@@ -159,33 +277,55 @@ class AdminPengajuanController extends Controller
     {
         self::pastikanTabelTersedia();
         $perJenis = [
-            'peminjaman'  => 0,
-            'permintaan'  => 0,
-            'peleburan'   => 0,
-            'perpindahan' => 0,
-            'servis'      => 0,
+            'perpindahan'  => 0,
+            'peleburan'    => 0,
+            'servis'       => 0,
+            'lainnya_aset' => 0,
+            'permintaan'   => 0,
+            'lainnya_stok' => 0,
+            'peminjaman'   => 0,
+        ];
+        $totalPerJenis = [
+            'perpindahan'  => 0,
+            'peleburan'    => 0,
+            'servis'       => 0,
+            'lainnya_aset' => 0,
+            'permintaan'   => 0,
+            'lainnya_stok' => 0,
         ];
         $totalPending = 0;
+        $totalSemua = 0;
         try {
             if (Schema::hasTable('pengajuan_asets')) {
                 $rows = DB::table('pengajuan_asets')
-                    ->select('jenis', DB::raw('COUNT(*) as jml'))
-                    ->where('status', 'Menunggu')
-                    ->groupBy('jenis')
+                    ->select('jenis', 'status', 'nomor_pengajuan', 'data_stok_id', 'kategori_nama', 'kode_aset')
                     ->get();
                 foreach ($rows as $r) {
-                    $j = strtolower((string) $r->jenis);
-                    if (isset($perJenis[$j])) {
-                        $perJenis[$j] = (int) $r->jml;
-                        $totalPending += (int) $r->jml;
+                    $rawJ = strtolower(trim((string) ($r->jenis ?? '')));
+                    $normJ = self::normalisasiJenisUntukWeb($rawJ, $r);
+                    $normSt = self::normalisasiStatusUntukWeb($r->status ?? 'Menunggu');
+                    $totalSemua++;
+                    if (isset($totalPerJenis[$normJ])) {
+                        $totalPerJenis[$normJ]++;
+                    }
+                    if ($normSt === 'Menunggu') {
+                        if (isset($perJenis[$normJ])) {
+                            $perJenis[$normJ]++;
+                        }
+                        if ($rawJ === 'peminjaman') {
+                            $perJenis['peminjaman']++;
+                        }
+                        $totalPending++;
                     }
                 }
             }
         } catch (\Throwable $e) {
         }
         return [
-            'total_pending' => $totalPending,
-            'per_jenis'     => $perJenis,
+            'total_semua'     => $totalSemua,
+            'total_pending'   => $totalPending,
+            'per_jenis'       => $perJenis,
+            'total_per_jenis' => $totalPerJenis,
         ];
     }
 
@@ -208,14 +348,20 @@ class AdminPengajuanController extends Controller
             $formatted = $pengajuanList->map(fn($r) => self::formatRowUntukWeb($r))->values();
             $ringkasan = self::hitungRingkasanPending();
             return response()->json([
-                'success'       => true,
-                'total_semua'   => $pengajuanList->count(),
-                'total_menunggu'=> $pengajuanList->where('status', 'Menunggu')->count(),
-                'total_acc'     => $pengajuanList->whereIn('status', ['Disetujui', 'Selesai'])->count(),
-                'total_ditolak' => $pengajuanList->where('status', 'Ditolak')->count(),
-                'pending_jenis' => $ringkasan['per_jenis'],
-                'items'         => $formatted,
+                'success'         => true,
+                'total_semua'     => $formatted->count(),
+                'total_menunggu'  => $formatted->where('status', 'Menunggu')->count(),
+                'total_acc'       => $formatted->whereIn('status', ['Disetujui', 'Selesai'])->count(),
+                'total_ditolak'   => $formatted->where('status', 'Ditolak')->count(),
+                'pending_jenis'   => $ringkasan['per_jenis'],
+                'total_per_jenis' => $ringkasan['total_per_jenis'],
+                'items'           => $formatted,
             ]);
+        }
+
+        $isMasterAdmin = Auth::check() && self::apakahMasterAdmin(Auth::user()->role ?? null);
+        if ($isMasterAdmin || $request->is('masteradmin/pengajuan*')) {
+            return view('masteradmin.pengajuan', compact('pengajuanList'));
         }
 
         return view('admin.pengajuan', compact('pengajuanList'));
@@ -234,8 +380,18 @@ class AdminPengajuanController extends Controller
         }
 
         $roleUser = Auth::check() ? Auth::user()->role : null;
-        $jenisKey = 'pengajuan_' . strtolower((string) ($row->jenis ?? 'peminjaman'));
-        if (!RolePermission::can($roleUser, 'pengajuan', 'view') || !RolePermission::can($roleUser, $jenisKey, 'view')) {
+        $isMasterAdmin = self::apakahMasterAdmin($roleUser);
+        $rawJenisRow = strtolower(trim((string) ($row->jenis ?? 'perpindahan')));
+        $normJenisRow = self::normalisasiJenisUntukWeb($rawJenisRow, $row);
+        $jenisKey = 'pengajuan_' . $normJenisRow;
+        if (
+            !$isMasterAdmin
+            && (
+                !RolePermission::can($roleUser, 'pengajuan', 'view')
+                || !RolePermission::can($roleUser, $jenisKey, 'view')
+                || ($rawJenisRow === 'peminjaman' && !RolePermission::can($roleUser, 'pengajuan_peminjaman', 'view'))
+            )
+        ) {
             return RolePermission::denyResponse($request, 'Hak akses verifikasi pengajuan ini telah ditutup oleh Master Admin.');
         }
 
@@ -246,11 +402,30 @@ class AdminPengajuanController extends Controller
 
         $catatanAdmin = trim((string) $request->input('catatan_admin', $row->catatan_admin ?? ''));
 
-        DB::table('pengajuan_asets')->where('id', $id)->update([
+        $dataUpdate = [
             'status'        => $statusBaru,
             'catatan_admin' => $catatanAdmin !== '' ? $catatanAdmin : $row->catatan_admin,
             'updated_at'    => now(),
-        ]);
+        ];
+
+        $statusSebelum = strtolower(trim((string) ($row->status ?? 'Menunggu')));
+        $bolehUpdateHargaDiStatus = $isMasterAdmin || $statusSebelum === 'menunggu';
+
+        if (
+            $bolehUpdateHargaDiStatus
+            && in_array($normJenisRow, ['lainnya_aset', 'lainnya_stok'], true)
+            && ($request->has('nilai_estimasi') || $request->has('harga'))
+        ) {
+            $rawHarga = $request->has('nilai_estimasi') ? $request->input('nilai_estimasi') : $request->input('harga');
+            if ($rawHarga !== null && trim((string) $rawHarga) !== '') {
+                $parsedHarga = self::parseNominalHarga($rawHarga);
+                if ($parsedHarga !== null) {
+                    $dataUpdate['nilai_estimasi'] = $parsedHarga;
+                }
+            }
+        }
+
+        DB::table('pengajuan_asets')->where('id', $id)->update($dataUpdate);
 
         if (in_array($statusBaru, ['Disetujui', 'Selesai'], true) && !empty($row->aset_id)) {
             $aset = DetailAset::find($row->aset_id);
@@ -317,9 +492,11 @@ class AdminPengajuanController extends Controller
             }
         }
 
+        $stokNote = self::terapkanPotongStokJikaPermintaanDisetujui($row, $statusBaru);
+
         $labelAksi = $statusBaru === 'Disetujui' ? 'Menyetujui (ACC)' : ($statusBaru === 'Ditolak' ? 'Menolak' : 'Menyelesaikan');
         $this->catatRiwayat(
-            $labelAksi . ' ' . (self::LABEL_JENIS[$row->jenis] ?? 'Pengajuan') . ' dari ' . ($row->pemohon ?: 'User') . ' (' . $row->nomor_pengajuan . ')',
+            $labelAksi . ' ' . (self::LABEL_JENIS[$row->jenis] ?? 'Pengajuan') . ' dari ' . ($row->pemohon ?: 'User') . ' (' . $row->nomor_pengajuan . ')' . ($stokNote ? ' — ' . $stokNote : ''),
             'Pengajuan'
         );
 
@@ -328,16 +505,212 @@ class AdminPengajuanController extends Controller
             $ringkasan = self::hitungRingkasanPending();
             return response()->json([
                 'success'       => true,
-                'message'       => 'Pengajuan ' . $row->nomor_pengajuan . ' berhasil diperbarui menjadi ' . ($statusBaru === 'Disetujui' ? 'Diterima (ACC)' : $statusBaru) . '.',
+                'message'       => 'Pengajuan ' . $row->nomor_pengajuan . ' berhasil diperbarui menjadi ' . ($statusBaru === 'Disetujui' ? 'Diterima (ACC)' : $statusBaru) . ($stokNote ? '. ' . $stokNote : '.'),
                 'item'          => $updatedRow ? self::formatRowUntukWeb($updatedRow) : null,
                 'pending_jenis' => $ringkasan['per_jenis'],
                 'total_pending' => $ringkasan['total_pending'],
+                'stok_note'     => $stokNote,
             ]);
         }
 
         return redirect()
             ->route('pengajuan.index', ['jenis' => $row->jenis])
-            ->with('success', 'Pengajuan ' . $row->nomor_pengajuan . ' berhasil di-' . ($statusBaru === 'Disetujui' ? 'ACC (Disetujui)' : $statusBaru) . '!');
+            ->with('success', 'Pengajuan ' . $row->nomor_pengajuan . ' berhasil di-' . ($statusBaru === 'Disetujui' ? 'ACC (Disetujui)' : $statusBaru) . ($stokNote ? ' (' . $stokNote . ')!' : '!'));
+    }
+
+    /**
+     * Parsing nominal harga format Indonesia maupun standar (mis. "Rp 150.000", "150.000,50", "150000").
+     */
+    public static function parseNominalHarga($raw): ?float
+    {
+        if (is_int($raw) || is_float($raw)) {
+            $val = (float) $raw;
+            return ($val >= 0 && $val <= 9999999999999.99) ? round($val, 2) : null;
+        }
+
+        $str = trim((string) $raw);
+        if ($str === '') {
+            return 0.0;
+        }
+        if (str_contains($str, '-')) {
+            return null;
+        }
+
+        $clean = preg_replace('/[^0-9.,]/', '', $str);
+        if ($clean === null || $clean === '') {
+            return null;
+        }
+
+        $hasDot = str_contains($clean, '.');
+        $hasComma = str_contains($clean, ',');
+
+        if ($hasDot && $hasComma) {
+            if (strrpos($clean, ',') > strrpos($clean, '.')) {
+                $clean = str_replace('.', '', $clean);
+                $clean = str_replace(',', '.', $clean);
+            } else {
+                $clean = str_replace(',', '', $clean);
+            }
+        } elseif ($hasComma) {
+            $parts = explode(',', $clean);
+            if (count($parts) === 2 && strlen($parts[1]) <= 2) {
+                $clean = $parts[0] . '.' . $parts[1];
+            } else {
+                $clean = str_replace(',', '', $clean);
+            }
+        } elseif ($hasDot) {
+            $parts = explode('.', $clean);
+            if (count($parts) > 2 || (count($parts) === 2 && strlen($parts[1]) === 3)) {
+                $clean = str_replace('.', '', $clean);
+            }
+        }
+
+        if (!is_numeric($clean)) {
+            return null;
+        }
+
+        $val = round((float) $clean, 2);
+        if ($val < 0 || $val > 9999999999999.99) {
+            return null;
+        }
+
+        return $val;
+    }
+
+    public function updateHarga(Request $request, $id)
+    {
+        self::pastikanTabelTersedia();
+
+        $row = DB::table('pengajuan_asets')->where('id', $id)->first();
+        if (!$row) {
+            return response()->json(['success' => false, 'message' => 'Data pengajuan tidak ditemukan.'], 404);
+        }
+
+        $rawJenisRow = strtolower(trim((string) ($row->jenis ?? 'perpindahan')));
+        $normJenisRow = self::normalisasiJenisUntukWeb($rawJenisRow, $row);
+        if (!in_array($normJenisRow, ['lainnya_aset', 'lainnya_stok'], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Edit harga hanya tersedia untuk Pengajuan Lainnya.',
+            ], 422);
+        }
+
+        $roleUser = Auth::check() ? Auth::user()->role : null;
+        $isMasterAdmin = self::apakahMasterAdmin($roleUser);
+        $jenisKey = 'pengajuan_' . $normJenisRow;
+        if (
+            !$isMasterAdmin
+            && (
+                !RolePermission::can($roleUser, 'pengajuan', 'view')
+                || !RolePermission::can($roleUser, $jenisKey, 'view')
+                || ($rawJenisRow === 'peminjaman' && !RolePermission::can($roleUser, 'pengajuan_peminjaman', 'view'))
+            )
+        ) {
+            return RolePermission::denyResponse($request, 'Hak akses mengubah harga pengajuan ini telah ditutup oleh Master Admin.');
+        }
+
+        $statusSaatIni = strtolower(trim((string) ($row->status ?? 'Menunggu')));
+        if (!$isMasterAdmin && $statusSaatIni !== 'menunggu') {
+            $labelStatusKunci = in_array($statusSaatIni, ['disetujui', 'selesai'], true)
+                ? 'sudah di-ACC'
+                : 'sudah diverifikasi (' . ($row->status ?? '-') . ')';
+            return response()->json([
+                'success' => false,
+                'locked'  => true,
+                'message' => 'Harga tidak dapat diedit oleh Admin karena pengajuan ' . $labelStatusKunci . '. Hanya Master Admin yang dapat mengubah harga.',
+            ], 403);
+        }
+
+        $rawHarga = $request->has('nilai_estimasi') ? $request->input('nilai_estimasi') : $request->input('harga');
+        $hargaBaru = self::parseNominalHarga($rawHarga);
+        if ($hargaBaru === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Nominal harga tidak valid. Masukkan angka positif yang benar.',
+            ], 422);
+        }
+
+        $hargaLama = (float) ($row->nilai_estimasi ?? 0);
+
+        DB::table('pengajuan_asets')->where('id', $id)->update([
+            'nilai_estimasi' => $hargaBaru,
+            'updated_at'     => now(),
+        ]);
+
+        $fmtLama = 'Rp ' . number_format($hargaLama, 0, ',', '.');
+        $fmtBaru = 'Rp ' . number_format($hargaBaru, 0, ',', '.');
+        $labelAktor = $isMasterAdmin ? 'Master Admin' : 'Admin';
+
+        $this->catatRiwayat(
+            'Mengubah harga ' . (self::LABEL_JENIS[$normJenisRow] ?? 'Pengajuan Lainnya') . ' (' . $row->nomor_pengajuan . ') dari ' . $fmtLama . ' menjadi ' . $fmtBaru . ' oleh ' . $labelAktor,
+            'Pengajuan'
+        );
+
+        $updatedRow = DB::table('pengajuan_asets')->where('id', $id)->first();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Harga pengajuan ' . $row->nomor_pengajuan . ' berhasil diperbarui menjadi ' . $fmtBaru . '.',
+            'item'    => $updatedRow ? self::formatRowUntukWeb($updatedRow) : null,
+        ]);
+    }
+
+    /**
+     * Kurangi jumlah DataStok sekali saja ketika pengajuan permintaan stok berstatus Disetujui/Selesai.
+     */
+    public static function terapkanPotongStokJikaPermintaanDisetujui(object $row, string $statusBaru): ?string
+    {
+        if (strtolower((string) ($row->jenis ?? '')) !== 'permintaan') {
+            return null;
+        }
+        if (!in_array($statusBaru, ['Disetujui', 'Selesai'], true)) {
+            return null;
+        }
+        if (!empty($row->stok_sudah_dipotong) || !Schema::hasTable('data_stoks')) {
+            return null;
+        }
+
+        $stokObj = null;
+        if (!empty($row->data_stok_id)) {
+            $stokObj = DataStok::find((int) $row->data_stok_id);
+        } elseif (empty($row->aset_id) && !empty($row->nama_aset) && $row->nama_aset !== '-') {
+            $namaLower = mb_strtolower(trim((string) $row->nama_aset));
+            $stokObj = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [$namaLower])->first();
+        }
+
+        if (!$stokObj) {
+            return null;
+        }
+
+        $qtyDiminta = max(1, (int) ($row->unit_jumlah ?? 1));
+        $stokSebelum = max(0, (int) $stokObj->jumlah);
+        $stokSesudah = max(0, $stokSebelum - $qtyDiminta);
+
+        DB::transaction(function () use ($stokObj, $stokSesudah, $row) {
+            $stokLocked = DataStok::where('id', $stokObj->id)->lockForUpdate()->first();
+            if ($stokLocked) {
+                $updateStok = ['jumlah' => $stokSesudah];
+                if ($stokSesudah === 0 && empty(trim((string) $stokLocked->keterangan))) {
+                    $updateStok['keterangan'] = 'Stok kosong';
+                }
+                $stokLocked->update($updateStok);
+            }
+
+            $updatePengajuan = [];
+            if (Schema::hasColumn('pengajuan_asets', 'stok_sudah_dipotong')) {
+                $updatePengajuan['stok_sudah_dipotong'] = true;
+            }
+            if (Schema::hasColumn('pengajuan_asets', 'data_stok_id') && empty($row->data_stok_id)) {
+                $updatePengajuan['data_stok_id'] = $stokObj->id;
+            }
+            if (!empty($updatePengajuan)) {
+                DB::table('pengajuan_asets')->where('id', $row->id)->update($updatePengajuan);
+            }
+        });
+
+        $sat = ($row->satuan ?? $stokObj->satuan ?? '');
+        $satSuffix = ($sat !== '' && $sat !== '-') ? (' ' . $sat) : '';
+        return "Stok \"{$stokObj->nama_barang}\" otomatis berkurang dari {$stokSebelum}{$satSuffix} menjadi {$stokSesudah}{$satSuffix}";
     }
 
     public function apiIndex(Request $request)
@@ -367,33 +740,39 @@ class AdminPengajuanController extends Controller
     {
         self::pastikanTabelTersedia();
 
-        $userId = $request->input('user_id');
+        $userId = (int) $request->input('user_id', 0);
         $namaUser = trim((string) $request->input('nama_user', ''));
-        $firstWord = strtolower(explode(' ', $namaUser)[0] ?? '');
+        $namaLower = mb_strtolower($namaUser);
+
+        if ($userId <= 0 && $namaLower === '') {
+            return response()->json([
+                'status'        => 'success',
+                'total_pending' => 0,
+                'total_riwayat' => 0,
+                'pending'       => [],
+                'riwayat'       => [],
+            ]);
+        }
 
         $query = DB::table('pengajuan_asets')->orderByDesc('id');
 
-        if ((!empty($userId) && (int) $userId > 0) || $namaUser !== '') {
-            $query->where(function ($q) use ($userId, $namaUser, $firstWord) {
-                $q->whereNull('user_id')
-                  ->orWhere('user_id', 0);
-                if (!empty($userId) && (int) $userId > 0) {
-                    $q->orWhere('user_id', (int) $userId);
+        $query->where(function ($q) use ($userId, $namaLower) {
+            if ($userId > 0) {
+                $q->where('user_id', $userId);
+                if ($namaLower !== '') {
+                    // Hanya cocokkan data lama (tanpa user_id) bila nama pemohon persis sama
+                    $q->orWhere(function ($legacy) use ($namaLower) {
+                        $legacy->where(function ($noUid) {
+                            $noUid->whereNull('user_id')->orWhere('user_id', 0);
+                        })->whereRaw('LOWER(TRIM(pemohon)) = ?', [$namaLower]);
+                    });
                 }
-                if ($namaUser !== '') {
-                    $q->orWhereRaw('LOWER(TRIM(pemohon)) = ?', [mb_strtolower($namaUser)])
-                      ->orWhere('pemohon', 'like', '%' . $namaUser . '%');
-                }
-                if ($firstWord !== '' && strlen($firstWord) >= 3) {
-                    $q->orWhere('pemohon', 'like', $firstWord . '%');
-                }
-            });
-        }
+            } else {
+                $q->whereRaw('LOWER(TRIM(pemohon)) = ?', [$namaLower]);
+            }
+        });
 
         $rows = $query->get();
-        if ($rows->isEmpty()) {
-            $rows = DB::table('pengajuan_asets')->orderByDesc('id')->get();
-        }
         $mapped = $rows->map(fn($r) => $this->mapRowForMobile($r))->values();
 
         $pending = $mapped->filter(function ($item) {
@@ -414,16 +793,25 @@ class AdminPengajuanController extends Controller
     {
         self::pastikanTabelTersedia();
 
-        $rawJenis = $request->input('jenis', $request->input('jenis_pengajuan', 'peminjaman'));
+        $rawJenis = $request->input('jenis', $request->input('jenis_pengajuan', 'perpindahan'));
         $jenis = strtolower(trim((string) $rawJenis));
         $jenis = str_replace('pengajuan ', '', $jenis);
+        $jenis = str_replace([' ', '-'], '_', $jenis);
 
         if (!in_array($jenis, self::JENIS_VALID, true)) {
             return response()->json([
                 'status'  => 'error',
                 'success' => false,
-                'message' => 'Jenis pengajuan tidak valid. Gunakan: peminjaman, permintaan, peleburan, perpindahan, atau servis.',
+                'message' => 'Jenis pengajuan tidak valid. Gunakan: perpindahan, peleburan, servis, lainnya_aset, permintaan, atau lainnya_stok.',
             ], 422);
+        }
+
+        if ($jenis === 'stok_lainnya') {
+            $jenis = 'lainnya_stok';
+        } elseif ($jenis === 'lainnya') {
+            $tipeInput = strtolower(trim((string) $request->input('tipe', $request->input('kategori', ''))));
+            $hasStokParam = $request->filled('data_stok_id') || $request->filled('stok_id') || str_contains($tipeInput, 'stok');
+            $jenis = $hasStokParam ? 'lainnya_stok' : 'lainnya_aset';
         }
 
         $prefix = self::PREFIX_NOMOR[$jenis] ?? 'PGJ';
@@ -442,23 +830,55 @@ class AdminPengajuanController extends Controller
                 ->first();
         }
 
+        $cabangInputNama = trim((string) $request->input('cabang', $request->input('nama_cabang', '')));
+        $cabangInputId = $request->input('cabang_id');
+        $cabangAsalObj = null;
+        if (!empty($cabangInputId)) {
+            $cabangAsalObj = Cabang::find($cabangInputId);
+        } elseif ($cabangInputNama !== '') {
+            $cabangAsalObj = Cabang::where('nama_cabang', $cabangInputNama)->first();
+        }
+
         $cabangTujuanObj = null;
         if ($request->filled('cabang_tujuan_id')) {
             $cabangTujuanObj = Cabang::find($request->input('cabang_tujuan_id'));
         } elseif ($request->filled('cabang_tujuan')) {
             $cabangTujuanObj = Cabang::where('nama_cabang', trim((string) $request->input('cabang_tujuan')))->first();
+        } elseif ($cabangAsalObj) {
+            $cabangTujuanObj = $cabangAsalObj;
         }
 
-        $kodeAset = $asetObj ? $asetObj->kode_aset : trim(str_replace('Kode:', '', (string) $request->input('kode_aset', '-')));
+        $namaBarangInput = trim((string) $request->input('nama_aset', $request->input('nama_barang', '-')));
+        $stokObj = null;
+        if (in_array($jenis, ['permintaan', 'lainnya_stok'], true) && !$asetObj && Schema::hasTable('data_stoks')) {
+            $reqStokId = $request->input('data_stok_id', $request->input('stok_id'));
+            if (!empty($reqStokId)) {
+                $stokObj = DataStok::find((int) $reqStokId);
+            } elseif ($namaBarangInput !== '' && $namaBarangInput !== '-') {
+                $stokObj = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [mb_strtolower($namaBarangInput)])->first();
+            }
+        }
+
+        $kodeAset = $asetObj
+            ? $asetObj->kode_aset
+            : trim(str_replace('Kode:', '', (string) $request->input('kode_aset', $stokObj ? ('STK-' . str_pad((string) $stokObj->id, 3, '0', STR_PAD_LEFT)) : '-')));
         $namaAset = $asetObj
             ? ($asetObj->item->nama_aset ?? '-')
-            : trim((string) $request->input('nama_aset', '-'));
+            : ($stokObj && ($namaBarangInput === '' || $namaBarangInput === '-') ? $stokObj->nama_barang : ($namaBarangInput !== '' ? $namaBarangInput : '-'));
+        $kategoriInput = trim((string) $request->input('kategori', $request->input('kategori_nama', '')));
         $kategoriNama = $asetObj
             ? ($asetObj->kategori->nama_kategori ?? '-')
-            : trim((string) $request->input('kategori', $request->input('kategori_nama', '-')));
+            : ($kategoriInput !== '' ? $kategoriInput : ($stokObj ? 'Data Stok' : '-'));
+        $satuanVal = trim((string) $request->input('satuan', $stokObj ? (string) $stokObj->satuan : ''));
+        if ($satuanVal === '') {
+            $satuanVal = $stokObj ? (string) ($stokObj->satuan ?: '-') : '-';
+        }
+        $cabangAsalInput = trim((string) $request->input('cabang_asal', ''));
         $cabangAsal = $asetObj
             ? ($asetObj->cabang->nama_cabang ?? ($asetObj->lokasi_saat_ini ?? '-'))
-            : trim((string) $request->input('cabang_asal', '-'));
+            : ($cabangAsalInput !== '' && $cabangAsalInput !== '-'
+                ? $cabangAsalInput
+                : ($cabangAsalObj ? $cabangAsalObj->nama_cabang : ($cabangInputNama !== '' ? $cabangInputNama : '-')));
         $ruanganAsal = $request->filled('ruangan_asal')
             ? DetailAset::normalisasiRuangan($request->input('ruangan_asal'))
             : ($asetObj
@@ -505,7 +925,10 @@ class AdminPengajuanController extends Controller
         }
 
         if ($fileObj) {
-            $uploadError = \App\Support\FileUploadSecurity::validateUploadedFile($fileObj);
+            $uploadError = \App\Support\FileUploadSecurity::validateUploadedFile(
+                $fileObj,
+                \App\Support\FileUploadSecurity::ALLOWED_EXTENSIONS
+            );
             if ($uploadError !== null) {
                 return response()->json([
                     'status'  => 'error',
@@ -513,10 +936,28 @@ class AdminPengajuanController extends Controller
                     'message' => $uploadError,
                 ], 422);
             }
-            $originalFileName = $fileObj->getClientOriginalName();
+            $originalFileName = basename((string) $fileObj->getClientOriginalName());
             $ext = strtolower((string) $fileObj->getClientOriginalExtension());
-            $savedFileName = \App\Support\FileUploadSecurity::generateSafeFilename($ext);
-            $fileObj->move($dirLampiran, $savedFileName);
+            if (in_array($ext, \App\Support\FileUploadSecurity::IMAGE_EXTENSIONS, true) && function_exists('imagecreatefromstring') && function_exists('imagewebp')) {
+                $rawImgBytes = (string) @file_get_contents($fileObj->getRealPath());
+                $gdImg = $rawImgBytes !== '' ? @imagecreatefromstring($rawImgBytes) : false;
+                if ($gdImg === false) {
+                    return response()->json([
+                        'status'  => 'error',
+                        'success' => false,
+                        'message' => 'Sistem Keamanan: File gambar lampiran rusak atau bukan gambar yang valid.',
+                    ], 422);
+                }
+                if (function_exists('imagepalettetotruecolor')) {
+                    @imagepalettetotruecolor($gdImg);
+                }
+                $savedFileName = \App\Support\FileUploadSecurity::generateSafeFilename('webp');
+                @imagewebp($gdImg, $dirLampiran . DIRECTORY_SEPARATOR . $savedFileName, 82);
+                @imagedestroy($gdImg);
+            } else {
+                $savedFileName = \App\Support\FileUploadSecurity::generateSafeFilename($ext);
+                $fileObj->move($dirLampiran, $savedFileName);
+            }
         } elseif ($rawB64Input !== '') {
             $rawB64 = $rawB64Input;
             if (str_contains($rawB64, ',')) {
@@ -524,7 +965,7 @@ class AdminPengajuanController extends Controller
             }
             $rawB64 = preg_replace('/\s+/', '', $rawB64);
             $decodedBytes = base64_decode((string) $rawB64, true);
-            $originalFileName = trim((string) $request->input('file_name', $request->input('lampiran_nama', 'lampiran_pengajuan.jpg'))) ?: 'lampiran_pengajuan.jpg';
+            $originalFileName = basename(trim((string) $request->input('file_name', $request->input('lampiran_nama', 'lampiran_pengajuan.jpg'))) ?: 'lampiran_pengajuan.jpg');
 
             if ($decodedBytes === false || $decodedBytes === '') {
                 return response()->json([
@@ -534,7 +975,11 @@ class AdminPengajuanController extends Controller
                 ], 422);
             }
 
-            $uploadError = \App\Support\FileUploadSecurity::validateRawUpload($originalFileName, $decodedBytes);
+            $uploadError = \App\Support\FileUploadSecurity::validateRawUpload(
+                $originalFileName,
+                $decodedBytes,
+                \App\Support\FileUploadSecurity::ALLOWED_EXTENSIONS
+            );
             if ($uploadError !== null) {
                 return response()->json([
                     'status'  => 'error',
@@ -544,8 +989,25 @@ class AdminPengajuanController extends Controller
             }
 
             $ext = strtolower(pathinfo($originalFileName, PATHINFO_EXTENSION));
-            $savedFileName = \App\Support\FileUploadSecurity::generateSafeFilename($ext);
-            @file_put_contents($dirLampiran . DIRECTORY_SEPARATOR . $savedFileName, $decodedBytes);
+            if (in_array($ext, \App\Support\FileUploadSecurity::IMAGE_EXTENSIONS, true) && function_exists('imagecreatefromstring') && function_exists('imagewebp')) {
+                $gdImg = @imagecreatefromstring($decodedBytes);
+                if ($gdImg === false) {
+                    return response()->json([
+                        'status'  => 'error',
+                        'success' => false,
+                        'message' => 'Sistem Keamanan: File gambar base64 rusak atau bukan gambar yang valid.',
+                    ], 422);
+                }
+                if (function_exists('imagepalettetotruecolor')) {
+                    @imagepalettetotruecolor($gdImg);
+                }
+                $savedFileName = \App\Support\FileUploadSecurity::generateSafeFilename('webp');
+                @imagewebp($gdImg, $dirLampiran . DIRECTORY_SEPARATOR . $savedFileName, 82);
+                @imagedestroy($gdImg);
+            } else {
+                $savedFileName = \App\Support\FileUploadSecurity::generateSafeFilename($ext);
+                @file_put_contents($dirLampiran . DIRECTORY_SEPARATOR . $savedFileName, $decodedBytes);
+            }
         }
 
         $pemohonNama = trim((string) $request->input('pemohon', $request->input('nama_user', 'User Mobile'))) ?: 'User Mobile';
@@ -553,7 +1015,25 @@ class AdminPengajuanController extends Controller
             ? (int) $request->input('user_id')
             : null;
 
-        $unitJumlah = max(1, (int) $request->input('unit_jumlah', 1));
+        $unitJumlah = max(1, (int) $request->input('unit_jumlah', $request->input('jumlah', 1)));
+        if ($jenis === 'permintaan' && $stokObj) {
+            $stokTersedia = max(0, (int) $stokObj->jumlah);
+            $satuanStok = trim((string) ($stokObj->satuan ?: 'Unit')) ?: 'Unit';
+            if ($stokTersedia <= 0) {
+                return response()->json([
+                    'status'  => 'error',
+                    'success' => false,
+                    'message' => "Stok barang \"{$stokObj->nama_barang}\" saat ini habis (0 {$satuanStok}), tidak dapat mengajukan permintaan.",
+                ], 422);
+            }
+            if ($unitJumlah > $stokTersedia) {
+                return response()->json([
+                    'status'  => 'error',
+                    'success' => false,
+                    'message' => "Jumlah yang diminta ({$unitJumlah} {$satuanStok}) melebihi stok yang tersedia ({$stokTersedia} {$satuanStok}).",
+                ], 422);
+            }
+        }
         $nilaiEstimasi = max(0, (float) preg_replace('/[^0-9.]/', '', (string) $request->input('nilai_estimasi', 0)));
 
         $keteranganInput = trim((string) $request->input('keterangan', '-')) ?: '-';
@@ -563,10 +1043,12 @@ class AdminPengajuanController extends Controller
             'jenis'                 => $jenis,
             'user_id'               => $userIdVal,
             'aset_id'               => $asetObj ? $asetObj->aset_id : null,
+            'data_stok_id'          => $stokObj ? $stokObj->id : null,
             'kode_aset'             => $kodeAset !== '' ? $kodeAset : '-',
             'nama_aset'             => $namaAset !== '' ? $namaAset : '-',
             'kategori_nama'         => $kategoriNama !== '' ? $kategoriNama : '-',
             'unit_jumlah'           => $unitJumlah,
+            'satuan'                => $satuanVal,
             'pemohon'               => $pemohonNama,
             'divisi'                => trim((string) $request->input('divisi', '-')) ?: '-',
             'cabang_asal'           => $cabangAsal !== '' ? $cabangAsal : '-',
@@ -588,6 +1070,7 @@ class AdminPengajuanController extends Controller
             'catatan_admin'         => null,
             'sumber'                => 'User Mobile',
             'status'                => 'Menunggu',
+            'stok_sudah_dipotong'   => false,
             'created_at'            => now(),
             'updated_at'            => now(),
         ];
@@ -601,6 +1084,18 @@ class AdminPengajuanController extends Controller
             'message' => (self::LABEL_JENIS[$jenis] ?? 'Pengajuan') . ' berhasil dikirim (' . $nomorPengajuan . ').',
             'data'    => $this->mapRowForMobile($rowObj),
         ], 201);
+    }
+
+    public function apiPermintaanStok(Request $request)
+    {
+        $request->merge(['jenis' => 'permintaan']);
+        return $this->apiIndex($request);
+    }
+
+    public function apiStorePermintaanStok(Request $request)
+    {
+        $request->merge(['jenis' => 'permintaan']);
+        return $this->apiStore($request);
     }
 
     public function viewLampiran(Request $request, $filename)
@@ -692,14 +1187,18 @@ class AdminPengajuanController extends Controller
             : null;
 
         return [
-            'id'                => (int) $r->id,
-            'nomor_pengajuan'   => $r->nomor_pengajuan ?? '-',
-            'user_id'           => isset($r->user_id) ? (int) $r->user_id : null,
-            'nama_user'         => $r->pemohon ?? 'User Mobile',
-            'kode_aset'         => $r->kode_aset ?? '-',
-            'nama_aset'         => $r->nama_aset ?? '-',
-            'kategori'          => $r->kategori_nama ?? '-',
-            'lokasi'            => $lokasiDisplay,
+            'id'                  => (int) $r->id,
+            'nomor_pengajuan'     => $r->nomor_pengajuan ?? '-',
+            'user_id'             => isset($r->user_id) ? (int) $r->user_id : null,
+            'data_stok_id'        => isset($r->data_stok_id) && $r->data_stok_id ? (int) $r->data_stok_id : null,
+            'nama_user'           => $r->pemohon ?? 'User Mobile',
+            'kode_aset'           => $r->kode_aset ?? '-',
+            'nama_aset'           => $r->nama_aset ?? '-',
+            'kategori'            => $r->kategori_nama ?? '-',
+            'unit_jumlah'         => isset($r->unit_jumlah) ? (int) $r->unit_jumlah : 1,
+            'satuan'              => $r->satuan ?? '-',
+            'nilai_estimasi'      => isset($r->nilai_estimasi) ? (float) $r->nilai_estimasi : 0.0,
+            'lokasi'              => $lokasiDisplay,
             'cabang_asal'       => $cabAsal,
             'ruangan_asal'      => $ruangAsal,
             'cabang_tujuan'     => $r->cabang_tujuan ?? $cabAsal,

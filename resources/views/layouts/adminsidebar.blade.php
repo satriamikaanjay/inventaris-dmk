@@ -35,7 +35,7 @@
 
     .brand-logo {
         background-color: transparent;
-        width: 48px;
+        width: 88px;
         height: 44px;
         display: flex;
         align-items: center;
@@ -401,15 +401,15 @@
     .btn-tab-pengajuan {
         display: flex;
         align-items: center;
-        justify-content: center;
+        justify-content: space-between;
         gap: 10px;
-        padding: 15px 18px;
+        padding: 13px 14px;
         border-radius: 12px;
-        border: 2px solid #e2e8f0;
+        border: 1.5px solid #e2e8f0;
         background: #ffffff;
         color: #1e293b;
         font-family: inherit;
-        font-size: 14px;
+        font-size: 13px;
         font-weight: 700;
         cursor: pointer;
         transition: all 0.2s ease;
@@ -658,8 +658,12 @@
         $modulHalamanAktif = 'barcode_aset';
     } elseif (str_contains($currentUriPath, 'tracking-pengadaan') || str_contains($currentUriPath, 'tracking_pengadaan') || request()->routeIs('tracking_pengadaan.*', 'admin.tracking_pengadaan.*')) {
         $modulHalamanAktif = 'tracking_pengadaan';
+    } elseif (str_contains($currentUriPath, 'pembayaran-kendaraan') || str_contains($currentUriPath, 'pembayaran_kendaraan') || request()->routeIs('pembayaran_kendaraan.*', 'admin.pembayaran_kendaraan.*')) {
+        $modulHalamanAktif = 'pembayaran_kendaraan';
     } elseif (str_contains($currentUriPath, 'kategori-aset') || str_contains($currentUriPath, 'kategori_aset') || request()->routeIs('kategori_aset.*', 'admin.kategori_aset.*', 'admin.kategori.*')) {
         $modulHalamanAktif = 'kategori_aset';
+    } elseif (str_contains($currentUriPath, 'data-stok') || str_contains($currentUriPath, 'data_stok') || request()->routeIs('stok.*', 'admin.stok.*')) {
+        $modulHalamanAktif = 'data_stok';
     } elseif (str_contains($currentUriPath, 'data-aset') || str_contains($currentUriPath, 'data_aset') || request()->routeIs('aset.index', 'admin.aset.index', 'detailaset.*', 'admin.detailaset.*')) {
         $modulHalamanAktif = 'data_aset';
     } elseif (str_contains($currentUriPath, 'cabang') || request()->routeIs('cabang.*', 'admin.cabang.*')) {
@@ -670,6 +674,8 @@
         $modulHalamanAktif = 'jabatan';
     } elseif (str_contains($currentUriPath, 'master-lokasi') || str_contains($currentUriPath, 'lokasi') || request()->routeIs('lokasi.*')) {
         $modulHalamanAktif = 'lokasi';
+    } elseif (str_contains($currentUriPath, 'laporan-data-stok') || str_contains($currentUriPath, 'laporan_data_stok') || request()->routeIs('laporan_stok.*', 'admin.laporan_stok.*')) {
+        $modulHalamanAktif = 'laporan_data_stok';
     } elseif (str_contains($currentUriPath, 'laporan') || request()->routeIs('laporan.*', 'admin.laporan.*')) {
         $modulHalamanAktif = 'laporan';
     } elseif (str_contains($currentUriPath, 'riwayat') || request()->routeIs('riwayat_aktivitas.*', 'admin.riwayat_aktivitas.*')) {
@@ -775,7 +781,7 @@
 <sidebar>
     <div class="sidebar-brand">
         <div class="brand-logo">
-            <img src="{{ asset('logo.png') }}" alt="Logo DMK">
+            <img src="{{ asset('dmklogo.png') }}" alt="Logo DMK">
         </div>
         <div class="brand-text">
             <span class="sistem">Sistem</span>
@@ -813,25 +819,16 @@
                 <svg class="chevron-pengajuan {{ $totalPendingPengajuanSb > 0 ? 'has-badge' : '' }}" viewBox="0 0 24 24"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
             </button>
             <div class="submenu-pengajuan" id="submenu-pengajuan-list">
+                <div style="font-size: 10px; font-weight: 800; color: #64748b; padding: 6px 12px 2px; letter-spacing: 0.5px; text-transform: uppercase;">Pengajuan Data Aset</div>
                 <button type="button"
-                        class="submenu-pengajuan-btn {{ ($pendingPerJenisSb['peminjaman'] ?? 0) > 0 ? 'has-pending' : '' }}"
-                        data-jenis="peminjaman"
-                        data-subperm-key="pengajuan_peminjaman"
-                        data-init-hide="{{ (isset($permissionsUserSaatIni['pengajuan_peminjaman']) && empty($permissionsUserSaatIni['pengajuan_peminjaman']['view'])) ? '1' : '0' }}"
-                        onclick="pilihKategoriPengajuan('peminjaman')">
+                        class="submenu-pengajuan-btn {{ ($pendingPerJenisSb['perpindahan'] ?? 0) > 0 ? 'has-pending' : '' }}"
+                        data-jenis="perpindahan"
+                        data-subperm-key="pengajuan_perpindahan"
+                        data-init-hide="{{ (isset($permissionsUserSaatIni['pengajuan_perpindahan']) && empty($permissionsUserSaatIni['pengajuan_perpindahan']['view'])) ? '1' : '0' }}"
+                        onclick="pilihKategoriPengajuan('perpindahan')">
                     <span class="submenu-dot"></span>
-                    <span>Pengajuan Peminjaman</span>
-                    <span class="badge-sub-pengajuan {{ ($pendingPerJenisSb['peminjaman'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-peminjaman">{{ $pendingPerJenisSb['peminjaman'] ?? 0 }}</span>
-                </button>
-                <button type="button"
-                        class="submenu-pengajuan-btn {{ ($pendingPerJenisSb['permintaan'] ?? 0) > 0 ? 'has-pending' : '' }}"
-                        data-jenis="permintaan"
-                        data-subperm-key="pengajuan_permintaan"
-                        data-init-hide="{{ (isset($permissionsUserSaatIni['pengajuan_permintaan']) && empty($permissionsUserSaatIni['pengajuan_permintaan']['view'])) ? '1' : '0' }}"
-                        onclick="pilihKategoriPengajuan('permintaan')">
-                    <span class="submenu-dot"></span>
-                    <span>Pengajuan Permintaan</span>
-                    <span class="badge-sub-pengajuan {{ ($pendingPerJenisSb['permintaan'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-permintaan">{{ $pendingPerJenisSb['permintaan'] ?? 0 }}</span>
+                    <span>Pengajuan Perpindahan</span>
+                    <span class="badge-sub-pengajuan {{ ($pendingPerJenisSb['perpindahan'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-perpindahan">{{ $pendingPerJenisSb['perpindahan'] ?? 0 }}</span>
                 </button>
                 <button type="button"
                         class="submenu-pengajuan-btn {{ ($pendingPerJenisSb['peleburan'] ?? 0) > 0 ? 'has-pending' : '' }}"
@@ -844,16 +841,6 @@
                     <span class="badge-sub-pengajuan {{ ($pendingPerJenisSb['peleburan'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-peleburan">{{ $pendingPerJenisSb['peleburan'] ?? 0 }}</span>
                 </button>
                 <button type="button"
-                        class="submenu-pengajuan-btn {{ ($pendingPerJenisSb['perpindahan'] ?? 0) > 0 ? 'has-pending' : '' }}"
-                        data-jenis="perpindahan"
-                        data-subperm-key="pengajuan_perpindahan"
-                        data-init-hide="{{ (isset($permissionsUserSaatIni['pengajuan_perpindahan']) && empty($permissionsUserSaatIni['pengajuan_perpindahan']['view'])) ? '1' : '0' }}"
-                        onclick="pilihKategoriPengajuan('perpindahan')">
-                    <span class="submenu-dot"></span>
-                    <span>Pengajuan Perpindahan</span>
-                    <span class="badge-sub-pengajuan {{ ($pendingPerJenisSb['perpindahan'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-perpindahan">{{ $pendingPerJenisSb['perpindahan'] ?? 0 }}</span>
-                </button>
-                <button type="button"
                         class="submenu-pengajuan-btn {{ ($pendingPerJenisSb['servis'] ?? 0) > 0 ? 'has-pending' : '' }}"
                         data-jenis="servis"
                         data-subperm-key="pengajuan_servis"
@@ -862,6 +849,38 @@
                     <span class="submenu-dot"></span>
                     <span>Pengajuan Servis</span>
                     <span class="badge-sub-pengajuan {{ ($pendingPerJenisSb['servis'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-servis">{{ $pendingPerJenisSb['servis'] ?? 0 }}</span>
+                </button>
+                <button type="button"
+                        class="submenu-pengajuan-btn {{ ($pendingPerJenisSb['lainnya_aset'] ?? 0) > 0 ? 'has-pending' : '' }}"
+                        data-jenis="lainnya_aset"
+                        data-subperm-key="pengajuan_lainnya_aset"
+                        data-init-hide="{{ (isset($permissionsUserSaatIni['pengajuan_lainnya_aset']) && empty($permissionsUserSaatIni['pengajuan_lainnya_aset']['view'])) ? '1' : '0' }}"
+                        onclick="pilihKategoriPengajuan('lainnya_aset')">
+                    <span class="submenu-dot"></span>
+                    <span>Pengajuan Lainnya</span>
+                    <span class="badge-sub-pengajuan {{ ($pendingPerJenisSb['lainnya_aset'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-lainnya_aset">{{ $pendingPerJenisSb['lainnya_aset'] ?? 0 }}</span>
+                </button>
+
+                <div style="font-size: 10px; font-weight: 800; color: #059669; padding: 8px 12px 2px; letter-spacing: 0.5px; text-transform: uppercase; border-top: 1px dashed #e2e8f0; margin-top: 4px;">Pengajuan Data Stok</div>
+                <button type="button"
+                        class="submenu-pengajuan-btn {{ ($pendingPerJenisSb['permintaan'] ?? 0) > 0 ? 'has-pending' : '' }}"
+                        data-jenis="permintaan"
+                        data-subperm-key="pengajuan_permintaan"
+                        data-init-hide="{{ (isset($permissionsUserSaatIni['pengajuan_permintaan']) && empty($permissionsUserSaatIni['pengajuan_permintaan']['view'])) ? '1' : '0' }}"
+                        onclick="pilihKategoriPengajuan('permintaan')">
+                    <span class="submenu-dot"></span>
+                    <span>Pengajuan Permintaan</span>
+                    <span class="badge-sub-pengajuan {{ ($pendingPerJenisSb['permintaan'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-permintaan">{{ $pendingPerJenisSb['permintaan'] ?? 0 }}</span>
+                </button>
+                <button type="button"
+                        class="submenu-pengajuan-btn {{ ($pendingPerJenisSb['lainnya_stok'] ?? 0) > 0 ? 'has-pending' : '' }}"
+                        data-jenis="lainnya_stok"
+                        data-subperm-key="pengajuan_lainnya_stok"
+                        data-init-hide="{{ (isset($permissionsUserSaatIni['pengajuan_lainnya_stok']) && empty($permissionsUserSaatIni['pengajuan_lainnya_stok']['view'])) ? '1' : '0' }}"
+                        onclick="pilihKategoriPengajuan('lainnya_stok')">
+                    <span class="submenu-dot"></span>
+                    <span>Pengajuan Lainnya</span>
+                    <span class="badge-sub-pengajuan {{ ($pendingPerJenisSb['lainnya_stok'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-lainnya_stok">{{ $pendingPerJenisSb['lainnya_stok'] ?? 0 }}</span>
                 </button>
             </div>
         </div>
@@ -886,6 +905,14 @@
             <svg viewBox="0 0 24 24"><path d="M20 6h-4V4c0-1.1-.9-2-2-2h-4c-1.1 0-2 .9-2 2v2H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zM10 4h4v2h-4V4zm10 15H4V8h16v11z"/></svg>
             Data Aset
         </a>
+        <a href="{{ $resolveAdminMenuUrl(['admin.stok.index'], 'stok.index') }}"
+           data-menu-key="data_stok"
+           data-menu-group="aset"
+           data-init-hide="{{ empty($permissionsUserSaatIni['data_stok']['view']) ? '1' : '0' }}"
+           class="menu-item {{ $modulHalamanAktif === 'data_stok' ? 'active' : '' }}">
+            <svg viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44a1.07 1.07 0 0 1-1.14 0l-7.9-4.44A1.006 1.006 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44a1.07 1.07 0 0 1 1.14 0l7.9 4.44c.32.17.53.5.53.88v9zM12 4.15 6.04 7.5 12 10.85l5.96-3.35L12 4.15zM5 15.91l6 3.38v-6.71L5 9.21v6.7zm14 0v-6.7l-6 3.37v6.71l6-3.38z"/></svg>
+            Data Stok
+        </a>
         <a href="{{ $resolveAdminMenuUrl(['admin.barcode_aset.index', 'admin.barcode.index'], 'barcode_aset.index') }}"
            data-menu-key="barcode_aset"
            data-menu-group="aset"
@@ -901,6 +928,14 @@
            class="menu-item {{ $modulHalamanAktif === 'tracking_pengadaan' ? 'active' : '' }}">
             <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11zM7 11h5v5H7v-5z"/></svg>
             Tracking Pengadaan
+        </a>
+        <a href="{{ $resolveAdminMenuUrl(['admin.pembayaran_kendaraan.index'], 'pembayaran_kendaraan.index') }}"
+           data-menu-key="pembayaran_kendaraan"
+           data-menu-group="aset"
+           data-init-hide="{{ empty($permissionsUserSaatIni['pembayaran_kendaraan']['view']) ? '1' : '0' }}"
+           class="menu-item {{ $modulHalamanAktif === 'pembayaran_kendaraan' ? 'active' : '' }}">
+            <svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+            Pembayaran Kendaraan
         </a>
 
         <div class="menu-section-title" data-section-group="master">MASTER DATA</div>
@@ -930,6 +965,14 @@
            class="menu-item {{ $modulHalamanAktif === 'laporan' ? 'active' : '' }}">
             <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>
             Laporan
+        </a>
+        <a href="{{ $resolveAdminMenuUrl(['admin.laporan_stok.index'], 'laporan_stok.index') }}"
+           data-menu-key="laporan_data_stok"
+           data-menu-group="laporan"
+           data-init-hide="{{ empty($permissionsUserSaatIni['laporan_data_stok']['view']) ? '1' : '0' }}"
+           class="menu-item {{ $modulHalamanAktif === 'laporan_data_stok' ? 'active' : '' }}">
+            <svg viewBox="0 0 24 24"><path d="M9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4zm2 2H5V5h14v14.1zm0-16H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"/></svg>
+            Laporan Data Stok
         </a>
         <a href="{{ $resolveAdminMenuUrl(['admin.riwayat_aktivitas.index', 'admin.riwayat.index'], 'riwayat_aktivitas.index') }}"
            data-menu-key="riwayat_aktivitas"
@@ -1157,7 +1200,7 @@
 
             window.__adminCurrentPerms = perms;
 
-            const subKeysPengajuan = ['pengajuan_peminjaman', 'pengajuan_permintaan', 'pengajuan_peleburan', 'pengajuan_perpindahan', 'pengajuan_servis'];
+            const subKeysPengajuan = ['pengajuan_perpindahan', 'pengajuan_peleburan', 'pengajuan_servis', 'pengajuan_lainnya_aset', 'pengajuan_permintaan', 'pengajuan_lainnya_stok'];
             let adaSubPengajuanBuka = false;
 
             subKeysPengajuan.forEach(sk => {
@@ -1189,19 +1232,24 @@
                 window.sinkronkanStatusAksesPengajuan(perms);
             }
 
+            if (typeof window.sinkronkanPermissionPembayaranKendaraan === 'function') {
+                window.sinkronkanPermissionPembayaranKendaraan(perms);
+            }
+
             const panelPengajuan = document.getElementById('panel-utama-pengajuan');
             if (panelPengajuan && panelPengajuan.classList.contains('active')) {
                 const kartuIsi = document.getElementById('kartu-isi-pengajuan');
                 const currentActiveBtn = document.querySelector('.btn-tab-pengajuan.active');
-                const currentJenis = currentActiveBtn ? currentActiveBtn.getAttribute('data-tab-jenis') : 'peminjaman';
+                const currentJenis = currentActiveBtn ? currentActiveBtn.getAttribute('data-tab-jenis') : 'perpindahan';
                 const currentSubKey = 'pengajuan_' + currentJenis;
                 const isCurrentOpen = mainPengajuanAllowed && (perms[currentSubKey] ? !!perms[currentSubKey].view : true);
                 const labelNamaMap = {
-                    peminjaman: 'Pengajuan Peminjaman',
-                    permintaan: 'Pengajuan Permintaan',
-                    peleburan: 'Pengajuan Peleburan',
                     perpindahan: 'Pengajuan Perpindahan',
-                    servis: 'Pengajuan Servis'
+                    peleburan: 'Pengajuan Peleburan',
+                    servis: 'Pengajuan Servis',
+                    lainnya_aset: 'Pengajuan Lainnya (Data Aset)',
+                    permintaan: 'Pengajuan Permintaan (Data Stok)',
+                    lainnya_stok: 'Pengajuan Lainnya (Data Stok)'
                 };
                 const labelAktif = labelNamaMap[currentJenis] || 'Pengajuan';
 
@@ -1232,11 +1280,12 @@
                 }
             });
 
-            const pModul = perms[MODUL_HALAMAN_AKTIF] || { view: true, create: true, edit: true, delete: true };
+            const pModul = perms[MODUL_HALAMAN_AKTIF] || { view: true, create: true, edit: true, delete: true, export: true };
             const bolehView = (MODUL_HALAMAN_AKTIF === 'pengajuan') ? mainPengajuanAllowed : !!pModul.view;
             const bolehCreate = bolehView && !!pModul.create;
             const bolehEdit = bolehView && !!pModul.edit;
             const bolehDelete = bolehView && !!pModul.delete;
+            const bolehExport = bolehView && (pModul.export !== undefined ? !!pModul.export : true);
 
             let overlay = document.getElementById('perm-revoked-overlay');
             if (!bolehView) {
@@ -1264,6 +1313,9 @@
 
             setElemenVisible([
                 'button[onclick*="openSidebarTambah"]',
+                'button[onclick*="openModalTambahStok"]',
+                '#btn-laporan-stok-tambah',
+                'button[onclick*="openModalTambahPermintaanStok"]',
                 'button[onclick*="openModalImport"]',
                 'button[onclick*="prosesGenerateSemua"]',
                 '.btn-generate-semua-qr',
@@ -1343,6 +1395,10 @@
             if (!bolehCreate) {
                 const sbTambah = document.getElementById('sidebarTambahAset');
                 if (sbTambah) sbTambah.classList.remove('show');
+                const modalTambahStok = document.getElementById('modalTambahStok');
+                if (modalTambahStok) modalTambahStok.classList.remove('show');
+                const modalTambahPermintaan = document.getElementById('modalTambahPermintaanStok');
+                if (modalTambahPermintaan) modalTambahPermintaan.classList.remove('show');
                 const modalImp = document.getElementById('modalImportExcel');
                 if (modalImp) modalImp.classList.remove('show');
                 const modalPrevLap = document.getElementById('modalPreviewLaporan');
@@ -1350,6 +1406,27 @@
                     modalPrevLap.classList.remove('show');
                     document.body.style.overflow = '';
                 }
+            }
+
+            setElemenVisible([
+                '#btn-export-excel-aset',
+                '#btn-stok-export-excel',
+                '#btn-laporan-stok-excel',
+                '#btn-laporan-stok-pdf',
+                '#btn-cetak-pdf-tracking',
+                '#btn-export-csv-tracking',
+                '#wrap-tombol-ekspor-kendaraan',
+                '#btn-export-excel-kendaraan',
+                '#btn-export-pdf-kendaraan',
+                'a[href*="export"]',
+                'button[onclick*="bukaModalPilihCabangExcel"]',
+                'button[onclick*="unduhExcelDataStok"]',
+                'button[onclick*="unduhExcelLaporanDataStok"]'
+            ], bolehExport);
+
+            if (!bolehExport) {
+                const modalExpExcel = document.getElementById('modalExportExcel');
+                if (modalExpExcel) modalExpExcel.classList.remove('show');
             }
 
             setElemenVisible([
@@ -1373,6 +1450,8 @@
                 if (typeof window.setViewMode === 'function' && document.getElementById('modalDetailAset')?.classList.contains('show')) {
                     window.setViewMode();
                 }
+                const modalEditStok = document.getElementById('modalEditStok');
+                if (modalEditStok) modalEditStok.classList.remove('show');
             }
 
             setElemenVisible([
@@ -1407,6 +1486,9 @@
             if (!bolehCreate) {
                 cssRules.push(`
                     button[onclick*="openSidebarTambah"],
+                    button[onclick*="openModalTambahStok"],
+                    #btn-laporan-stok-tambah,
+                    button[onclick*="openModalTambahPermintaanStok"],
                     button[onclick*="openModalImport"],
                     button[onclick*="prosesGenerateSemua"],
                     .btn-generate-semua-qr,
@@ -1418,11 +1500,7 @@
                     #btn-utama-excel,
                     button[onclick*="bukaModalPreviewLaporan"],
                     button[onclick*="eksekusiCetakPdfResmi"],
-                    button[onclick*="eksekusiUnduhExcelResmi"],
-                    a[href*="export"],
-                    button[onclick*="export"],
-                    button[onclick*="cetak"],
-                    button[onclick*="print"] {
+                    button[onclick*="eksekusiUnduhExcelResmi"] {
                         display: none !important;
                     }
                 `);
@@ -1454,6 +1532,25 @@
                     }
                 `);
             }
+            if (!bolehExport) {
+                cssRules.push(`
+                    #btn-export-excel-aset,
+                    #btn-stok-export-excel,
+                    #btn-laporan-stok-excel,
+                    #btn-laporan-stok-pdf,
+                    #btn-cetak-pdf-tracking,
+                    #btn-export-csv-tracking,
+                    #wrap-tombol-ekspor-kendaraan,
+                    #btn-export-excel-kendaraan,
+                    #btn-export-pdf-kendaraan,
+                    a[href*="export"],
+                    button[onclick*="bukaModalPilihCabangExcel"],
+                    button[onclick*="unduhExcelDataStok"],
+                    button[onclick*="unduhExcelLaporanDataStok"] {
+                        display: none !important;
+                    }
+                `);
+            }
             if (!bolehEdit && !bolehDelete) {
                 cssRules.push(`
                     .chip-actions,
@@ -1468,25 +1565,30 @@
                 dashboard: ['view'],
                 pengajuan: ['view'],
                 notifikasi: ['view'],
-                data_aset: ['view', 'create', 'edit', 'delete'],
+                data_aset: ['view', 'create', 'edit', 'delete', 'export'],
+                data_stok: ['view', 'create', 'edit', 'delete', 'export'],
                 barcode_aset: ['view', 'create', 'edit'],
-                tracking_pengadaan: ['view'],
+                tracking_pengadaan: ['view', 'export'],
+                pembayaran_kendaraan: ['view', 'edit', 'export'],
                 kategori_aset: ['view', 'create', 'edit', 'delete'],
                 cabang: ['view', 'create', 'edit', 'delete'],
                 divisi: ['view', 'create', 'edit', 'delete'],
                 jabatan: ['view', 'create', 'edit', 'delete'],
                 lokasi: ['view', 'create', 'edit', 'delete'],
                 laporan: ['view', 'create'],
+                laporan_data_stok: ['view', 'create', 'export'],
                 riwayat_aktivitas: ['view', 'delete']
             };
             const capsModulIni = MODUL_CAPS[MODUL_HALAMAN_AKTIF] || ['view'];
             const punyaAksiSelainView = capsModulIni.length > 1;
             const semuaAksiAktif = (!capsModulIni.includes('create') || bolehCreate)
                 && (!capsModulIni.includes('edit') || bolehEdit)
-                && (!capsModulIni.includes('delete') || bolehDelete);
+                && (!capsModulIni.includes('delete') || bolehDelete)
+                && (!capsModulIni.includes('export') || bolehExport);
             const semuaAksiMati = (!capsModulIni.includes('create') || !bolehCreate)
                 && (!capsModulIni.includes('edit') || !bolehEdit)
-                && (!capsModulIni.includes('delete') || !bolehDelete);
+                && (!capsModulIni.includes('delete') || !bolehDelete)
+                && (!capsModulIni.includes('export') || !bolehExport);
 
             const mainEl = document.querySelector('main');
             let bannerEl = document.getElementById('admin-perm-status-banner');
@@ -1511,9 +1613,10 @@
                         `;
                     } else {
                         const izinAktif = ['Lihat'];
-                        if (capsModulIni.includes('create') && bolehCreate) izinAktif.push(MODUL_HALAMAN_AKTIF === 'barcode_aset' ? 'Generate QR' : 'Tambah');
-                        if (capsModulIni.includes('edit') && bolehEdit) izinAktif.push(MODUL_HALAMAN_AKTIF === 'barcode_aset' ? 'Update QR' : 'Ubah');
+                        if (capsModulIni.includes('create') && bolehCreate) izinAktif.push(MODUL_HALAMAN_AKTIF === 'barcode_aset' ? 'Generate QR' : (MODUL_HALAMAN_AKTIF === 'laporan_data_stok' ? 'Catat Permintaan' : 'Tambah'));
+                        if (capsModulIni.includes('edit') && bolehEdit) izinAktif.push(MODUL_HALAMAN_AKTIF === 'barcode_aset' ? 'Update QR' : (MODUL_HALAMAN_AKTIF === 'pembayaran_kendaraan' ? 'Isi & Ubah Jadwal' : 'Ubah'));
                         if (capsModulIni.includes('delete') && bolehDelete) izinAktif.push(MODUL_HALAMAN_AKTIF === 'riwayat_aktivitas' ? 'Bersihkan Log' : 'Hapus');
+                        if (capsModulIni.includes('export') && bolehExport) izinAktif.push(MODUL_HALAMAN_AKTIF === 'tracking_pengadaan' ? 'Cetak PDF & CSV' : ((MODUL_HALAMAN_AKTIF === 'laporan_data_stok' || MODUL_HALAMAN_AKTIF === 'pembayaran_kendaraan') ? 'Ekspor Excel & PDF' : 'Ekspor Excel'));
                         bannerEl.innerHTML = `
                             <span style="display:inline-flex; align-items:center; gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg><span><strong>Hak Akses Dibatasi oleh Master Admin:</strong></span> Izin aktif Anda pada halaman ini adalah <strong>${izinAktif.join(' + ')}</strong>.</span>
                             <span style="font-size: 11px; background: #fef3c7; border: 1px solid #f59e0b; padding: 3px 8px; border-radius: 999px; white-space: nowrap;">Akses Terbatas</span>
@@ -1528,6 +1631,24 @@
                 tampilkanToastPerubahanAkses('Hak akses Anda baru saja diperbarui oleh Master Admin secara Real-Time!');
             }
         }
+
+        window.__applyRealtimePermissions = function (nextPerms, nextVer) {
+            if (!nextPerms || typeof nextPerms !== 'object') return;
+            const verNum = nextVer || 0;
+            const prevJson = JSON.stringify(currentPerms);
+            const nextJson = JSON.stringify(nextPerms);
+            if ((verNum && verNum !== currentVersion) || prevJson !== nextJson) {
+                if (verNum) currentVersion = verNum;
+                currentPerms = nextPerms;
+                terapkanHakAksesKeLayar(currentPerms, true);
+            }
+        };
+
+        window.__reapplyAdminPermissions = function () {
+            if (currentPerms) {
+                terapkanHakAksesKeLayar(currentPerms, false);
+            }
+        };
 
         window.perbaruiBadgePengajuanSidebar = function (ringkasan) {
             if (!ringkasan) return;
@@ -1546,7 +1667,7 @@
                 chevron.classList.toggle('has-badge', totalPending > 0);
             }
 
-            ['peminjaman', 'permintaan', 'peleburan', 'perpindahan', 'servis'].forEach(function (j) {
+            ['perpindahan', 'peleburan', 'servis', 'lainnya_aset', 'permintaan', 'lainnya_stok'].forEach(function (j) {
                 const cnt = Number(perJenis[j] || 0);
                 const subBadge = document.getElementById('badge-sub-pengajuan-' + j);
                 if (subBadge) {
@@ -1565,34 +1686,31 @@
             if (sedangCekPerm || document.hidden) return;
             sedangCekPerm = true;
             try {
-                const pollUrl = new URL(window.location.href);
-                pollUrl.searchParams.set('panel', 'admin');
+                const liveVersionEndpoint = (document.getElementById('live-sync-version-url')?.value || '/_live-sync/version');
+                const pollUrl = new URL(liveVersionEndpoint, window.location.origin);
+                pollUrl.searchParams.set('scope', 'perm');
                 pollUrl.searchParams.set('_check_permissions_rt', Date.now());
 
                 const res = await fetch(pollUrl.toString(), {
                     method: 'GET',
                     headers: {
                         'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json',
                         'Cache-Control': 'no-cache'
                     }
                 });
 
                 if (res.ok) {
                     const data = await res.json();
-                    if (data && data.success) {
+                    if (data) {
                         if (data.pengajuan_pending) {
                             window.perbaruiBadgePengajuanSidebar(data.pengajuan_pending);
                         }
+                        if (data.kendaraan_due && typeof window.perbaruiTopbarKendaraanDue === 'function') {
+                            window.perbaruiTopbarKendaraanDue(data.kendaraan_due);
+                        }
                         if (data.permissions) {
-                            const newVer = data.updated_at || 0;
-                            const prevJson = JSON.stringify(currentPerms);
-                            const nextJson = JSON.stringify(data.permissions);
-
-                            if (newVer !== currentVersion || prevJson !== nextJson) {
-                                currentVersion = newVer;
-                                currentPerms = data.permissions;
-                                terapkanHakAksesKeLayar(currentPerms, true);
-                            }
+                            window.__applyRealtimePermissions(data.permissions, data.perm_updated_at || data.updated_at || 0);
                         }
                     }
                 }
@@ -1603,30 +1721,35 @@
         }
 
         const INFO_KATEGORI_PENGAJUAN = {
-            peminjaman: {
-                judul: 'Pengajuan Peminjaman',
-                ikon: '',
-                deskripsi: 'Kelola dan ajukan permohonan peminjaman aset inventaris antar cabang atau divisi.'
-            },
-            permintaan: {
-                judul: 'Pengajuan Permintaan',
-                ikon: '',
-                deskripsi: 'Kelola permohonan permintaan pengadaan atau alokasi aset inventaris baru.'
-            },
-            peleburan: {
-                judul: 'Pengajuan Peleburan',
-                ikon: '',
-                deskripsi: 'Ajukan penghapusan atau peleburan aset fisik yang sudah rusak berat / tidak layak pakai.'
-            },
             perpindahan: {
-                judul: 'Pengajuan Perpindahan',
+                judul: 'Pengajuan Perpindahan (Data Aset)',
                 ikon: '',
                 deskripsi: 'Kelola mutasi dan perpindahan penempatan ruangan atau cabang aset inventaris.'
             },
+            peleburan: {
+                judul: 'Pengajuan Peleburan (Data Aset)',
+                ikon: '',
+                deskripsi: 'Ajukan penghapusan atau peleburan aset fisik yang sudah rusak berat / tidak layak pakai.'
+            },
             servis: {
-                judul: 'Pengajuan Servis',
+                judul: 'Pengajuan Servis (Data Aset)',
                 ikon: '',
                 deskripsi: 'Ajukan perbaikan dan perawatan berkala (maintenance) untuk aset yang bermasalah.'
+            },
+            lainnya_aset: {
+                judul: 'Pengajuan Lainnya (Data Aset)',
+                ikon: '',
+                deskripsi: 'Kelola pengajuan khusus lainnya yang berkaitan dengan Data Aset.'
+            },
+            permintaan: {
+                judul: 'Pengajuan Permintaan (Data Stok)',
+                ikon: '',
+                deskripsi: 'Kelola permohonan permintaan alokasi barang Data Stok dari cabang / user.'
+            },
+            lainnya_stok: {
+                judul: 'Pengajuan Lainnya (Data Stok)',
+                ikon: '',
+                deskripsi: 'Kelola pengajuan khusus lainnya yang berkaitan dengan persediaan Data Stok.'
             }
         };
 
@@ -1642,40 +1765,43 @@
                 panel.innerHTML = `
                     <header class="main-header" style="border-bottom: 2px solid var(--border-color); padding-bottom: 15px;">
                         <div class="header-title">
-                            <h1 style="font-size: 25px; font-weight: 800; color: var(--primary-color);">Menu Pengajuan Aset</h1>
+                            <h1 style="font-size: 25px; font-weight: 800; color: var(--primary-color);">Menu Pengajuan Aset &amp; Stok</h1>
                             <p style="font-size: 13px; color: var(--text-muted); font-weight: 500; margin-top: 5px;">
-                                Pilih jenis pengajuan aset di bawah ini (Peminjaman, Permintaan, Peleburan, Perpindahan, atau Servis).
+                                Pilih jenis pengajuan untuk Data Aset (Perpindahan, Peleburan, Servis, Lainnya) atau Data Stok (Permintaan, Lainnya).
                             </p>
                         </div>
                     </header>
 
                     <div class="pengajuan-top-buttons">
-                        <button type="button" class="btn-tab-pengajuan active" data-tab-jenis="peminjaman" onclick="pilihKategoriPengajuan('peminjaman')">
-                            <span>Pengajuan Peminjaman</span>
-                        </button>
-                        <button type="button" class="btn-tab-pengajuan" data-tab-jenis="permintaan" onclick="pilihKategoriPengajuan('permintaan')">
-                            <span>Pengajuan Permintaan</span>
+                        <button type="button" class="btn-tab-pengajuan active" data-tab-jenis="perpindahan" onclick="pilihKategoriPengajuan('perpindahan')">
+                            <span>Pengajuan Perpindahan</span>
                         </button>
                         <button type="button" class="btn-tab-pengajuan" data-tab-jenis="peleburan" onclick="pilihKategoriPengajuan('peleburan')">
                             <span>Pengajuan Peleburan</span>
                         </button>
-                        <button type="button" class="btn-tab-pengajuan" data-tab-jenis="perpindahan" onclick="pilihKategoriPengajuan('perpindahan')">
-                            <span>Pengajuan Perpindahan</span>
-                        </button>
                         <button type="button" class="btn-tab-pengajuan" data-tab-jenis="servis" onclick="pilihKategoriPengajuan('servis')">
                             <span>Pengajuan Servis</span>
+                        </button>
+                        <button type="button" class="btn-tab-pengajuan" data-tab-jenis="lainnya_aset" onclick="pilihKategoriPengajuan('lainnya_aset')">
+                            <span>Pengajuan Lainnya (Aset)</span>
+                        </button>
+                        <button type="button" class="btn-tab-pengajuan" data-tab-jenis="permintaan" onclick="pilihKategoriPengajuan('permintaan')">
+                            <span>Pengajuan Permintaan (Stok)</span>
+                        </button>
+                        <button type="button" class="btn-tab-pengajuan" data-tab-jenis="lainnya_stok" onclick="pilihKategoriPengajuan('lainnya_stok')">
+                            <span>Pengajuan Lainnya (Stok)</span>
                         </button>
                     </div>
 
                     <div class="pengajuan-content-card" id="kartu-isi-pengajuan">
                         <h2 id="judul-isi-pengajuan" style="font-size: 18px; font-weight: 800; color: var(--primary-color); margin-bottom: 6px;">
-                            Pengajuan Peminjaman
+                            Pengajuan Perpindahan (Data Aset)
                         </h2>
                         <p id="deskripsi-isi-pengajuan" style="font-size: 13px; color: #64748b; margin-bottom: 16px;">
-                            Kelola dan ajukan permohonan peminjaman aset inventaris antar cabang atau divisi.
+                            Kelola mutasi dan perpindahan penempatan ruangan atau cabang aset inventaris.
                         </p>
                         <div style="padding: 30px 20px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600;">
-                            Silakan pilih atau kelola data pada kategori <strong id="label-kategori-aktif" style="color: var(--primary-color);">Pengajuan Peminjaman</strong>.
+                            Silakan pilih atau kelola data pada kategori <strong id="label-kategori-aktif" style="color: var(--primary-color);">Pengajuan Perpindahan (Data Aset)</strong>.
                         </div>
                     </div>
                 `;
@@ -1684,14 +1810,14 @@
             return panel;
         }
 
-        window.tampilkanViewPengajuanDiMain = function (jenis = 'peminjaman') {
+        window.tampilkanViewPengajuanDiMain = function (jenis = 'perpindahan') {
             const mainEl = document.querySelector('main');
             if (!mainEl) return;
 
             const panel = pastikanPanelUtamaPengajuanAda();
             if (!panel) return;
 
-            const listJenis = ['peminjaman', 'permintaan', 'peleburan', 'perpindahan', 'servis'];
+            const listJenis = ['perpindahan', 'peleburan', 'servis', 'lainnya_aset', 'permintaan', 'lainnya_stok'];
             listJenis.forEach(j => {
                 const sk = 'pengajuan_' + j;
                 const boleh = currentPerms && currentPerms[sk] ? !!currentPerms[sk].view : true;
@@ -1715,7 +1841,7 @@
             const btnPengajuan = document.getElementById('btn-sidebar-pengajuan');
             if (btnPengajuan) btnPengajuan.classList.add('active');
 
-            const info = INFO_KATEGORI_PENGAJUAN[jenis] || INFO_KATEGORI_PENGAJUAN.peminjaman;
+            const info = INFO_KATEGORI_PENGAJUAN[jenis] || INFO_KATEGORI_PENGAJUAN.perpindahan;
 
             document.querySelectorAll('.submenu-pengajuan-btn').forEach(btn => {
                 btn.classList.toggle('active', btn.getAttribute('data-jenis') === jenis);
@@ -1763,10 +1889,41 @@
 
         let sedangPindahHalaman = false;
         let sedangUnloadHalaman = false;
+        let sedangUnduhFileSampai = 0;
         let jumlahRequestDataAktif = 0;
         let timerProgresJaringan = null;
         let timerTahapKoneksi = null;
         let waktuMulaiNavigasi = 0;
+
+        function apakahLinkUnduhanFile(linkEl, rawHref, targetUrl) {
+            if (!linkEl) return false;
+            if (linkEl.hasAttribute('download') || linkEl.hasAttribute('data-no-loader')) return true;
+
+            const hrefLower = String(rawHref || '').toLowerCase();
+            if (
+                hrefLower.includes('download-lampiran') ||
+                hrefLower.includes('view-lampiran') ||
+                hrefLower.includes('download-foto-barang') ||
+                hrefLower.includes('view-foto-barang') ||
+                hrefLower.includes('template-import') ||
+                hrefLower.includes('export-excel')
+            ) {
+                return true;
+            }
+
+            if (targetUrl) {
+                const exportParam = (targetUrl.searchParams.get('export') || '').toLowerCase();
+                if (exportParam === 'csv' || exportParam === 'excel' || exportParam === 'xlsx') {
+                    return true;
+                }
+                const pathLower = targetUrl.pathname.toLowerCase();
+                if (pathLower.includes('template-import') || pathLower.includes('export-excel')) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         function deteksiInfoKoneksiJaringan() {
             const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
@@ -1788,6 +1945,8 @@
                 strUrl.includes('_check_permissions_rt') ||
                 strUrl.includes('_poll_pengajuan_rt') ||
                 strUrl.includes('/pengajuan/') ||
+                strUrl.includes('_poll_pembayaran_kendaraan_rt') ||
+                strUrl.includes('/pembayaran-kendaraan/') ||
                 strUrl.includes('_perm_sync=') ||
                 strUrl.includes('_poll_riwayat_realtime') ||
                 strUrl.includes('_riwayat_realtime=') ||
@@ -1797,10 +1956,17 @@
                 strUrl.includes('_cache_lampiran_info') ||
                 strUrl.includes('_sync_lampiran_meta') ||
                 strUrl.includes('view-lampiran') ||
+                strUrl.includes('view-foto-barang') ||
+                strUrl.includes('download-foto-barang') ||
+                strUrl.includes('barcode-c39') ||
+                strUrl.includes('generate-qr') ||
                 strUrl.includes('_log_cetak_laporan') ||
                 strUrl.includes('_roles_action=save_permissions') ||
                 strUrl.includes('_live-sync') ||
-                strUrl.includes('_live_sync_page')
+                strUrl.includes('_live_sync_page') ||
+                strUrl.includes('export-cabang') ||
+                strUrl.includes('export-excel') ||
+                strUrl.includes('export-pdf')
             ) {
                 return false;
             }
@@ -1969,8 +2135,7 @@
 
             const rawHref = (linkEl.getAttribute('href') || '').trim();
             if (!rawHref || rawHref === '#' || rawHref.toLowerCase().startsWith('javascript:')) return;
-            if (linkEl.hasAttribute('download') || linkEl.getAttribute('target') === '_blank') return;
-            if (rawHref.includes('download-lampiran') || rawHref.includes('view-lampiran')) return;
+            if (linkEl.getAttribute('target') === '_blank') return;
 
             let targetUrl;
             try {
@@ -1979,11 +2144,18 @@
                 return;
             }
 
+            if (apakahLinkUnduhanFile(linkEl, rawHref, targetUrl)) {
+                sedangUnduhFileSampai = Date.now() + 2500;
+                return;
+            }
+
             if (targetUrl.origin !== window.location.origin) return;
 
             if (targetUrl.pathname === window.location.pathname && targetUrl.search === window.location.search && targetUrl.hash !== '') {
                 return;
             }
+
+            sedangUnduhFileSampai = 0;
 
             const teksMenu = (linkEl.textContent || '').replace(/\s+/g, ' ').trim();
             const judulLoad = teksMenu && teksMenu.length < 35
@@ -2012,6 +2184,7 @@
         }, false);
 
         window.addEventListener('beforeunload', function () {
+            if (Date.now() < sedangUnduhFileSampai) return;
             sedangUnloadHalaman = true;
             if (!sedangPindahHalaman) {
                 window.tampilkanLoadingPindahHalaman('Memuat Data Halaman...', 'Sedang memuat data dari server, mohon tunggu...');
@@ -2043,7 +2216,7 @@
 
         window.pilihKategoriPengajuan = function (jenis) {
             if (sedangPindahHalaman) return;
-            const targetJenis = jenis || 'peminjaman';
+            const targetJenis = jenis || 'perpindahan';
             const sedangDiHalamanPengajuan = window.location.pathname.toLowerCase().includes('/pengajuan');
             if (sedangDiHalamanPengajuan && typeof window.bukaTabPengajuan === 'function') {
                 window.bukaTabPengajuan(targetJenis, true);
@@ -2058,13 +2231,18 @@
             window.sembunyikanLoadingPindahHalaman();
             window.hitungRiwayatBelumDibaca();
             terapkanHakAksesKeLayar(currentPerms, false);
-            setInterval(cekPerubahanPermissionRealtime, 2000);
+            setInterval(cekPerubahanPermissionRealtime, 1500);
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden) cekPerubahanPermissionRealtime();
+            });
+            window.addEventListener('focus', cekPerubahanPermissionRealtime);
 
             const urlParams = new URLSearchParams(window.location.search);
             if (urlParams.has('pengajuan')) {
-                window.pilihKategoriPengajuan(urlParams.get('pengajuan') || 'peminjaman');
+                window.pilihKategoriPengajuan(urlParams.get('pengajuan') || 'perpindahan');
             }
         });
     })();
 </script>
+@include('layouts.kendaraan_due_topbar')
 @include('layouts.realtime_sync')

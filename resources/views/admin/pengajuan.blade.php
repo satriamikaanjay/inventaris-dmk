@@ -4,9 +4,9 @@
         : '';
 
     if ($__cekRolePengajuan === 'master_admin' || $__cekRolePengajuan === 'masteradmin') {
-        $targetMasterUrl = \Illuminate\Support\Facades\Route::has('masteradmin.dashboard')
-            ? route('masteradmin.dashboard')
-            : url('/masteradmin');
+        $targetMasterUrl = \Illuminate\Support\Facades\Route::has('masteradmin.pengajuan.index')
+            ? route('masteradmin.pengajuan.index', request()->query())
+            : url('/masteradmin/pengajuan');
         header('Location: ' . $targetMasterUrl);
         exit;
     }
@@ -31,12 +31,13 @@
 
     $rolesStoragePath = storage_path('app/roles_permissions.json');
     $izinPengajuan = [
-        'pengajuan'             => true,
-        'pengajuan_peminjaman'  => true,
-        'pengajuan_permintaan'  => true,
-        'pengajuan_peleburan'   => true,
-        'pengajuan_perpindahan' => true,
-        'pengajuan_servis'      => true,
+        'pengajuan'              => true,
+        'pengajuan_perpindahan'  => true,
+        'pengajuan_peleburan'    => true,
+        'pengajuan_servis'       => true,
+        'pengajuan_lainnya_aset' => true,
+        'pengajuan_permintaan'   => true,
+        'pengajuan_lainnya_stok' => true,
     ];
 
     $roleUserSaatIni = 'admin';
@@ -61,11 +62,14 @@
         }
     }
 
-    $daftarJenisValid = ['peminjaman', 'permintaan', 'peleburan', 'perpindahan', 'servis'];
+    $daftarJenisAset = ['perpindahan', 'peleburan', 'servis', 'lainnya_aset'];
+    $daftarJenisStok = ['permintaan', 'lainnya_stok'];
+    $daftarJenisValid = array_merge($daftarJenisAset, $daftarJenisStok);
     $adaQueryJenisEksplisit = request()->has('jenis') || request()->has('pengajuan');
-    $jenisAktif = strtolower((string) request()->query('jenis', request()->query('pengajuan', 'peminjaman')));
+    $rawJenisQuery = (string) request()->query('jenis', request()->query('pengajuan', 'perpindahan'));
+    $jenisAktif = \App\Http\Controllers\AdminPengajuanController::normalisasiJenisUntukWeb($rawJenisQuery);
     if (!in_array($jenisAktif, $daftarJenisValid, true)) {
-        $jenisAktif = 'peminjaman';
+        $jenisAktif = 'perpindahan';
     }
 
     if (!$adaQueryJenisEksplisit && empty($izinPengajuan['pengajuan_' . $jenisAktif])) {
@@ -77,42 +81,70 @@
         }
     }
 
-    $semuaSubTertutup = empty($izinPengajuan['pengajuan_peminjaman'])
-        && empty($izinPengajuan['pengajuan_permintaan'])
+    $semuaSubTertutup = empty($izinPengajuan['pengajuan_perpindahan'])
         && empty($izinPengajuan['pengajuan_peleburan'])
-        && empty($izinPengajuan['pengajuan_perpindahan'])
-        && empty($izinPengajuan['pengajuan_servis']);
+        && empty($izinPengajuan['pengajuan_servis'])
+        && empty($izinPengajuan['pengajuan_lainnya_aset'])
+        && empty($izinPengajuan['pengajuan_permintaan'])
+        && empty($izinPengajuan['pengajuan_lainnya_stok']);
     $menuUtamaPengajuanBoleh = !empty($izinPengajuan['pengajuan']) && !$semuaSubTertutup;
     $tabAktifSaatIniBoleh = $menuUtamaPengajuanBoleh && !empty($izinPengajuan['pengajuan_' . $jenisAktif]);
 
     $labelNamaPengajuan = [
-        'peminjaman'  => 'Pengajuan Peminjaman',
-        'permintaan'  => 'Pengajuan Permintaan',
-        'peleburan'   => 'Pengajuan Peleburan',
-        'perpindahan' => 'Pengajuan Perpindahan',
-        'servis'      => 'Pengajuan Servis',
+        'perpindahan'  => 'Pengajuan Perpindahan',
+        'peleburan'    => 'Pengajuan Peleburan',
+        'servis'       => 'Pengajuan Servis',
+        'lainnya_aset' => 'Pengajuan Lainnya',
+        'permintaan'   => 'Pengajuan Permintaan',
+        'lainnya_stok' => 'Pengajuan Lainnya',
+    ];
+
+    $labelJudulSection = [
+        'perpindahan'  => 'Pengajuan Perpindahan (Data Aset)',
+        'peleburan'    => 'Pengajuan Peleburan (Data Aset)',
+        'servis'       => 'Pengajuan Servis (Data Aset)',
+        'lainnya_aset' => 'Pengajuan Lainnya (Data Aset)',
+        'permintaan'   => 'Pengajuan Permintaan (Data Stok)',
+        'lainnya_stok' => 'Pengajuan Lainnya (Data Stok)',
     ];
 
     $deskripsiPengajuan = [
-        'peminjaman'  => 'Daftar ajuan peminjaman aset dari User. Klik Lihat Detail untuk melihat rincian lengkap dan Terima / Tolak ajuan.',
-        'permintaan'  => 'Daftar ajuan permintaan pengadaan/alokasi aset dari User. Klik Lihat Detail untuk melihat rincian lengkap dan Terima / Tolak ajuan.',
-        'peleburan'   => 'Daftar ajuan peleburan/penghapusan aset rusak berat dari User. Klik Lihat Detail untuk melihat rincian lengkap dan Terima / Tolak ajuan.',
-        'perpindahan' => 'Daftar ajuan perpindahan ruangan/cabang aset dari User. Saat diterima (ACC), ruangan & unit aset otomatis tersinkronisasi.',
-        'servis'      => 'Daftar ajuan servis/perbaikan aset bermasalah dari User. Klik Lihat Detail untuk melihat rincian lengkap dan Terima / Tolak ajuan.',
+        'perpindahan'  => 'Daftar ajuan perpindahan ruangan/cabang Data Aset dari User. Klik Terima (ACC) atau Tolak untuk memverifikasi ajuan.',
+        'peleburan'    => 'Daftar ajuan peleburan/penghapusan Data Aset rusak berat dari User. Klik Terima (ACC) atau Tolak untuk memverifikasi ajuan.',
+        'servis'       => 'Daftar ajuan servis/perbaikan Data Aset bermasalah dari User. Klik Terima (ACC) atau Tolak untuk memverifikasi ajuan.',
+        'lainnya_aset' => 'Daftar pengajuan lainnya terkait Data Aset dari User. Klik Terima (ACC) atau Tolak untuk memverifikasi ajuan.',
+        'permintaan'   => 'Daftar ajuan permintaan barang Data Stok dari User / Cabang. Saat di-ACC, jumlah stok otomatis disesuaikan.',
+        'lainnya_stok' => 'Daftar pengajuan lainnya terkait persediaan Data Stok dari User. Klik Terima (ACC) atau Tolak untuk memverifikasi ajuan.',
     ];
 
     $pendingPerJenis = [
-        'peminjaman'  => $semuaItemFormatted->where('jenis', 'peminjaman')->where('status', 'Menunggu')->count(),
-        'permintaan'  => $semuaItemFormatted->where('jenis', 'permintaan')->where('status', 'Menunggu')->count(),
-        'peleburan'   => $semuaItemFormatted->where('jenis', 'peleburan')->where('status', 'Menunggu')->count(),
-        'perpindahan' => $semuaItemFormatted->where('jenis', 'perpindahan')->where('status', 'Menunggu')->count(),
-        'servis'      => $semuaItemFormatted->where('jenis', 'servis')->where('status', 'Menunggu')->count(),
+        'perpindahan'  => $semuaItemFormatted->where('jenis', 'perpindahan')->where('status', 'Menunggu')->count(),
+        'peleburan'    => $semuaItemFormatted->where('jenis', 'peleburan')->where('status', 'Menunggu')->count(),
+        'servis'       => $semuaItemFormatted->where('jenis', 'servis')->where('status', 'Menunggu')->count(),
+        'lainnya_aset' => $semuaItemFormatted->where('jenis', 'lainnya_aset')->where('status', 'Menunggu')->count(),
+        'permintaan'   => $semuaItemFormatted->where('jenis', 'permintaan')->where('status', 'Menunggu')->count(),
+        'lainnya_stok' => $semuaItemFormatted->where('jenis', 'lainnya_stok')->where('status', 'Menunggu')->count(),
     ];
 
-    $totalSemua = $semuaItemFormatted->count();
-    $totalMenunggu = $semuaItemFormatted->where('status', 'Menunggu')->count();
-    $totalDisetujui = $semuaItemFormatted->whereIn('status', ['Disetujui', 'Selesai'])->count();
-    $totalDitolak = $semuaItemFormatted->where('status', 'Ditolak')->count();
+    $totalPerJenis = [
+        'perpindahan'  => $semuaItemFormatted->where('jenis', 'perpindahan')->count(),
+        'peleburan'    => $semuaItemFormatted->where('jenis', 'peleburan')->count(),
+        'servis'       => $semuaItemFormatted->where('jenis', 'servis')->count(),
+        'lainnya_aset' => $semuaItemFormatted->where('jenis', 'lainnya_aset')->count(),
+        'permintaan'   => $semuaItemFormatted->where('jenis', 'permintaan')->count(),
+        'lainnya_stok' => $semuaItemFormatted->where('jenis', 'lainnya_stok')->count(),
+    ];
+
+    $itemsKategoriAktif = $semuaItemFormatted->where('jenis', $jenisAktif);
+    $totalSemua = $itemsKategoriAktif->count();
+    $totalMenunggu = $itemsKategoriAktif->where('status', 'Menunggu')->count();
+    $totalDisetujui = $itemsKategoriAktif->whereIn('status', ['Disetujui', 'Selesai'])->count();
+    $totalDitolak = $itemsKategoriAktif->where('status', 'Ditolak')->count();
+
+    $grandTotalSemua = $semuaItemFormatted->count();
+    $grandTotalMenunggu = $semuaItemFormatted->where('status', 'Menunggu')->count();
+    $grandTotalDisetujui = $semuaItemFormatted->whereIn('status', ['Disetujui', 'Selesai'])->count();
+    $grandTotalDitolak = $semuaItemFormatted->where('status', 'Ditolak')->count();
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -122,8 +154,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Pengajuan Aset - Sistem Manajemen Aset</title>
-    <link rel="icon" type="image/png" href="{{ asset('logo.png') }}">
-    <link rel="shortcut icon" type="image/png" href="{{ asset('logo.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('dmklogo.png') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('dmklogo.png') }}">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Coda+Caption:wght@800&display=swap" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
 
@@ -274,10 +306,63 @@
             font-weight: 500;
         }
 
+        .pengajuan-groups-wrapper {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 14px;
+        }
+
+        .pengajuan-group-card {
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 14px 16px;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .pengajuan-group-card.grup-aset {
+            border-top: 4px solid var(--primary-color);
+        }
+
+        .pengajuan-group-card.grup-stok {
+            border-top: 4px solid var(--secondary-color);
+        }
+
+        .pengajuan-group-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .pengajuan-group-title {
+            font-size: 12px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.45px;
+            color: #1e293b;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .pengajuan-group-sub {
+            font-size: 11px;
+            font-weight: 600;
+            color: #64748b;
+        }
+
         .pengajuan-top-buttons {
             display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
-            gap: 10px;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 9px;
+        }
+
+        .pengajuan-top-buttons.cols-2 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
         .btn-tab-pengajuan {
@@ -713,6 +798,134 @@
             word-break: break-word;
         }
 
+        .detail-field-harga-edit {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+        }
+
+        .harga-edit-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 6px;
+        }
+
+        .harga-input-wrap {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            background: #ffffff;
+            border: 1.5px solid #86efac;
+            border-radius: 8px;
+            overflow: hidden;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .harga-input-wrap:focus-within {
+            border-color: #059669;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+        }
+
+        .harga-prefix {
+            padding: 8px 9px;
+            background: #ecfdf5;
+            color: #047857;
+            font-size: 12.5px;
+            font-weight: 800;
+            border-right: 1px solid #bbf7d0;
+            user-select: none;
+            flex-shrink: 0;
+        }
+
+        .harga-input {
+            width: 100%;
+            min-width: 0;
+            border: none;
+            outline: none;
+            padding: 8px 10px;
+            font-family: inherit;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #065f46;
+            background: transparent;
+        }
+
+        .btn-simpan-harga {
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: none;
+            background: #059669;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+            transition: background 0.15s ease, transform 0.15s ease;
+        }
+
+        .btn-simpan-harga:hover:not(:disabled) {
+            background: #047857;
+            transform: translateY(-1px);
+        }
+
+        .btn-simpan-harga:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+
+        .harga-save-feedback {
+            font-size: 11.5px;
+            font-weight: 600;
+            margin-top: 5px;
+            min-height: 16px;
+            color: #047857;
+        }
+
+        .harga-save-feedback.is-error {
+            color: #dc2626;
+        }
+
+        .detail-field-harga-locked {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-left: 3px solid #f59e0b;
+        }
+
+        .harga-locked-value {
+            font-size: 16px;
+            font-weight: 800;
+            color: #047857;
+            margin-top: 4px;
+            transition: background-color 0.35s ease, color 0.35s ease;
+            display: inline-block;
+            padding: 2px 6px;
+            margin-left: -6px;
+            border-radius: 6px;
+        }
+
+        .harga-locked-value.rt-flash {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .harga-locked-note {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            margin-top: 6px;
+            padding: 4px 8px;
+            border-radius: 6px;
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            color: #92400e;
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 1.4;
+        }
+
         .modal-detail-footer {
             padding: 15px 22px;
             border-top: 1px solid #e2e8f0;
@@ -746,8 +959,18 @@
             display: flex;
         }
 
-        @media (max-width: 968px) {
+        @media (max-width: 1120px) {
+            .pengajuan-groups-wrapper {
+                grid-template-columns: 1fr;
+            }
             .pengajuan-top-buttons {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 968px) {
+            .pengajuan-top-buttons,
+            .pengajuan-top-buttons.cols-2 {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
             }
             .kpi-grid {
@@ -767,8 +990,8 @@
     <main>
         <header class="main-header">
             <div class="header-title">
-                <h1>Verifikasi Pengajuan Aset (User)</h1>
-                <p>Semua pengajuan dari aplikasi User otomatis masuk secara <strong>Real-Time (Tanpa Refresh)</strong> untuk diterima (ACC) atau ditolak oleh Admin.</p>
+                <h1>Verifikasi Pengajuan User (Data Aset &amp; Data Stok)</h1>
+                <p>Kelola pengajuan <strong>Data Aset</strong> (Perpindahan, Peleburan, Servis, Pengajuan Lainnya) dan <strong>Data Stok</strong> (Permintaan, Pengajuan Lainnya) untuk diterima (ACC) atau ditolak oleh Admin.</p>
             </div>
             <div class="live-indicator-pill">
                 <span class="live-indicator-dot"></span>
@@ -785,52 +1008,89 @@
             <div class="kpi-card" style="border-left: 4px solid #1a4f91;">
                 <span class="kpi-label">Total Ajuan Masuk</span>
                 <span class="kpi-value" id="kpi-total-semua">{{ $totalSemua }}</span>
-                <span class="kpi-sub">Dari seluruh kategori pengajuan User</span>
+                <span class="kpi-sub" id="kpi-sub-semua">{{ $labelJudulSection[$jenisAktif] ?? 'Kategori ini' }} • Semua kategori: {{ $grandTotalSemua }}</span>
             </div>
             <div class="kpi-card" style="border-left: 4px solid #ef4444;">
                 <span class="kpi-label">Menunggu Keputusan</span>
                 <span class="kpi-value" id="kpi-total-menunggu" style="color: #dc2626;">{{ $totalMenunggu }}</span>
-                <span class="kpi-sub">Perlu diterima (ACC) / ditolak Admin</span>
+                <span class="kpi-sub" id="kpi-sub-menunggu">Perlu verifikasi di kategori ini • Semua kategori: {{ $grandTotalMenunggu }}</span>
             </div>
             <div class="kpi-card" style="border-left: 4px solid #10b981;">
                 <span class="kpi-label">Diterima (ACC)</span>
                 <span class="kpi-value" id="kpi-total-acc" style="color: #059669;">{{ $totalDisetujui }}</span>
-                <span class="kpi-sub">Ajuan telah disetujui Admin</span>
+                <span class="kpi-sub" id="kpi-sub-acc">Disetujui di kategori ini • Semua kategori: {{ $grandTotalDisetujui }}</span>
             </div>
             <div class="kpi-card" style="border-left: 4px solid #64748b;">
                 <span class="kpi-label">Ditolak</span>
                 <span class="kpi-value" id="kpi-total-ditolak" style="color: #475569;">{{ $totalDitolak }}</span>
-                <span class="kpi-sub">Ajuan tidak disetujui Admin</span>
+                <span class="kpi-sub" id="kpi-sub-ditolak">Ditolak di kategori ini • Semua kategori: {{ $grandTotalDitolak }}</span>
             </div>
         </div>
 
-        <div class="pengajuan-top-buttons"
+        <div class="pengajuan-groups-wrapper"
              id="bar-tombol-pengajuan"
              data-init-hide="{{ !$menuUtamaPengajuanBoleh ? '1' : '0' }}">
-            @foreach($daftarJenisValid as $jTab)
-                @php
-                    $jmlPendingTab = (int) ($pendingPerJenis[$jTab] ?? 0);
-                @endphp
-                <button type="button"
-                        class="btn-tab-pengajuan {{ $jenisAktif === $jTab ? 'active' : '' }} {{ $jmlPendingTab > 0 ? 'has-pending' : '' }}"
-                        data-tab-jenis="{{ $jTab }}"
-                        data-subperm-key="pengajuan_{{ $jTab }}"
-                        data-init-hide="{{ empty($izinPengajuan['pengajuan_' . $jTab]) ? '1' : '0' }}"
-                        onclick="bukaTabPengajuan(this.dataset.tabJenis)">
-                    <span>{{ $labelNamaPengajuan[$jTab] }}</span>
-                    <span class="tab-badge-count {{ $jmlPendingTab > 0 ? 'badge-merah-aktif' : '' }}"
-                          id="badge-tab-pengajuan-{{ $jTab }}"
-                          title="{{ $jmlPendingTab }} ajuan menunggu verifikasi">{{ $jmlPendingTab }}</span>
-                </button>
-            @endforeach
+            <div class="pengajuan-group-card grup-aset">
+                <div class="pengajuan-group-head">
+                    <span class="pengajuan-group-title">Pengajuan Data Aset</span>
+                    <span class="pengajuan-group-sub">Perpindahan • Peleburan • Servis • Lainnya</span>
+                </div>
+                <div class="pengajuan-top-buttons">
+                    @foreach($daftarJenisAset as $jTab)
+                        @php
+                            $jmlPendingTab = (int) ($pendingPerJenis[$jTab] ?? 0);
+                            $jmlTotalTab = (int) ($totalPerJenis[$jTab] ?? 0);
+                            $teksBadgeTab = $jmlPendingTab > 0 ? ($jmlTotalTab . ' (' . $jmlPendingTab . ' baru)') : (string) $jmlTotalTab;
+                        @endphp
+                        <button type="button"
+                                class="btn-tab-pengajuan {{ $jenisAktif === $jTab ? 'active' : '' }} {{ $jmlPendingTab > 0 ? 'has-pending' : '' }}"
+                                data-tab-jenis="{{ $jTab }}"
+                                data-subperm-key="pengajuan_{{ $jTab }}"
+                                data-init-hide="{{ empty($izinPengajuan['pengajuan_' . $jTab]) ? '1' : '0' }}"
+                                onclick="bukaTabPengajuan(this.dataset.tabJenis)">
+                            <span>{{ $labelNamaPengajuan[$jTab] }}</span>
+                            <span class="tab-badge-count {{ $jmlPendingTab > 0 ? 'badge-merah-aktif' : '' }}"
+                                  id="badge-tab-pengajuan-{{ $jTab }}"
+                                  title="Total {{ $jmlTotalTab }} ajuan ({{ $jmlPendingTab }} menunggu verifikasi)">{{ $teksBadgeTab }}</span>
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+
+            <div class="pengajuan-group-card grup-stok">
+                <div class="pengajuan-group-head">
+                    <span class="pengajuan-group-title" style="color: #047857;">Pengajuan Data Stok</span>
+                    <span class="pengajuan-group-sub">Permintaan • Lainnya</span>
+                </div>
+                <div class="pengajuan-top-buttons cols-2">
+                    @foreach($daftarJenisStok as $jTab)
+                        @php
+                            $jmlPendingTab = (int) ($pendingPerJenis[$jTab] ?? 0);
+                            $jmlTotalTab = (int) ($totalPerJenis[$jTab] ?? 0);
+                            $teksBadgeTab = $jmlPendingTab > 0 ? ($jmlTotalTab . ' (' . $jmlPendingTab . ' baru)') : (string) $jmlTotalTab;
+                        @endphp
+                        <button type="button"
+                                class="btn-tab-pengajuan {{ $jenisAktif === $jTab ? 'active' : '' }} {{ $jmlPendingTab > 0 ? 'has-pending' : '' }}"
+                                data-tab-jenis="{{ $jTab }}"
+                                data-subperm-key="pengajuan_{{ $jTab }}"
+                                data-init-hide="{{ empty($izinPengajuan['pengajuan_' . $jTab]) ? '1' : '0' }}"
+                                onclick="bukaTabPengajuan(this.dataset.tabJenis)">
+                            <span>{{ $labelNamaPengajuan[$jTab] }}</span>
+                            <span class="tab-badge-count {{ $jmlPendingTab > 0 ? 'badge-merah-aktif' : '' }}"
+                                  id="badge-tab-pengajuan-{{ $jTab }}"
+                                  title="Total {{ $jmlTotalTab }} ajuan ({{ $jmlPendingTab }} menunggu verifikasi)">{{ $teksBadgeTab }}</span>
+                        </button>
+                    @endforeach
+                </div>
+            </div>
         </div>
 
         <div id="box-akses-pengajuan-dicabut" class="sub-pengajuan-revoked-box {{ !$tabAktifSaatIniBoleh ? 'active' : '' }}">
             <h2 id="judul-akses-pengajuan-dicabut" style="color: #0f172a; font-size: 20px; font-weight: 800; margin-bottom: 8px;">
-                Hak Akses {{ $labelNamaPengajuan[$jenisAktif] ?? 'Pengajuan' }} Dicabut
+                Hak Akses {{ $labelJudulSection[$jenisAktif] ?? 'Pengajuan' }} Dicabut
             </h2>
             <p id="pesan-akses-pengajuan-dicabut" style="color: #64748b; font-size: 13.5px; line-height: 1.6; max-width: 520px; margin: 0 auto 22px auto;">
-                Master Admin telah menutup / menonaktifkan akses pada menu <strong>{{ $labelNamaPengajuan[$jenisAktif] ?? 'Pengajuan' }}</strong> untuk role Anda secara real-time. Silakan pilih kategori pengajuan lain yang masih tersedia atau kembali ke Dashboard.
+                Master Admin telah menutup / menonaktifkan akses pada menu <strong>{{ $labelJudulSection[$jenisAktif] ?? 'Pengajuan' }}</strong> untuk role Anda secara real-time. Silakan pilih kategori pengajuan lain yang masih tersedia atau kembali ke Dashboard.
             </p>
             <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
                 <a href="{{ route('admin.dashboard') }}" class="btn btn-primary">
@@ -842,7 +1102,7 @@
         <div class="table-toolbar" id="toolbar-filter-pengajuan">
             <div class="search-box">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                <input type="text" id="input-cari-pengajuan" placeholder="Cari no. ajuan, nama user, aset, ruangan asal/tujuan, cabang..." oninput="renderSemuaTabelPengajuan()">
+                <input type="text" id="input-cari-pengajuan" placeholder="Cari no. ajuan, nama user, aset / barang stok, ruangan, cabang..." oninput="renderSemuaTabelPengajuan()">
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                 <select id="filter-status-pengajuan" class="filter-select" onchange="renderSemuaTabelPengajuan()">
@@ -856,11 +1116,17 @@
         </div>
 
         @foreach($daftarJenisValid as $jKey)
+            @php
+                $isStokSection = in_array($jKey, ['permintaan', 'lainnya_stok'], true);
+                $kolomEmpatLabel = $jKey === 'perpindahan'
+                    ? 'PINDAH DARI MANA KE MANA'
+                    : ($isStokSection ? 'BARANG STOK, JUMLAH & CABANG' : 'ASET & LOKASI / RINCIAN');
+            @endphp
             <section id="section-pengajuan-{{ $jKey }}"
                      class="pengajuan-section {{ ($jenisAktif === $jKey && $tabAktifSaatIniBoleh) ? 'active' : '' }}"
                      data-section-jenis="{{ $jKey }}">
                 <div class="section-head-row">
-                    <h2 class="pengajuan-section-title">{{ $labelNamaPengajuan[$jKey] }}</h2>
+                    <h2 class="pengajuan-section-title">{{ $labelJudulSection[$jKey] }}</h2>
                     <p class="pengajuan-section-desc">{{ $deskripsiPengajuan[$jKey] }}</p>
                 </div>
 
@@ -871,7 +1137,7 @@
                                 <th>NO. AJUAN</th>
                                 <th>TANGGAL</th>
                                 <th>USER PEMOHON</th>
-                                <th>{{ $jKey === 'perpindahan' ? 'PINDAH DARI MANA KE MANA' : 'ASET & LOKASI / TUJUAN' }}</th>
+                                <th>{{ $kolomEmpatLabel }}</th>
                                 <th>STATUS</th>
                                 <th style="text-align: center;">AKSI</th>
                             </tr>
@@ -907,22 +1173,25 @@
 
     <input type="hidden" id="json-jenis-aktif-pengajuan" value="{{ json_encode($jenisAktif) }}">
     <input type="hidden" id="json-data-awal-pengajuan" value="{{ json_encode($semuaItemFormatted) }}">
-    <input type="hidden" id="json-url-poll-pengajuan" value="{{ json_encode(route('admin.pengajuan.index')) }}">
+    <input type="hidden" id="json-url-poll-pengajuan" value="{{ json_encode(route('admin.pengajuan.index', [], false)) }}">
 
     <script>
         const NAMA_KATEGORI_PENGAJUAN = {
-            peminjaman: 'Pengajuan Peminjaman',
-            permintaan: 'Pengajuan Permintaan',
-            peleburan: 'Pengajuan Peleburan',
-            perpindahan: 'Pengajuan Perpindahan',
-            servis: 'Pengajuan Servis'
+            perpindahan: 'Pengajuan Perpindahan (Data Aset)',
+            peleburan: 'Pengajuan Peleburan (Data Aset)',
+            servis: 'Pengajuan Servis (Data Aset)',
+            lainnya_aset: 'Pengajuan Lainnya (Data Aset)',
+            permintaan: 'Pengajuan Permintaan (Data Stok)',
+            lainnya_stok: 'Pengajuan Lainnya (Data Stok)'
         };
+
+        const DAFTAR_JENIS_VALID_JS = ['perpindahan', 'peleburan', 'servis', 'lainnya_aset', 'permintaan', 'lainnya_stok'];
 
         const CSRF_TOKEN_PENGAJUAN = (document.querySelector('meta[name="csrf-token"]') && document.querySelector('meta[name="csrf-token"]').getAttribute('content')) || '';
         const URL_POLL_PENGAJUAN = JSON.parse(document.getElementById('json-url-poll-pengajuan').value || '""');
 
         document.querySelectorAll('[data-init-hide="1"]').forEach(function (el) { el.style.display = 'none'; });
-        window.jenisPengajuanAktif = JSON.parse(document.getElementById('json-jenis-aktif-pengajuan').value || '"peminjaman"');
+        window.jenisPengajuanAktif = JSON.parse(document.getElementById('json-jenis-aktif-pengajuan').value || '"perpindahan"');
 
         let daftarPengajuanGlobal = [];
         try {
@@ -979,12 +1248,27 @@
                 );
             }
 
-            if (item.jenis === 'peminjaman' || item.jenis === 'permintaan') {
+            if (item.jenis === 'permintaan' || item.jenis === 'lainnya_stok') {
+                const cabangPakai = (item.cabang_asal && item.cabang_asal !== '-') ? item.cabang_asal : cTujuan;
+                const satuanStok = (item.satuan && item.satuan !== '-') ? item.satuan : 'Unit';
+                const hargaBadge = (item.nilai_estimasi && Number(item.nilai_estimasi) > 0 && item.nilai_estimasi_fmt)
+                    ? '\x3cspan style="color: #1d4ed8; font-size: 12px; font-weight: 800;"\x3e • Harga: ' + escHtml(item.nilai_estimasi_fmt) + '\x3c/span\x3e'
+                    : '';
+                return (
+                    '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(namaAset) + '\x3cspan style="color: #059669; font-size: 12px; font-weight: 800;"\x3e — ' + escHtml(item.unit_jumlah || 1) + ' ' + escHtml(satuanStok) + '\x3c/span\x3e' + hargaBadge + '\x3c/div\x3e' +
+                    '\x3cdiv style="font-size: 12px; color: #475569; margin-top: 3px;"\x3eCabang Pemohon: \x3cstrong\x3e' + escHtml(cabangPakai) + '\x3c/strong\x3e' + (item.keterangan && item.keterangan !== '-' ? ' • ' + escHtml(item.keterangan) : '') + '\x3c/div\x3e'
+                );
+            }
+
+            if (item.jenis === 'lainnya_aset') {
                 const ruangPakai = (item.ruangan_tujuan && item.ruangan_tujuan !== '-') ? item.ruangan_tujuan : rAsal;
                 const cabangPakai = (item.cabang_tujuan && item.cabang_tujuan !== '-') ? item.cabang_tujuan : cAsal;
+                const hargaBadgeAset = (item.nilai_estimasi && Number(item.nilai_estimasi) > 0 && item.nilai_estimasi_fmt)
+                    ? '\x3cspan style="color: #1d4ed8; font-size: 12px; font-weight: 800;"\x3e • Harga: ' + escHtml(item.nilai_estimasi_fmt) + '\x3c/span\x3e'
+                    : '';
                 return (
-                    '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(namaAset) + '\x3cspan style="color: var(--primary-color); font-size: 12px;"\x3e' + escHtml(kodeAset) + '\x3c/span\x3e\x3c/div\x3e' +
-                    '\x3cdiv style="font-size: 12px; color: #475569; margin-top: 3px;"\x3eLokasi/Tujuan: \x3cstrong\x3e' + escHtml(ruangPakai) + ' (' + escHtml(cabangPakai) + ')\x3c/strong\x3e • ' + escHtml(item.unit_jumlah || 1) + ' Unit\x3c/div\x3e'
+                    '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(namaAset) + '\x3cspan style="color: var(--primary-color); font-size: 12px;"\x3e' + escHtml(kodeAset) + '\x3c/span\x3e' + hargaBadgeAset + '\x3c/div\x3e' +
+                    '\x3cdiv style="font-size: 12px; color: #475569; margin-top: 3px;"\x3eLokasi/Cabang: \x3cstrong\x3e' + escHtml(ruangPakai) + ' (' + escHtml(cabangPakai) + ')\x3c/strong\x3e • ' + escHtml(item.unit_jumlah || 1) + ' Unit\x3c/div\x3e'
                 );
             }
 
@@ -1029,30 +1313,63 @@
         }
 
         function perbaruiKpiDanBadgeMerah() {
+            const jenisAktifSekarang = String(window.jenisPengajuanAktif || 'perpindahan').toLowerCase();
             const totalSemua = daftarPengajuanGlobal.length;
             let totalMenunggu = 0;
             let totalAcc = 0;
             let totalDitolak = 0;
+
+            let aktifSemua = 0;
+            let aktifMenunggu = 0;
+            let aktifAcc = 0;
+            let aktifDitolak = 0;
+
             const pendingPerJenis = {
-                peminjaman: 0,
-                permintaan: 0,
-                peleburan: 0,
                 perpindahan: 0,
-                servis: 0
+                peleburan: 0,
+                servis: 0,
+                lainnya_aset: 0,
+                permintaan: 0,
+                lainnya_stok: 0
+            };
+            const totalPerJenis = {
+                perpindahan: 0,
+                peleburan: 0,
+                servis: 0,
+                lainnya_aset: 0,
+                permintaan: 0,
+                lainnya_stok: 0
             };
 
             daftarPengajuanGlobal.forEach(function (it) {
                 const st = String(it.status || '').toLowerCase();
-                const j = String(it.jenis || 'peminjaman').toLowerCase();
-                if (st === 'menunggu') {
+                const j = String(it.jenis || 'perpindahan').toLowerCase();
+                if (totalPerJenis[j] !== undefined) {
+                    totalPerJenis[j]++;
+                }
+                const isKategoriAktif = (j === jenisAktifSekarang);
+                if (isKategoriAktif) {
+                    aktifSemua++;
+                }
+
+                if (st === 'menunggu' || st === 'pending' || st === '') {
                     totalMenunggu++;
                     if (pendingPerJenis[j] !== undefined) {
                         pendingPerJenis[j]++;
                     }
-                } else if (st === 'disetujui' || st === 'selesai') {
+                    if (isKategoriAktif) {
+                        aktifMenunggu++;
+                    }
+                } else if (st === 'disetujui' || st === 'selesai' || st === 'acc' || st === 'diterima') {
                     totalAcc++;
-                } else if (st === 'ditolak') {
+                    if (isKategoriAktif) {
+                        aktifAcc++;
+                    }
+                } else if (st === 'ditolak' || st === 'tolak') {
                     totalDitolak++;
+                    if (isKategoriAktif) {
+                        aktifDitolak++;
+                    }
                 }
             });
 
@@ -1061,17 +1378,30 @@
             const elAcc = document.getElementById('kpi-total-acc');
             const elDitolak = document.getElementById('kpi-total-ditolak');
 
-            if (elSemua) elSemua.textContent = String(totalSemua);
-            if (elMenunggu) elMenunggu.textContent = String(totalMenunggu);
-            if (elAcc) elAcc.textContent = String(totalAcc);
-            if (elDitolak) elDitolak.textContent = String(totalDitolak);
+            if (elSemua) elSemua.textContent = String(aktifSemua);
+            if (elMenunggu) elMenunggu.textContent = String(aktifMenunggu);
+            if (elAcc) elAcc.textContent = String(aktifAcc);
+            if (elDitolak) elDitolak.textContent = String(aktifDitolak);
 
-            ['peminjaman', 'permintaan', 'peleburan', 'perpindahan', 'servis'].forEach(function (j) {
+            const namaKatAktif = NAMA_KATEGORI_PENGAJUAN[jenisAktifSekarang] || 'Kategori ini';
+            const elSubSemua = document.getElementById('kpi-sub-semua');
+            const elSubMenunggu = document.getElementById('kpi-sub-menunggu');
+            const elSubAcc = document.getElementById('kpi-sub-acc');
+            const elSubDitolak = document.getElementById('kpi-sub-ditolak');
+
+            if (elSubSemua) elSubSemua.textContent = namaKatAktif + ' • Semua kategori: ' + totalSemua;
+            if (elSubMenunggu) elSubMenunggu.textContent = 'Perlu verifikasi di kategori ini • Semua kategori: ' + totalMenunggu;
+            if (elSubAcc) elSubAcc.textContent = 'Disetujui di kategori ini • Semua kategori: ' + totalAcc;
+            if (elSubDitolak) elSubDitolak.textContent = 'Ditolak di kategori ini • Semua kategori: ' + totalDitolak;
+
+            DAFTAR_JENIS_VALID_JS.forEach(function (j) {
                 const cntPending = Number(pendingPerJenis[j] || 0);
+                const cntTotal = Number(totalPerJenis[j] || 0);
                 const badgeTab = document.getElementById('badge-tab-pengajuan-' + j);
                 const btnTab = document.querySelector('.btn-tab-pengajuan[data-tab-jenis="' + j + '"]');
                 if (badgeTab) {
-                    badgeTab.textContent = String(cntPending);
+                    badgeTab.textContent = cntPending > 0 ? (cntTotal + ' (' + cntPending + ' baru)') : String(cntTotal);
+                    badgeTab.title = 'Total ' + cntTotal + ' ajuan (' + cntPending + ' menunggu verifikasi)';
                     badgeTab.classList.toggle('badge-merah-aktif', cntPending > 0);
                 }
                 if (btnTab) {
@@ -1091,14 +1421,20 @@
             const keyword = (document.getElementById('input-cari-pengajuan')?.value || '').toLowerCase().trim();
             const statusFilter = document.getElementById('filter-status-pengajuan')?.value || 'Semua';
 
-            ['peminjaman', 'permintaan', 'peleburan', 'perpindahan', 'servis'].forEach(function (jKey) {
+            DAFTAR_JENIS_VALID_JS.forEach(function (jKey) {
                 const tbody = document.getElementById('tbody-pengajuan-' + jKey);
                 if (!tbody) return;
 
                 const rows = daftarPengajuanGlobal.filter(function (item) {
                     if (String(item.jenis || '').toLowerCase() !== jKey) return false;
-                    if (statusFilter !== 'Semua' && String(item.status || '').toLowerCase() !== statusFilter.toLowerCase()) {
-                        return false;
+                    if (statusFilter !== 'Semua') {
+                        const itemStLower = String(item.status || '').toLowerCase();
+                        const filterStLower = statusFilter.toLowerCase();
+                        if (filterStLower === 'disetujui') {
+                            if (itemStLower !== 'disetujui' && itemStLower !== 'selesai') return false;
+                        } else if (itemStLower !== filterStLower) {
+                            return false;
+                        }
                     }
                     if (keyword) {
                         const haystack = [
@@ -1134,6 +1470,156 @@
             });
 
             perbaruiKpiDanBadgeMerah();
+        };
+
+        function formatAngkaRibuanId(val) {
+            const angka = Number(val);
+            if (!Number.isFinite(angka) || angka < 0) return '0';
+            return Math.round(angka).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        function parseAngkaHargaInput(rawStr) {
+            const cleaned = String(rawStr === null || rawStr === undefined ? '' : rawStr).replace(/[^0-9]/g, '');
+            if (!cleaned) return 0;
+            const num = parseInt(cleaned, 10);
+            return Number.isFinite(num) && num >= 0 ? num : 0;
+        }
+
+        function buatBoxEditHargaHtml(item) {
+            const stLower = String(item.status || 'Menunggu').toLowerCase();
+            const bolehEditAdmin = (stLower === 'menunggu');
+            const nilaiFormatted = formatAngkaRibuanId(item.nilai_estimasi || 0);
+            const nilaiRp = item.nilai_estimasi_fmt || ('Rp ' + nilaiFormatted);
+
+            if (!bolehEditAdmin) {
+                const teksKunci = (stLower === 'disetujui' || stLower === 'selesai')
+                    ? 'Terkunci — Pengajuan sudah di-ACC. Hanya Master Admin yang dapat mengedit harga.'
+                    : 'Terkunci — Pengajuan sudah diverifikasi. Hanya Master Admin yang dapat mengedit harga.';
+                return (
+                    '\x3cdiv class="detail-field-box detail-field-harga-locked"\x3e' +
+                        '\x3cdiv class="detail-field-label"\x3eHarga / Estimasi Harga\x3c/div\x3e' +
+                        '\x3cdiv id="display-harga-terkunci-modal" class="harga-locked-value"\x3e' + escHtml(nilaiRp) + '\x3c/div\x3e' +
+                        '\x3cdiv class="harga-locked-note"\x3e🔒 ' + escHtml(teksKunci) + '\x3c/div\x3e' +
+                        '\x3cdiv id="feedback-harga-pengajuan-modal" class="harga-save-feedback"\x3e\x3c/div\x3e' +
+                    '\x3c/div\x3e'
+                );
+            }
+
+            return (
+                '\x3cdiv class="detail-field-box detail-field-harga-edit"\x3e' +
+                    '\x3cdiv class="detail-field-label" style="color:#047857;"\x3eHarga / Estimasi Harga (Dapat Diedit Sebelum ACC)\x3c/div\x3e' +
+                    '\x3cdiv class="harga-edit-row"\x3e' +
+                        '\x3cdiv class="harga-input-wrap"\x3e' +
+                            '\x3cspan class="harga-prefix"\x3eRp\x3c/span\x3e' +
+                            '\x3cinput type="text" inputmode="numeric" id="input-harga-pengajuan-modal" class="harga-input" data-id="' + escHtml(item.id) + '" value="' + escHtml(nilaiFormatted) + '" placeholder="0" oninput="onInputHargaPengajuan(this)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();simpanHargaPengajuan(this.dataset.id, document.getElementById(\'btn-simpan-harga-modal\'));}"\x3e' +
+                        '\x3c/div\x3e' +
+                        '\x3cbutton type="button" id="btn-simpan-harga-modal" class="btn-simpan-harga" data-id="' + escHtml(item.id) + '" onclick="simpanHargaPengajuan(this.dataset.id, this)"\x3eSimpan\x3c/button\x3e' +
+                    '\x3c/div\x3e' +
+                    '\x3cdiv id="feedback-harga-pengajuan-modal" class="harga-save-feedback"\x3e\x3c/div\x3e' +
+                '\x3c/div\x3e'
+            );
+        }
+
+        window.onInputHargaPengajuan = function (inputEl) {
+            if (!inputEl) return;
+            const digits = String(inputEl.value || '').replace(/[^0-9]/g, '');
+            if (!digits) {
+                inputEl.value = '';
+                return;
+            }
+            const cleanDigits = digits.replace(/^0+(?=\d)/, '');
+            inputEl.value = cleanDigits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        };
+
+        window.simpanHargaPengajuan = async function (idAjuan, btnEl) {
+            const item = daftarPengajuanGlobal.find(function (x) { return String(x.id) === String(idAjuan); });
+            if (!item) return;
+
+            const inputHarga = document.getElementById('input-harga-pengajuan-modal');
+            const feedbackEl = document.getElementById('feedback-harga-pengajuan-modal');
+            const nilaiBaru = inputHarga ? parseAngkaHargaInput(inputHarga.value) : 0;
+
+            const teksAwal = btnEl ? btnEl.textContent : 'Simpan';
+            if (btnEl) {
+                btnEl.disabled = true;
+                btnEl.textContent = 'Menyimpan...';
+            }
+            if (feedbackEl) {
+                feedbackEl.classList.remove('is-error');
+                feedbackEl.textContent = '';
+            }
+
+            const targetUrl = item.harga_url || ('/pengajuan/' + encodeURIComponent(item.id) + '/harga');
+
+            try {
+                const res = await fetch(targetUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': CSRF_TOKEN_PENGAJUAN
+                    },
+                    body: JSON.stringify({
+                        nilai_estimasi: nilaiBaru
+                    })
+                });
+
+                const data = await res.json();
+                if (res.ok && data && data.success) {
+                    const updatedItem = data.item || null;
+                    if (updatedItem) {
+                        const idx = daftarPengajuanGlobal.findIndex(function (x) { return String(x.id) === String(idAjuan); });
+                        if (idx !== -1) {
+                            daftarPengajuanGlobal[idx] = updatedItem;
+                        }
+                        if (inputHarga) {
+                            inputHarga.value = formatAngkaRibuanId(updatedItem.nilai_estimasi || 0);
+                        }
+                    } else {
+                        item.nilai_estimasi = nilaiBaru;
+                        item.nilai_estimasi_fmt = 'Rp ' + formatAngkaRibuanId(nilaiBaru);
+                    }
+
+                    window.renderSemuaTabelPengajuan();
+
+                    if (feedbackEl) {
+                        feedbackEl.classList.remove('is-error');
+                        feedbackEl.textContent = '✓ Harga tersimpan (' + ((updatedItem && updatedItem.nilai_estimasi_fmt) || ('Rp ' + formatAngkaRibuanId(nilaiBaru))) + ')';
+                    }
+
+                    const toastEl = document.getElementById('toast-status-pengajuan');
+                    const teksToast = document.getElementById('teks-toast-pengajuan');
+                    if (toastEl && teksToast) {
+                        teksToast.textContent = data.message || 'Harga pengajuan berhasil diperbarui.';
+                        toastEl.style.display = 'flex';
+                        setTimeout(function () { toastEl.style.display = 'none'; }, 4000);
+                    }
+                } else {
+                    const errMsg = (data && data.message) ? data.message : 'Gagal menyimpan perubahan harga.';
+                    if (res.status === 403 || (data && data.locked)) {
+                        pollDataPengajuanRealtime();
+                    }
+                    if (feedbackEl) {
+                        feedbackEl.classList.add('is-error');
+                        feedbackEl.textContent = errMsg;
+                    } else {
+                        alert(errMsg);
+                    }
+                }
+            } catch (err) {
+                if (feedbackEl) {
+                    feedbackEl.classList.add('is-error');
+                    feedbackEl.textContent = 'Terjadi kesalahan jaringan saat menyimpan harga.';
+                } else {
+                    alert('Terjadi kesalahan jaringan saat menyimpan harga.');
+                }
+            } finally {
+                if (btnEl) {
+                    btnEl.disabled = false;
+                    btnEl.textContent = teksAwal;
+                }
+            }
         };
 
         window.bukaModalDetailPengajuan = function (idCari) {
@@ -1173,14 +1659,24 @@
             }
 
             let infoTambahanHtml = '';
-            if (item.jenis === 'peminjaman') {
+            let boxHargaLainnyaAsetHtml = '';
+            const satuanLabel = (item.satuan && item.satuan !== '-') ? item.satuan : 'Unit';
+            if (item.jenis === 'lainnya_aset') {
                 infoTambahanHtml =
-                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eEstimasi Pengembalian\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.tanggal_selesai_fmt || '-') + '\x3c/div\x3e\x3c/div\x3e' +
-                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eJumlah Dipinjam\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.unit_jumlah || 1) + ' Unit\x3c/div\x3e\x3c/div\x3e';
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3ePrioritas / Target Selesai\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.prioritas || 'Normal') + (item.tanggal_selesai_fmt && item.tanggal_selesai_fmt !== '-' ? ' • ' + escHtml(item.tanggal_selesai_fmt) : '') + '\x3c/div\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eJumlah Unit\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.unit_jumlah || 1) + ' Unit\x3c/div\x3e\x3c/div\x3e';
+                boxHargaLainnyaAsetHtml = buatBoxEditHargaHtml(item);
+            } else if (item.jenis === 'lainnya_stok') {
+                infoTambahanHtml =
+                    buatBoxEditHargaHtml(item) +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eJumlah & Satuan Diminta\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.unit_jumlah || 1) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e\x3c/div\x3e';
             } else if (item.jenis === 'permintaan') {
+                const isHargaAda = item.nilai_estimasi && Number(item.nilai_estimasi) > 0;
+                const labelBoxKiri = isHargaAda ? 'Harga / Estimasi Harga' : 'Prioritas Pengajuan Stok';
+                const valBoxKiri = isHargaAda ? (item.nilai_estimasi_fmt || 'Rp 0') : (item.prioritas || 'Normal');
                 infoTambahanHtml =
-                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3ePrioritas Permintaan\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.prioritas || 'Normal') + '\x3c/div\x3e\x3c/div\x3e' +
-                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eJumlah Diminta\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.unit_jumlah || 1) + ' Unit\x3c/div\x3e\x3c/div\x3e';
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3e' + escHtml(labelBoxKiri) + '\x3c/div\x3e\x3cdiv class="detail-field-val" style="color:#047857;"\x3e' + escHtml(valBoxKiri) + '\x3c/div\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eJumlah & Satuan Diminta\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.unit_jumlah || 1) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e\x3c/div\x3e';
             } else if (item.jenis === 'peleburan') {
                 infoTambahanHtml =
                     '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eMetode & Estimasi Nilai\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.metode_peleburan || '-') + ' (' + escHtml(item.nilai_estimasi_fmt) + ')\x3c/div\x3e\x3c/div\x3e' +
@@ -1191,20 +1687,25 @@
                     '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eTarget Selesai / Servis Berikutnya\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.tanggal_selesai_fmt || '-') + '\x3c/div\x3e\x3c/div\x3e';
             }
 
+            const isStokModal = (item.jenis === 'permintaan' || item.jenis === 'lainnya_stok');
+            const labelBarangModal = isStokModal ? 'Nama Barang Stok & Kategori' : 'Nama Aset & Kategori';
+            const labelKodeModal = isStokModal ? 'Kode Barang Stok' : 'Kode Aset';
+
             bodyEl.innerHTML =
                 '\x3cdiv class="detail-grid-2"\x3e' +
-                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eUser Pemohon / Peminjam\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.pemohon || '-') + (item.divisi && item.divisi !== '-' ? ' (' + escHtml(item.divisi) + ')' : '') + '\x3c/div\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eUser Pemohon\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.pemohon || '-') + (item.divisi && item.divisi !== '-' ? ' (' + escHtml(item.divisi) + ')' : '') + '\x3c/div\x3e\x3c/div\x3e' +
                     '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eStatus Saat Ini\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + buatBadgeStatusHtml(item.status) + '\x3c/div\x3e\x3c/div\x3e' +
                 '\x3c/div\x3e' +
                 '\x3cdiv class="detail-grid-2"\x3e' +
-                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eNama Aset & Kategori\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.nama_aset || '-') + ' • ' + escHtml(item.kategori_nama || '-') + '\x3c/div\x3e\x3c/div\x3e' +
-                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eKode Aset\x3c/div\x3e\x3cdiv class="detail-field-val" style="color:var(--primary-color);"\x3e' + escHtml(item.kode_aset || '-') + '\x3c/div\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3e' + labelBarangModal + '\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.nama_aset || '-') + ' • ' + escHtml(item.kategori_nama || '-') + '\x3c/div\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3e' + labelKodeModal + '\x3c/div\x3e\x3cdiv class="detail-field-val" style="color:var(--primary-color);"\x3e' + escHtml(item.kode_aset || '-') + '\x3c/div\x3e\x3c/div\x3e' +
                 '\x3c/div\x3e' +
                 '\x3cdiv class="detail-grid-2"\x3e' +
                     '\x3cdiv class="detail-field-box" style="border-left: 3px solid #64748b;"\x3e\x3cdiv class="detail-field-label"\x3eDari (Ruangan & Cabang Asal)\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(rAsal) + ' — Cabang ' + escHtml(cAsal) + '\x3c/div\x3e\x3c/div\x3e' +
                     '\x3cdiv class="detail-field-box" style="border-left: 3px solid #10b981;"\x3e\x3cdiv class="detail-field-label"\x3eKe (Ruangan & Cabang Tujuan)\x3c/div\x3e\x3cdiv class="detail-field-val" style="color:#047857;"\x3e' + escHtml(rTujuan) + ' — Cabang ' + escHtml(cTujuan) + '\x3c/div\x3e\x3c/div\x3e' +
                 '\x3c/div\x3e' +
                 (infoTambahanHtml ? '\x3cdiv class="detail-grid-2"\x3e' + infoTambahanHtml + '\x3c/div\x3e' : '') +
+                boxHargaLainnyaAsetHtml +
                 '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eDeskripsi / Alasan Pengajuan User\x3c/div\x3e\x3cdiv class="detail-field-val" style="font-weight:500;line-height:1.5;"\x3e' + escHtml(item.keterangan || '-') + '\x3c/div\x3e\x3c/div\x3e' +
                 '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eLampiran Bukti / File\x3c/div\x3e\x3cdiv class="detail-field-val" style="margin-top:4px;"\x3e' + lampiranHtml + '\x3c/div\x3e\x3c/div\x3e' +
                 '\x3cdiv class="detail-field-box"\x3e' +
@@ -1220,7 +1721,7 @@
                         '\x3cbutton type="button" class="btn btn-tolak-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Ditolak\', this)"\x3e✕ Tolak Pengajuan\x3c/button\x3e' +
                         '\x3cbutton type="button" class="btn btn-terima-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Disetujui\', this)"\x3e✓ Terima (ACC) Pengajuan\x3c/button\x3e' +
                     '\x3c/div\x3e';
-            } else if (stLower === 'disetujui' && (item.jenis === 'peminjaman' || item.jenis === 'servis')) {
+            } else if (stLower === 'disetujui' && (item.jenis === 'lainnya_aset' || item.jenis === 'lainnya_stok' || item.jenis === 'servis')) {
                 aksiModalHtml =
                     '\x3cdiv style="display:flex;gap:8px;flex-wrap:wrap;"\x3e' +
                         '\x3cbutton type="button" class="btn" style="background:#2563eb;color:#fff;" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Selesai\', this)"\x3e✓ Tandai Selesai\x3c/button\x3e' +
@@ -1248,6 +1749,18 @@
 
             const catatanInput = document.getElementById('input-catatan-admin-modal');
             const catatanVal = catatanInput ? catatanInput.value.trim() : (item.catatan_admin || '');
+            const hargaInput = document.getElementById('input-harga-pengajuan-modal');
+            const payloadVerifikasi = {
+                status: statusTarget,
+                catatan_admin: catatanVal
+            };
+            if (
+                String(item.status || '').toLowerCase() === 'menunggu'
+                && hargaInput
+                && String(hargaInput.dataset.id || '') === String(idAjuan)
+            ) {
+                payloadVerifikasi.nilai_estimasi = parseAngkaHargaInput(hargaInput.value);
+            }
 
             const teksAwal = btnEl ? btnEl.textContent : '';
             if (btnEl) {
@@ -1264,10 +1777,7 @@
                         'X-Requested-With': 'XMLHttpRequest',
                         'X-CSRF-TOKEN': CSRF_TOKEN_PENGAJUAN
                     },
-                    body: JSON.stringify({
-                        status: statusTarget,
-                        catatan_admin: catatanVal
-                    })
+                    body: JSON.stringify(payloadVerifikasi)
                 });
 
                 const data = await res.json();
@@ -1308,6 +1818,60 @@
             }
         };
 
+        function sinkronkanModalDetailRealtime(itemSebelum, itemSesudah) {
+            if (!itemSesudah) return;
+            const modal = document.getElementById('modalDetailPengajuan');
+            if (!modal || !modal.classList.contains('show')) return;
+
+            const statusBerubah = !itemSebelum || String(itemSebelum.status || '') !== String(itemSesudah.status || '');
+            const hargaBerubah = !itemSebelum || Number(itemSebelum.nilai_estimasi || 0) !== Number(itemSesudah.nilai_estimasi || 0);
+            const catatanBerubah = !itemSebelum || String(itemSebelum.catatan_admin || '') !== String(itemSesudah.catatan_admin || '');
+
+            if (statusBerubah) {
+                const catatanEl = document.getElementById('input-catatan-admin-modal');
+                const catatanSedangKetik = catatanEl && document.activeElement === catatanEl ? catatanEl.value : null;
+                window.bukaModalDetailPengajuan(itemSesudah.id);
+                if (catatanSedangKetik !== null) {
+                    const catatanBaruEl = document.getElementById('input-catatan-admin-modal');
+                    if (catatanBaruEl) catatanBaruEl.value = catatanSedangKetik;
+                }
+                const fbEl = document.getElementById('feedback-harga-pengajuan-modal');
+                if (fbEl) {
+                    fbEl.classList.remove('is-error');
+                    fbEl.textContent = '✓ Status pengajuan diperbarui secara real-time.';
+                }
+                return;
+            }
+
+            if (hargaBerubah) {
+                const lockedValEl = document.getElementById('display-harga-terkunci-modal');
+                const inputHargaEl = document.getElementById('input-harga-pengajuan-modal');
+                const fbEl = document.getElementById('feedback-harga-pengajuan-modal');
+                if (lockedValEl) {
+                    lockedValEl.textContent = itemSesudah.nilai_estimasi_fmt || ('Rp ' + formatAngkaRibuanId(itemSesudah.nilai_estimasi || 0));
+                    lockedValEl.classList.add('rt-flash');
+                    setTimeout(function () { lockedValEl.classList.remove('rt-flash'); }, 1400);
+                    if (fbEl) {
+                        fbEl.classList.remove('is-error');
+                        fbEl.textContent = '✓ Harga diperbarui secara real-time oleh Master Admin.';
+                    }
+                } else if (inputHargaEl && document.activeElement !== inputHargaEl) {
+                    inputHargaEl.value = formatAngkaRibuanId(itemSesudah.nilai_estimasi || 0);
+                    if (fbEl) {
+                        fbEl.classList.remove('is-error');
+                        fbEl.textContent = '✓ Harga diperbarui secara real-time.';
+                    }
+                }
+            }
+
+            if (catatanBerubah) {
+                const catatanEl = document.getElementById('input-catatan-admin-modal');
+                if (catatanEl && document.activeElement !== catatanEl) {
+                    catatanEl.value = itemSesudah.catatan_admin || '';
+                }
+            }
+        }
+
         let sedangPollingPengajuan = false;
         async function pollDataPengajuanRealtime() {
             if (sedangPollingPengajuan || document.hidden || !URL_POLL_PENGAJUAN) return;
@@ -1331,6 +1895,9 @@
                     if (data && data.success && Array.isArray(data.items)) {
                         const setIdLama = new Set(daftarPengajuanGlobal.map(function (x) { return String(x.id); }));
                         const itemBaruMasuk = data.items.filter(function (x) { return !setIdLama.has(String(x.id)); });
+                        const itemModalSebelum = idPengajuanSedangDibuka !== null
+                            ? daftarPengajuanGlobal.find(function (x) { return String(x.id) === String(idPengajuanSedangDibuka); })
+                            : null;
 
                         const jsonLama = JSON.stringify(daftarPengajuanGlobal);
                         const jsonBaru = JSON.stringify(data.items);
@@ -1338,6 +1905,13 @@
                         if (jsonLama !== jsonBaru) {
                             daftarPengajuanGlobal = data.items;
                             window.renderSemuaTabelPengajuan();
+
+                            if (idPengajuanSedangDibuka !== null) {
+                                const itemModalSesudah = daftarPengajuanGlobal.find(function (x) { return String(x.id) === String(idPengajuanSedangDibuka); });
+                                if (itemModalSesudah && JSON.stringify(itemModalSebelum) !== JSON.stringify(itemModalSesudah)) {
+                                    sinkronkanModalDetailRealtime(itemModalSebelum, itemModalSesudah);
+                                }
+                            }
 
                             if (itemBaruMasuk.length > 0) {
                                 const baru = itemBaruMasuk[0];
@@ -1359,10 +1933,10 @@
         }
 
         window.sinkronkanStatusAksesPengajuan = function (perms) {
-            const jenis = window.jenisPengajuanAktif || 'peminjaman';
+            const jenis = window.jenisPengajuanAktif || 'perpindahan';
             const namaLabel = NAMA_KATEGORI_PENGAJUAN[jenis] || 'Pengajuan';
 
-            const subKeys = ['pengajuan_peminjaman', 'pengajuan_permintaan', 'pengajuan_peleburan', 'pengajuan_perpindahan', 'pengajuan_servis'];
+            const subKeys = ['pengajuan_perpindahan', 'pengajuan_peleburan', 'pengajuan_servis', 'pengajuan_lainnya_aset', 'pengajuan_permintaan', 'pengajuan_lainnya_stok'];
             const adaSubBoleh = subKeys.some(function (sk) { return perms && perms[sk] ? !!perms[sk].view : true; });
             const menuUtamaBoleh = (perms && perms.pengajuan ? !!perms.pengajuan.view : true) && adaSubBoleh;
             const subIniBoleh = menuUtamaBoleh && (perms && perms['pengajuan_' + jenis] ? !!perms['pengajuan_' + jenis].view : true);
@@ -1392,7 +1966,7 @@
                 if (pesanDicabut) {
                     pesanDicabut.textContent = menuUtamaBoleh
                         ? 'Master Admin telah menutup / menonaktifkan akses pada menu ' + namaLabel + ' untuk role Anda secara real-time. Silakan pilih kategori pengajuan lain yang masih tersedia atau kembali ke Dashboard.'
-                        : 'Master Admin telah menutup seluruh akses pada menu Pengajuan Aset untuk role Anda secara real-time.';
+                        : 'Master Admin telah menutup seluruh akses pada menu Pengajuan untuk role Anda secara real-time.';
                 }
             } else {
                 if (boxDicabut) boxDicabut.classList.remove('active');
@@ -1403,9 +1977,13 @@
         };
 
         window.bukaTabPengajuan = function (jenis, updateUrl = true) {
-            const validJenis = ['peminjaman', 'permintaan', 'peleburan', 'perpindahan', 'servis'];
-            if (validJenis.indexOf(jenis) === -1) {
-                jenis = 'peminjaman';
+            if (jenis === 'peminjaman' || jenis === 'lainnya') {
+                jenis = 'lainnya_aset';
+            } else if (jenis === 'stok_lainnya') {
+                jenis = 'lainnya_stok';
+            }
+            if (DAFTAR_JENIS_VALID_JS.indexOf(jenis) === -1) {
+                jenis = 'perpindahan';
             }
 
             window.jenisPengajuanAktif = jenis;
@@ -1432,6 +2010,8 @@
                 });
             }
 
+            perbaruiKpiDanBadgeMerah();
+
             if (updateUrl && window.history && window.history.replaceState) {
                 const urlBaru = new URL(window.location.href);
                 urlBaru.searchParams.delete('pengajuan');
@@ -1446,6 +2026,9 @@
             const jenisAwal = params.get('jenis') || params.get('pengajuan') || window.jenisPengajuanAktif;
             window.bukaTabPengajuan(jenisAwal, false);
             setInterval(pollDataPengajuanRealtime, 2000);
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden) pollDataPengajuanRealtime();
+            });
         });
     </script>
 </body>

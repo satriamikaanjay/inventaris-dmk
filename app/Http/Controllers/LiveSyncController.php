@@ -17,6 +17,7 @@ class LiveSyncController extends Controller
         $scope = strtolower(trim((string) $request->query('scope', 'global')));
         $scopes = [
             'aset'      => $this->hashAset(),
+            'stok'      => $this->hashDataStok(),
             'master'    => $this->hashMaster(),
             'lokasi'    => $this->hashLokasi(),
             'pengajuan' => $this->hashPengajuan(),
@@ -33,8 +34,11 @@ class LiveSyncController extends Controller
         $scopeParts = match ($scope) {
             'dashboard'          => [$scopes['aset'], $scopes['master'], $scopes['users']],
             'data_aset'          => [$scopes['aset'], $scopes['master'], $this->fileSignature(storage_path('app/lampiran_meta.json'))],
+            'data_stok'          => [$scopes['stok']],
             'barcode'            => [$scopes['aset'], $scopes['master'], $scopes['qr']],
-            'tracking_pengadaan' => [$scopes['aset'], $scopes['master']],
+            'tracking_pengadaan'    => [$scopes['aset'], $scopes['master']],
+            'pembayaran_kendaraan'  => [$scopes['aset'], $scopes['master']],
+            'laporan_data_stok'  => [$scopes['stok'], $scopes['pengajuan'], $scopes['master']],
             'laporan'            => [$scopes['aset'], $scopes['master'], $scopes['pengajuan']],
             'notifikasi'         => [$scopes['aset'], $scopes['master'], $scopes['reset_req']],
             'kategori'           => [$scopes['master']],
@@ -48,15 +52,27 @@ class LiveSyncController extends Controller
         };
 
         $notifCount = $this->computeSidebarNotifCount();
-        $sidebarVersion = sha1($scopes['aset'] . '|' . $scopes['reset_req'] . '|' . $notifCount);
+        $pengajuanPending = AdminPengajuanController::hitungRingkasanPending();
+        $kendaraanDue = PembayaranKendaraanController::hitungRingkasanJatuhTempo();
+        $roleUserAktif = 'admin';
+        if (Auth::check()) {
+            $roleUserAktif = \App\Support\RolePermission::normalizeRole(Auth::user()->role ?? 'admin');
+        }
+        $permUpdatedAt = \App\Support\RolePermission::version();
+        $permissionsUser = \App\Support\RolePermission::forRole($roleUserAktif === 'master_admin' ? 'admin' : $roleUserAktif);
+        $sidebarVersion = sha1($scopes['aset'] . '|' . $scopes['reset_req'] . '|' . $notifCount . '|' . ($pengajuanPending['total_pending'] ?? 0) . '|' . ($kendaraanDue['total_item_urgent'] ?? 0) . '|' . $permUpdatedAt);
 
         return response()
             ->json([
-                'version'         => sha1(implode('|', $scopeParts)),
-                'sidebar_version' => $sidebarVersion,
-                'notif_count'     => $notifCount,
-                'scope'           => $scope,
-                'scopes'          => $scopes,
+                'version'           => sha1(implode('|', $scopeParts) . '|' . $permUpdatedAt),
+                'sidebar_version'   => $sidebarVersion,
+                'notif_count'       => $notifCount,
+                'pengajuan_pending' => $pengajuanPending,
+                'kendaraan_due'     => $kendaraanDue,
+                'perm_updated_at'   => $permUpdatedAt,
+                'permissions'       => $permissionsUser,
+                'scope'             => $scope,
+                'scopes'            => $scopes,
             ])
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
@@ -91,6 +107,14 @@ class LiveSyncController extends Controller
         return sha1($this->aggregateSignature('lokasis', "COUNT(*) AS c, COALESCE(SUM(CRC32(CONCAT_WS('#', id, nama_lokasi, kode_lokasi, updated_at))), 0) AS chk"));
     }
 
+    private function hashDataStok(): string
+    {
+        if (!Schema::hasTable('data_stoks')) {
+            return 'no-table';
+        }
+        return sha1($this->aggregateSignature('data_stoks', "COUNT(*) AS c, COALESCE(SUM(CRC32(CONCAT_WS('#', id, urutan, nama_barang, jumlah, satuan, keterangan, updated_at))), 0) AS chk"));
+    }
+
     private function hashPengajuan(): string
     {
         if (!Schema::hasTable('pengajuan_asets')) {
@@ -98,7 +122,7 @@ class LiveSyncController extends Controller
         }
         return sha1($this->aggregateSignature(
             'pengajuan_asets',
-            "COUNT(*) AS c, COALESCE(SUM(CRC32(CONCAT_WS('#', id, nomor_pengajuan, jenis, aset_id, kode_aset, nama_aset, kategori_nama, unit_jumlah, pemohon, status, catatan_admin, updated_at))), 0) AS chk"
+            "COUNT(*) AS c, COALESCE(SUM(CRC32(CONCAT_WS('#', id, nomor_pengajuan, jenis, aset_id, kode_aset, nama_aset, kategori_nama, unit_jumlah, nilai_estimasi, pemohon, status, catatan_admin, updated_at))), 0) AS chk"
         ));
     }
 

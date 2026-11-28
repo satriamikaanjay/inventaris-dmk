@@ -7,22 +7,27 @@ use Illuminate\Http\Request;
 class RolePermission
 {
     public const MODULES = [
-        'dashboard'             => ['view'],
-        'pengajuan'             => ['view'],
-        'pengajuan_peminjaman'  => ['view'],
-        'pengajuan_permintaan'  => ['view'],
-        'pengajuan_peleburan'   => ['view'],
-        'pengajuan_perpindahan' => ['view'],
-        'pengajuan_servis'      => ['view'],
-        'notifikasi'            => ['view'],
-        'data_aset'             => ['view', 'create', 'edit', 'delete'],
+        'dashboard'              => ['view'],
+        'pengajuan'              => ['view'],
+        'pengajuan_perpindahan'  => ['view'],
+        'pengajuan_peleburan'    => ['view'],
+        'pengajuan_servis'       => ['view'],
+        'pengajuan_lainnya_aset' => ['view'],
+        'pengajuan_permintaan'   => ['view'],
+        'pengajuan_lainnya_stok' => ['view'],
+        'pengajuan_peminjaman'   => ['view'],
+        'notifikasi'             => ['view'],
+        'data_aset'             => ['view', 'create', 'edit', 'delete', 'export'],
+        'data_stok'             => ['view', 'create', 'edit', 'delete', 'export'],
         'barcode_aset'          => ['view', 'create', 'edit'],
-        'tracking_pengadaan'    => ['view'],
+        'tracking_pengadaan'    => ['view', 'export'],
+        'pembayaran_kendaraan'  => ['view', 'edit', 'export'],
         'kategori_aset'         => ['view', 'create', 'edit', 'delete'],
         'cabang'                => ['view', 'create', 'edit', 'delete'],
         'divisi'                => ['view', 'create', 'edit', 'delete'],
         'jabatan'               => ['view', 'create', 'edit', 'delete'],
         'laporan'               => ['view', 'create'],
+        'laporan_data_stok'     => ['view', 'create', 'export'],
         'riwayat_aktivitas'     => ['view', 'delete'],
     ];
 
@@ -81,6 +86,7 @@ class RolePermission
                 'create' => in_array('create', $caps, true),
                 'edit'   => in_array('edit', $caps, true),
                 'delete' => in_array('delete', $caps, true),
+                'export' => in_array('export', $caps, true),
             ];
         }
 
@@ -101,6 +107,9 @@ class RolePermission
                         'create' => ($v && in_array('create', $caps, true)) ? !empty($p['create']) : false,
                         'edit'   => ($v && in_array('edit', $caps, true)) ? !empty($p['edit']) : false,
                         'delete' => ($v && in_array('delete', $caps, true)) ? !empty($p['delete']) : false,
+                        'export' => ($v && in_array('export', $caps, true))
+                            ? (array_key_exists('export', $p) ? !empty($p['export']) : true)
+                            : false,
                     ];
                 }
             }

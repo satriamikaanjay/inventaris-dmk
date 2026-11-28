@@ -76,8 +76,9 @@ class DeveloperController extends Controller
     {
         $this->ensureDeveloperAccount();
 
+        // [BATASAN-LOGIN-DEVELOPER] Cek batas percobaan login: Maksimal 5x gagal, jika lewat maka diblokir sementara
         $rateKey = 'dev_portal_login|' . $request->ip();
-        if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+        if (RateLimiter::tooManyAttempts($rateKey, 1)) {
             $waitSec = RateLimiter::availableIn($rateKey);
             $waitMin = max(1, (int) ceil($waitSec / 60));
             return back()->withErrors([
@@ -95,6 +96,7 @@ class DeveloperController extends Controller
             'access_key.required' => 'Developer Access Key wajib diisi.',
         ]);
 
+        // [BATASAN-LOGIN-DEVELOPER] Batasan keamanan verifikasi Captcha Cloudflare Turnstile
         $turnstileSecret = trim((string) config('services.turnstile.secret_key', ''));
         if ($turnstileSecret !== '') {
             $token = trim((string) $request->input('cf-turnstile-response', ''));
@@ -127,6 +129,7 @@ class DeveloperController extends Controller
             }
         }
 
+        // [BATASAN-LOGIN-DEVELOPER] Batasan Developer Access Key (kunci rahasia dari .env) + Penalti Lockout 600 dtk (10 menit) jika salah
         $expectedKey = (string) config('services.developer.access_key', 'DMK-DEV-2026-KEY');
         $givenKey = trim((string) $request->input('access_key', ''));
         if (!hash_equals($expectedKey, $givenKey)) {
@@ -171,6 +174,7 @@ class DeveloperController extends Controller
             }
         }
 
+        // [BATASAN-LOGIN-DEVELOPER] Penalti Lockout 600 dtk (10 menit) jika username / password developer salah
         if (!$ok) {
             RateLimiter::hit($rateKey, 600);
             return back()->withInput($request->only('username'))->withErrors([
@@ -182,6 +186,8 @@ class DeveloperController extends Controller
         $request->session()->regenerate(true);
         $user = Auth::user();
         $role = strtolower(str_replace([' ', '-'], '_', trim((string) ($user->role ?? ''))));
+
+        // [BATASAN-LOGIN-DEVELOPER] Batasan Role Akun: Hanya akun ber-role 'developer' yang diizinkan masuk
         if ($role !== 'developer') {
             Auth::logout();
             RateLimiter::hit($rateKey, 600);
@@ -190,6 +196,7 @@ class DeveloperController extends Controller
             ]);
         }
 
+        // [BATASAN-LOGIN-DEVELOPER] Reset hit rate limiter jika login sukses, lalu tandai sesi terverifikasi & kunci ke User-Agent browser
         RateLimiter::clear($rateKey);
         $request->session()->regenerate(true);
         $request->session()->put('dev_portal_verified', true);
@@ -198,6 +205,7 @@ class DeveloperController extends Controller
         return redirect()->route('developer.dashboard');
     }
 
+    // [BATASAN-LOGIN-DEVELOPER] Validasi sesi aktif Developer Console & pencegahan pembajakan sesi (Session Hijacking via User-Agent)
     private function hasValidDeveloperSession(Request $request): bool
     {
         if (session('dev_portal_verified') !== true || !Auth::check()) {

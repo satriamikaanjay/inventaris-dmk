@@ -2,7 +2,17 @@
 
     if (request()->has('_bulk_delete_aset')) {
         $__rawIds = (string) request('ids', '');
-        $__idsHapus = array_values(array_filter(array_map('trim', explode(',', $__rawIds)), fn($v) => $v !== ''));
+        $__rawList = array_values(array_filter(array_map('trim', explode(',', $__rawIds)), fn($v) => $v !== ''));
+        $__selectAllBulk = filter_var(request('select_all', false), FILTER_VALIDATE_BOOLEAN);
+        $__rawExcluded = (string) request('excluded_ids', '');
+        $__excludedList = array_values(array_filter(array_map('trim', explode(',', $__rawExcluded)), fn($v) => $v !== ''));
+        $__idsHapus = \App\Models\DetailAset::resolveIdsUntukBulkDelete(
+            $__rawList,
+            $__selectAllBulk,
+            $__excludedList,
+            request('search'),
+            request('filter_tipe')
+        );
         $__roleAsetBulk = \Illuminate\Support\Facades\Auth::check() ? \Illuminate\Support\Facades\Auth::user()->role : null;
 
         if (!\App\Support\RolePermission::can($__roleAsetBulk, 'data_aset', 'delete')) {
@@ -491,8 +501,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Data Aset - Sistem Master Admin</title>
-    <link rel="icon" type="image/png" href="{{ asset('logo.png') }}">
-    <link rel="shortcut icon" type="image/png" href="{{ asset('logo.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('dmklogo.png') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('dmklogo.png') }}">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
 
     <style>
@@ -834,6 +844,8 @@
     @endphp
 
     <input type="hidden" id="json-total-aset" value="{{ $totalAset }}">
+    <input type="hidden" id="json-total-terfilter" value="{{ isset($detailAsets) && method_exists($detailAsets, 'total') ? $detailAsets->total() : count($detailAsets ?? []) }}">
+    <input type="hidden" id="json-bulk-delete-url" value="{{ (\Illuminate\Support\Facades\Auth::check() && strtolower(trim((string) (\Illuminate\Support\Facades\Auth::user()->role ?? ''))) === 'admin') ? route('admin.detailaset.bulkDelete') : route('detailaset.bulkDelete') }}">
     <input type="hidden" id="json-urutan-cabang" value="{{ json_encode($urutanPerCabang) }}">
     <input type="hidden" id="json-seri-item" value="{{ json_encode($seriItemData) }}">
     <input type="hidden" id="json-meta-lampiran" value="{{ json_encode($__lampiranMetaData['files'] ?? []) }}">
@@ -863,6 +875,10 @@
                 <button type="button" id="btn-hapus-checklist" class="btn btn-danger btn-hapus-checklist btn-delete-sm" onclick="prosesHapusAsetChecklist()">
                     <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
                     <span id="teks-btn-hapus-checklist">Hapus Aset</span>
+                </button>
+                <button type="button" id="btn-export-excel-aset" class="btn" onclick="bukaModalPilihCabangExcel()" style="background: #1F573F; color: #ffffff; border: none;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 5px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="16" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></svg>
+                    <span>Export Excel</span>
                 </button>
                 <button type="button" class="btn btn-secondary" onclick="openModalImport()" style="background: var(--primary-color);">
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 5px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -1049,9 +1065,36 @@
                             </div>
                         </div>
 
-                        <div class="step-box" style="margin-bottom: 20px;">
+                        <div class="step-box">
                             <div class="step-header">
                                 <div class="step-number">6</div>
+                                <div class="step-title">Foto Barang <span style="color: var(--text-muted); font-size: 11px;">(Opsional)</span></div>
+                            </div>
+                            <div class="grid-1">
+                                <div class="form-group">
+                                    <label>Upload Foto Barang <span style="color: var(--text-muted); font-size: 11px; font-weight: 500;">— Otomatis WebP &amp; ukuran diperkecil</span></label>
+                                    <input type="file" id="input_foto_barang_tambah" name="foto_barang" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" onchange="previewFotoBarangDipilih(this, 'tambah')" style="background: #fff; border: 1px dashed #cbd5e1; cursor: pointer; padding: 12px;">
+                                    <small id="info_foto_barang_tambah" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Opsional • Format JPG, PNG, WebP (Otomatis dikonversi ke WebP &amp; diperkecil ukurannya).</small>
+                                    <div id="preview_wrap_foto_tambah" class="foto-preview-box" style="display: none; margin-top: 8px;">
+                                        <img id="preview_img_foto_tambah" src="" alt="Preview Foto Barang" class="foto-preview-thumb" title="Klik untuk memperbesar">
+                                        <div style="display: flex; flex-direction: column; gap: 6px;">
+                                            <span style="font-size: 12px; font-weight: 700; color: #0f172a;">Preview Foto Barang</span>
+                                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                                <button type="button" id="btn_view_preview_foto_tambah" class="btn-view-img-table">
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                                    <span>View Image</span>
+                                                </button>
+                                                <button type="button" class="btn btn-secondary" onclick="resetFotoBarangTambah()" style="padding: 6px 10px; font-size: 12px;">Batal Pilih</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="step-box" style="margin-bottom: 20px;">
+                            <div class="step-header">
+                                <div class="step-number">7</div>
                                 <div class="step-title">Lampiran File <span style="color: var(--text-muted); font-size: 11px;">(Opsional)</span></div>
                             </div>
                             <div class="grid-1">
@@ -1092,6 +1135,7 @@
                     @method('PUT')
 
                     <div id="hidden-hapus-lampiran"></div>
+                    <input type="hidden" id="input_hapus_foto_barang" name="hapus_foto_barang" value="0">
 
                     <div class="modal-body">
 
@@ -1199,6 +1243,36 @@
                         <div class="step-box">
                             <div class="step-header">
                                 <div class="step-number">5</div>
+                                <div class="step-title">Foto Barang <span style="color: var(--text-muted); font-size: 11px;">(Opsional)</span></div>
+                            </div>
+                            <div class="grid-1">
+                                <div class="form-group">
+                                    <div id="foto_barang_terpasang" style="display: flex; flex-wrap: wrap; gap: 12px; padding: 12px; background: #e2e8f0; border-radius: 8px; min-height: 40px; align-items: center;"></div>
+                                </div>
+                                <div class="form-group" id="upload-foto-barang-section" style="margin-top: 10px; display: none;">
+                                    <label>Unggah / Ganti Foto Barang <span style="color: var(--text-muted); font-size: 11px;">(Opsional — Otomatis WebP &amp; ukuran diperkecil)</span></label>
+                                    <input type="file" id="input_foto_barang_edit" name="foto_barang" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" onchange="previewFotoBarangDipilih(this, 'edit')" style="background: #fff; border: 1px dashed #cbd5e1; cursor: pointer; padding: 12px;">
+                                    <small id="info_foto_barang_edit" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Opsional • Pilih foto baru untuk mengganti foto lama (Otomatis jadi WebP &amp; ukuran diperkecil).</small>
+                                    <div id="preview_wrap_foto_edit" class="foto-preview-box" style="display: none; margin-top: 8px;">
+                                        <img id="preview_img_foto_edit" src="" alt="Preview Foto Baru" class="foto-preview-thumb" title="Klik untuk memperbesar">
+                                        <div style="display: flex; flex-direction: column; gap: 6px;">
+                                            <span style="font-size: 12px; font-weight: 700; color: #0f172a;">Foto Barang Baru (Siap Disimpan)</span>
+                                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                                <button type="button" id="btn_view_preview_foto_edit" class="btn-view-img-table">
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                                    <span>View Image</span>
+                                                </button>
+                                                <button type="button" class="btn btn-secondary" onclick="resetFotoBarangEditInput()" style="padding: 6px 10px; font-size: 12px;">Batal Pilih</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="step-box">
+                            <div class="step-header">
+                                <div class="step-number">6</div>
                                 <div class="step-title">Daftar Lampiran Tersimpan</div>
                             </div>
                             <div class="grid-1">
@@ -1252,6 +1326,7 @@
             </div>
         </div>
 
+        {{-- [KUIZ-IMPORT] FRONTEND ADMIN: Modal Import Excel/CSV (hanya tampil jika Admin punya izin 'create' di Roles & Permissions) --}}
         <div class="modal-backdrop" id="modalImportExcel">
             <div class="modal-container" style="max-width: 540px;">
                 <div class="modal-header">
@@ -1259,6 +1334,7 @@
                     <button type="button" class="btn-close-modal" onclick="closeModalImport()">&times;</button>
                 </div>
 
+                {{-- [KUIZ-IMPORT] FRONTEND FORM ADMIN: Mengirim file via POST + enctype="multipart/form-data" + @csrf ke route('admin.aset.import') -> AdminAsetController@importExcel --}}
                 <form action="{{ route('admin.aset.import') }}" method="POST" enctype="multipart/form-data" onsubmit="const b=this.querySelector('button[type=submit]');if(b){b.innerHTML='<span class=\'spinner-sm\'></span> Memproses...';b.style.opacity='0.7';}">
                     @csrf
                     <div class="modal-body">
@@ -1338,12 +1414,13 @@
             </form>
             <div id="searchChips" class="aset-chips"></div>
             <div id="searchInfo" class="aset-info"></div>
+            <div id="info-pilih-semua-aset" style="display:none; margin-top: 10px; padding: 10px 14px; border-radius: 10px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-size: 13px; font-weight: 600; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;"></div>
             <div class="table-container" style="margin-top: 15px;">
                 <table class="data-table">
                     <thead>
                         <tr>
                             <th class="col-checkbox-hapus" style="width: 44px; text-align: center; position: sticky; left: 0; z-index: 21; background: #f8fafc;">
-                                <input type="checkbox" id="checkAllAset" class="aset-checkbox" title="Pilih semua aset di halaman ini" onchange="togglePilihSemuaAset(this)">
+                                <input type="checkbox" id="checkAllAset" class="aset-checkbox" title="Pilih semua aset (seluruh halaman)" onchange="togglePilihSemuaAset(this)">
                             </th>
 
                             <th>KODE ASET</th>
@@ -1493,9 +1570,26 @@
                             <td>{{ $detail->no_berita_acara ?? '-' }}</td>
                             <td>{{ $detail->vendor_pengadaan ?? '-' }}</td>
                             <td style="text-align: center; position: sticky; right: 0; background: inherit; z-index: 1;">
-                                <button type="button" class="btn" style="background: var(--primary-color); color: #fff; padding: 6px 12px; font-size: 12px; border-radius: 6px;" data-detail="{{ json_encode($detail) }}" onclick="openModalDetail(JSON.parse(this.getAttribute('data-detail')))">
-                                    Lihat Detail
-                                </button>
+                                <div style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+                                    <button type="button"
+                                            class="btn-view-img-table"
+                                            data-foto="{{ $detail->foto_barang ?? '' }}"
+                                            data-nama="{{ $detail->item->nama_aset ?? 'Foto Barang' }}"
+                                            data-kode="{{ $detail->kode_aset ?? '-' }}"
+                                            @if(!empty($detail->foto_barang))
+                                                onclick="bukaPopupFotoDariTombol(this)"
+                                                title="Lihat foto barang"
+                                            @else
+                                                disabled
+                                                title="Belum ada foto barang"
+                                            @endif>
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                                        <span>View Image</span>
+                                    </button>
+                                    <button type="button" class="btn" style="background: var(--primary-color); color: #fff; padding: 6px 12px; font-size: 12px; border-radius: 6px;" data-detail="{{ json_encode($detail) }}" onclick="openModalDetail(JSON.parse(this.getAttribute('data-detail')))">
+                                        Lihat Detail
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                         @empty
@@ -1571,6 +1665,9 @@
             if (inputTambahLamp) {
                 inputTambahLamp.value = '';
                 validasiUkuranLampiran(inputTambahLamp, 'info_ukuran_lampiran_tambah', true);
+            }
+            if (typeof resetFotoBarangTambah === 'function') {
+                resetFotoBarangTambah();
             }
             document.getElementById('sidebarTambahAset').classList.add('show');
             kalkulasiUrutanOtomatis();
@@ -1713,6 +1810,10 @@
                 kotakLampiran.innerHTML = '<span style="font-size: 12px; color: #64748b; font-style: italic; margin-top: 5px;">Tidak ada file terlampir.</span>';
             }
 
+            if (typeof renderFotoBarangModalDetail === 'function') {
+                renderFotoBarangModalDetail(data);
+            }
+
             setViewMode();
             document.getElementById('modalDetailAset').classList.add('show');
         }
@@ -1725,10 +1826,13 @@
             document.getElementById('edit-barcode-warning').style.display = 'none';
 
             document.getElementById('upload-baru-section').style.display = 'none';
+            const uploadFotoSec = document.getElementById('upload-foto-barang-section');
+            if (uploadFotoSec) uploadFotoSec.style.display = 'none';
             document.getElementById('footer-view-mode').style.display = 'flex';
             document.getElementById('footer-edit-mode').style.display = 'none';
 
             document.querySelectorAll('.btn-hapus-lampiran').forEach(el => el.style.display = 'none');
+            document.querySelectorAll('.btn-hapus-foto-barang').forEach(el => el.style.display = 'none');
         }
 
         function enableEditMode() {
@@ -1743,10 +1847,13 @@
             document.getElementById('edit-barcode-warning').style.display = 'block';
 
             document.getElementById('upload-baru-section').style.display = 'block';
+            const uploadFotoSec = document.getElementById('upload-foto-barang-section');
+            if (uploadFotoSec) uploadFotoSec.style.display = 'block';
             document.getElementById('footer-view-mode').style.display = 'none';
             document.getElementById('footer-edit-mode').style.display = 'flex';
 
             document.querySelectorAll('.btn-hapus-lampiran').forEach(el => el.style.display = 'flex');
+            document.querySelectorAll('.btn-hapus-foto-barang').forEach(el => el.style.display = 'inline-flex');
             sinkronkanPilihanTipeAset('edit');
         }
 
@@ -1807,102 +1914,6 @@
 
         function closeModalDetail() {
             document.getElementById('modalDetailAset').classList.remove('show');
-        }
-
-        function togglePilihSemuaAset(masterChk) {
-            const checkboxes = document.querySelectorAll('.check-item-aset');
-            checkboxes.forEach(chk => {
-                const tr = chk.closest('tr');
-                if (tr && tr.style.display === 'none') return;
-                chk.checked = !!masterChk.checked;
-            });
-            perbaruiStatusChecklistAset();
-        }
-
-        function perbaruiStatusChecklistAset() {
-            const semuaChk = Array.from(document.querySelectorAll('.check-item-aset')).filter(c => {
-                const tr = c.closest('tr');
-                return !tr || tr.style.display !== 'none';
-            });
-            const terpilih = semuaChk.filter(c => c.checked);
-
-            document.querySelectorAll('.check-item-aset').forEach(chk => {
-                const tr = chk.closest('tr');
-                if (tr) tr.classList.toggle('row-checked', chk.checked);
-            });
-
-            const masterChk = document.getElementById('checkAllAset');
-            if (masterChk) {
-                masterChk.checked = semuaChk.length > 0 && terpilih.length === semuaChk.length;
-                masterChk.indeterminate = terpilih.length > 0 && terpilih.length < semuaChk.length;
-            }
-
-            const labelBtn = document.getElementById('teks-btn-hapus-checklist');
-            if (labelBtn) {
-                labelBtn.textContent = terpilih.length > 0
-                    ? `Hapus Aset (${terpilih.length} Terpilih)`
-                    : 'Hapus Aset';
-            }
-        }
-
-        async function prosesHapusAsetChecklist() {
-            const terpilih = Array.from(document.querySelectorAll('.check-item-aset:checked'));
-
-            if (terpilih.length === 0) {
-                tampilkanToastPeringatan('Pilih aset yang mau dihapus');
-                document.querySelectorAll('.aset-checkbox').forEach(chk => {
-                    chk.classList.remove('highlight-warning');
-                    void chk.offsetWidth;
-                    chk.classList.add('highlight-warning');
-                    setTimeout(() => chk.classList.remove('highlight-warning'), 1000);
-                });
-                return false;
-            }
-
-            const ids = terpilih.map(chk => chk.value);
-            const kodes = terpilih.map(chk => chk.getAttribute('data-kode') || chk.value).slice(0, 5);
-            const infoKode = kodes.join(', ') + (terpilih.length > 5 ? ', ...' : '');
-
-            if (!confirm(`Apakah Anda yakin ingin menghapus ${terpilih.length} data aset yang dipilih (${infoKode}) secara permanen?`)) {
-                return false;
-            }
-
-            if (typeof window.tampilkanLoadingPindahHalaman === 'function') {
-                window.tampilkanLoadingPindahHalaman(`Menghapus ${terpilih.length} Data Aset...`, 'Mohon tunggu, sedang menghapus data aset terpilih dari server.');
-            }
-
-            try {
-                const delUrl = new URL(window.location.href);
-                delUrl.searchParams.set('_bulk_delete_aset', String(Date.now()));
-                delUrl.searchParams.set('ids', ids.join(','));
-
-                const res = await fetch(delUrl.toString(), {
-                    method: 'GET',
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'Accept': 'application/json',
-                        'Cache-Control': 'no-cache'
-                    }
-                });
-
-                if (res.ok) {
-                    window.location.reload();
-                    return;
-                } else {
-                    const errJson = await res.json().catch(() => ({}));
-                    if (typeof window.sembunyikanLoadingPindahHalaman === 'function') {
-                        window.sembunyikanLoadingPindahHalaman();
-                    }
-                    tampilkanToastPeringatan(errJson.message || 'Gagal menghapus data aset.');
-                    return;
-                }
-            } catch (err) {
-            }
-
-            const fallbackUrl = new URL(window.location.href);
-            fallbackUrl.searchParams.set('_bulk_delete_aset', '1');
-            fallbackUrl.searchParams.set('ids', ids.join(','));
-            window.location.href = fallbackUrl.toString();
         }
 
         function submitHapusAset() {
@@ -2036,6 +2047,7 @@
             if (typeof window.terapkanFilterTabel === 'function') window.terapkanFilterTabel();
         }
 
+        // [KUIZ-IMPORT] FRONTEND JS (ADMIN): Membuka & menutup modal unggah Excel/CSV (#modalImportExcel)
         function openModalImport() {
             document.getElementById('modalImportExcel').classList.add('show');
         }
@@ -2086,8 +2098,33 @@
             return nama.slice(idx + 1).toLowerCase();
         }
 
+        const POLA_NAMA_LAMPIRAN_BERBAHAYA = /\.(?:php\d*|phtml|pht|pgif|phar|hphp|ctp|inc|module|pl|py|cgi|fcgi|sh|bash|bat|cmd|exe|dll|msi|jsp|jspx|asp|aspx|asa|cer|hta|htaccess|htpasswd|ini|svg|svgz|html|htm|xhtml|shtml|js|mjs|vbs|vbe|wsf|wsh|ps1|scr|reg|com)(?:$|[.\-_\/\\;\s:$])/i;
+
+        function apakahNamaLampiranBerbahaya(namaFile) {
+            const nama = String(namaFile || '').trim();
+            if (!nama || nama.includes('..') || /[\/\\:*?"<>|;\x00-\x1f]/.test(nama) || /[.\s]+$/.test(nama)) {
+                return true;
+            }
+            if (POLA_NAMA_LAMPIRAN_BERBAHAYA.test(nama)) {
+                return true;
+            }
+            const parts = nama.split('.');
+            if (parts.length > 2) {
+                for (let i = 1; i < parts.length; i++) {
+                    const cleanSeg = parts[i].replace(/[^a-z0-9]/gi, '').toLowerCase();
+                    if (/^(?:php\d*|phtml|pht|pgif|phar|hphp|ctp|inc|module|cgi|pl|py|sh|bash|bat|cmd|exe|dll|msi|jsp|jspx|asp|aspx|hta|htaccess|ini|svg|svgz|html|htm|xhtml|shtml|js|mjs|vbs|ps1|scr|reg|com)$/i.test(cleanSeg)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         function apakahFormatLampiranValid(file) {
             if (!file || !file.name) return false;
+            if (apakahNamaLampiranBerbahaya(file.name)) {
+                return false;
+            }
             const ext = ambilEkstensiLampiran(file.name);
             if (!EKSTENSI_LAMPIRAN_DIIZINKAN.includes(ext)) {
                 return false;
@@ -2108,6 +2145,46 @@
                 }
             }
             return true;
+        }
+
+        async function periksaKontenBinerLampiran(file) {
+            try {
+                const ext = ambilEkstensiLampiran(file.name);
+                const buf = await file.arrayBuffer();
+                const bytes = new Uint8Array(buf);
+                if (bytes.length < 4) return 'File kosong atau rusak';
+
+                const textIsi = new TextDecoder('latin1').decode(bytes).replace(/\x00/g, '');
+                if (/<\?(?:php|=|\s)|<\s*script\b|__HALT_COMPILER|\$(?:_GET|_POST|_REQUEST|_FILES|_SERVER|GLOBALS)\s*\[|\b(?:eval|system|shell_exec|passthru|proc_open|popen|assert)\s*\(/i.test(textIsi)) {
+                    return 'Terdeteksi skrip PHP/Webshell berbahaya di dalam konten file';
+                }
+
+                if (ext === 'jpg' || ext === 'jpeg') {
+                    if (!(bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF)) {
+                        return 'Isi file bukan gambar JPG/JPEG asli (header palsu)';
+                    }
+                } else if (ext === 'png') {
+                    if (!(bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47)) {
+                        return 'Isi file bukan gambar PNG asli (header palsu)';
+                    }
+                } else if (ext === 'pdf') {
+                    const headPdf = new TextDecoder('latin1').decode(bytes.slice(0, 1024));
+                    if (!headPdf.includes('%PDF-')) {
+                        return 'Isi file bukan dokumen PDF asli';
+                    }
+                } else if (ext === 'doc' || ext === 'xls') {
+                    if (!(bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0)) {
+                        return 'Isi file bukan dokumen Office .' + ext.toUpperCase() + ' asli';
+                    }
+                } else if (ext === 'docx' || ext === 'xlsx') {
+                    if (!(bytes[0] === 0x50 && bytes[1] === 0x4B && bytes[2] === 0x03 && bytes[3] === 0x04)) {
+                        return 'Isi file bukan dokumen Office .' + ext.toUpperCase() + ' asli';
+                    }
+                }
+                return null;
+            } catch (e) {
+                return null;
+            }
         }
 
         function tampilkanToastPeringatan(pesan) {
@@ -2294,6 +2371,29 @@
                 infoEl.innerText = `${fileValid.length} file siap diunggah: ${rincianFile} — Tanggal Upload: ${tglDevice}`;
             }
             inputEl.style.borderColor = 'var(--secondary-color)';
+
+            Promise.all(fileValid.map(async function(f) {
+                const errKonten = await periksaKontenBinerLampiran(f);
+                return errKonten ? (f.name + ' (' + errKonten + ')') : null;
+            })).then(function(hasilCek) {
+                const daftarBerbahaya = hasilCek.filter(Boolean);
+                if (daftarBerbahaya.length > 0) {
+                    inputEl.dataset.statusLampiranError = '1';
+                    inputEl.value = '';
+                    if (typeof DataTransfer !== 'undefined') {
+                        try { inputEl.files = (new DataTransfer()).files; } catch (err) {}
+                    }
+                    const msgBahaya = 'Sistem Keamanan Anti-Deface: File ditolak! ' + daftarBerbahaya.join(', ');
+                    tampilkanToastPeringatan(msgBahaya);
+                    if (infoEl) {
+                        infoEl.style.color = 'var(--danger-color)';
+                        infoEl.style.fontWeight = '700';
+                        infoEl.innerText = msgBahaya;
+                    }
+                    inputEl.style.borderColor = 'var(--danger-color)';
+                }
+            });
+
             return true;
         }
 
@@ -2400,20 +2500,23 @@
 
         window.__refreshDataAsetLive = function (freshDoc) {
             if (!freshDoc) return false;
-            const modalIds = ['sidebarTambahAset', 'modalDetailAset', 'modalImportExcel'];
+            const modalIds = ['sidebarTambahAset', 'modalDetailAset', 'modalImportExcel', 'modalExportExcel'];
             for (const mId of modalIds) {
                 const el = document.getElementById(mId);
                 if (el && el.classList.contains('show')) return false;
             }
-            if (document.querySelectorAll('.check-item-aset:checked').length > 0) return false;
+            if (document.querySelectorAll('.check-item-aset:checked').length > 0 || (typeof window.__isSelectAllAcrossPages === 'function' && window.__isSelectAllAcrossPages())) return false;
 
-            ['json-total-aset', 'json-urutan-cabang', 'json-seri-item', 'json-meta-lampiran'].forEach(id => {
+            ['json-total-aset', 'json-total-terfilter', 'json-urutan-cabang', 'json-seri-item', 'json-meta-lampiran'].forEach(id => {
                 const cur = document.getElementById(id);
                 const nw = freshDoc.getElementById(id);
                 if (cur && nw) cur.value = nw.value;
             });
 
             try { TOTAL_ASET_GLOBAL = parseInt(document.getElementById('json-total-aset')?.value) || 0; } catch (e) {}
+            if (typeof window.__setTotalTerfilterAset === 'function') {
+                window.__setTotalTerfilterAset(document.getElementById('json-total-terfilter')?.value || '0');
+            }
             try { DATA_SERI_ITEM = JSON.parse(document.getElementById('json-seri-item')?.value || '{}'); } catch (e) {}
             try { URUTAN_CABANG = JSON.parse(document.getElementById('json-urutan-cabang')?.value || '{}'); } catch (e) {}
             try { window.DATA_META_LAMPIRAN = JSON.parse(document.getElementById('json-meta-lampiran')?.value || '{}'); } catch (e) {}
@@ -2470,6 +2573,8 @@
             return true;
         };
     </script>
-
+    @include('layouts.data_aset_bulk_select_js')
+    @include('layouts.data_aset_export_excel_modal')
+    @include('layouts.data_aset_foto_barang_popup', ['fotoPrefix' => '/admin'])
 </body>
 </html>

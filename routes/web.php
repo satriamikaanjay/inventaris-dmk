@@ -24,6 +24,9 @@ use App\Http\Controllers\DeveloperController;
     use App\Http\Controllers\KelolaAkunController;
     use App\Http\Controllers\NotifikasiController;
     use App\Http\Controllers\TrackingPengadaanController;
+use App\Http\Controllers\PembayaranKendaraanController;
+    use App\Http\Controllers\DataStokController;
+    use App\Http\Controllers\LaporanDataStokController;
     use App\Http\Controllers\LiveSyncController;
 
     Route::get('/cek-sesi', fn () => response()->json(['aktif' => \Illuminate\Support\Facades\Auth::check()], \Illuminate\Support\Facades\Auth::check() ? 200 : 401))->name('cek_sesi');
@@ -118,7 +121,7 @@ use App\Http\Controllers\DeveloperController;
         Route::delete('/kelola-akun/{id}', [KelolaAkunController::class, 'destroy'])->name('kelola_akun.destroy');
     });
 
-    Route::get('/roles', function () {
+    Route::match(['get', 'post'], '/roles', function () {
         return view('masteradmin.roles');
     })->middleware(['auth', 'role:master_admin'])->name('roles.index');
 
@@ -129,16 +132,54 @@ use App\Http\Controllers\DeveloperController;
     Route::get('/riwayat-aktivitas', [App\Http\Controllers\RiwayatController::class, 'index'])->middleware(['auth', 'role:master_admin'])->name('riwayat_aktivitas.index');
     Route::delete('/riwayat-aktivitas/clear', [App\Http\Controllers\RiwayatController::class, 'clear'])->middleware(['auth', 'role:master_admin'])->name('riwayat_aktivitas.clear');
 
+    // [KUIZ-MIDDLEWARE] Route Group Master Admin: dilindungi 2 middleware -> 'auth' (wajib login) & 'role:master_admin' (RoleMiddleware khusus Master Admin)
     Route::middleware(['auth', 'role:master_admin'])->prefix('masteradmin')->group(function () {
         Route::get('/data-aset', [ItemController::class, 'index'])->name('aset.index');
+        Route::get('/data-aset/export-cabang', [ItemController::class, 'ambilCabangExport'])->name('aset.export.cabang');
+        Route::get('/data-aset/export-excel', [ItemController::class, 'exportExcel'])->name('aset.export.excel');
+        Route::get('/data-stok', [DataStokController::class, 'index'])->name('stok.index');
+        Route::get('/data-stok/export-excel', [DataStokController::class, 'exportExcel'])->name('stok.export.excel');
+        Route::post('/data-stok', [DataStokController::class, 'store'])->name('stok.store');
+        Route::put('/data-stok/{id}', [DataStokController::class, 'update'])->name('stok.update');
+        Route::delete('/data-stok/bulk-delete', [DataStokController::class, 'bulkDelete'])->name('stok.bulkDelete');
+        Route::delete('/data-stok/{id}', [DataStokController::class, 'destroy'])->name('stok.destroy');
+        // [KUIZ-PDF] Route Tracking Pengadaan Master Admin (cetak PDF lewat query ?cetak_pdf=1 di TrackingPengadaanController)
         Route::get('/tracking-pengadaan', [TrackingPengadaanController::class, 'index'])->name('tracking_pengadaan.index');
+        Route::get('/pembayaran-kendaraan', [PembayaranKendaraanController::class, 'index'])->name('pembayaran_kendaraan.index');
+        Route::get('/pembayaran-kendaraan/export-excel', [PembayaranKendaraanController::class, 'exportExcel'])->name('pembayaran_kendaraan.export.excel');
+        // [KUIZ-PDF] Route Ekspor PDF Pembayaran Kendaraan (Master Admin) -> PembayaranKendaraanController@exportPdf
+        Route::get('/pembayaran-kendaraan/export-pdf', [PembayaranKendaraanController::class, 'exportPdf'])->name('pembayaran_kendaraan.export.pdf');
+        Route::post('/pembayaran-kendaraan/{asetId}', [PembayaranKendaraanController::class, 'simpan'])->name('pembayaran_kendaraan.simpan');
+        Route::get('/pengajuan', [AdminPengajuanController::class, 'index'])->name('masteradmin.pengajuan.index');
+        Route::post('/pengajuan/{id}/status', [AdminPengajuanController::class, 'updateStatus'])->name('masteradmin.pengajuan.status');
+        Route::post('/pengajuan/{id}/harga', [AdminPengajuanController::class, 'updateHarga'])->name('masteradmin.pengajuan.harga');
+        Route::get('/pengajuan/lampiran/{filename}', [AdminPengajuanController::class, 'viewLampiran'])->name('masteradmin.pengajuan.lampiran');
+        Route::get('/laporan-data-stok', [LaporanDataStokController::class, 'index'])->name('laporan_stok.index');
+        Route::get('/laporan-data-stok/export-excel', [LaporanDataStokController::class, 'exportExcel'])->name('laporan_stok.export.excel');
+        // [KUIZ-PDF] Route Ekspor PDF Laporan Data Stok (Master Admin) -> LaporanDataStokController@exportPdf
+        Route::get('/laporan-data-stok/export-pdf', [LaporanDataStokController::class, 'exportPdf'])->name('laporan_stok.export.pdf');
+        Route::post('/laporan-data-stok', [LaporanDataStokController::class, 'store'])->name('laporan_stok.store');
+        Route::post('/laporan-data-stok/{id}/status', [LaporanDataStokController::class, 'updateStatus'])->name('laporan_stok.status');
         Route::delete('/data-aset/bulk-delete', [ItemController::class, 'bulkDelete'])->name('detailaset.bulkDelete');
         Route::get('/view-lampiran/{filename}', [\App\Http\Controllers\ItemController::class, 'viewLampiran']);
         Route::get('/download-lampiran/{filename}', [\App\Http\Controllers\ItemController::class, 'downloadLampiran']);
+        Route::get('/view-foto-barang/{filename}', [\App\Http\Controllers\ItemController::class, 'viewFotoBarang'])->name('aset.foto.view');
+        Route::get('/download-foto-barang/{filename}', [\App\Http\Controllers\ItemController::class, 'downloadFotoBarang'])->name('aset.foto.download');
 
-        Route::post('/generate-qr/{id}', [\App\Http\Controllers\ItemController::class, 'generateAndSaveQr'])->name('masteradmin.generate-qr');
+        // [KUIZ-QR] Route AJAX Generate QR Single, Preview SVG, & Generate QR Massal (Master Admin) -> ItemController
+        Route::post('/generate-qr/{id}', [\App\Http\Controllers\ItemController::class, 'generateAndSaveQr'])
+            ->withoutMiddleware('role:master_admin')
+            ->middleware('role:admin,master_admin')
+            ->name('masteradmin.generate-qr');
+        Route::get('/barcode-c39/{id}', [\App\Http\Controllers\ItemController::class, 'barcodeC39Html'])
+            ->withoutMiddleware('role:master_admin')
+            ->middleware('role:admin,master_admin')
+            ->name('masteradmin.barcode.c39');
 
-        Route::post('/generate-qr-all', [\App\Http\Controllers\ItemController::class, 'generateSemuaQr'])->name('masteradmin.generate-qr-all');
+        Route::post('/generate-qr-all', [\App\Http\Controllers\ItemController::class, 'generateSemuaQr'])
+            ->withoutMiddleware('role:master_admin')
+            ->middleware('role:admin,master_admin')
+            ->name('masteradmin.generate-qr-all');
 
         Route::post('/kategori/store', [KategoriController::class, 'store'])->name('kategori.store');
         Route::put('/kategori/{id}', [KategoriController::class, 'update']);
@@ -156,12 +197,14 @@ use App\Http\Controllers\DeveloperController;
         Route::post('/masteradmin/status-aset', [StatusAsetController::class, 'store'])->name('status-aset.store');
         Route::put('/masteradmin/status-aset/{id}', [StatusAsetController::class, 'update']);
         Route::delete('/masteradmin/status-aset/{id}', [StatusAsetController::class, 'destroy']);
+        // [KUIZ-IMPORT] Route POST unggah file Excel/CSV & GET unduh template import Data Aset (Master Admin) -> ItemController
         Route::post('/masteradmin/data-aset/import', [\App\Http\Controllers\ItemController::class, 'importExcel'])->name('aset.import');
         Route::get('/masteradmin/data-aset/template-import/{format?}', [\App\Http\Controllers\ItemController::class, 'downloadTemplateImport'])->name('aset.import.template');
     });
 
     Route::get('/', [AuthController::class, 'index'])->name('login');
     Route::get('/login', [AuthController::class, 'index'])->name('login.page');
+    // [KUIZ-MIDDLEWARE] Route proses login dilindungi LoginAttemptMiddleware ('login.attempt'): cek honeypot, SQLi, Turnstile, & 3x gagal login
     Route::post('/login/proses', [AuthController::class, 'login'])
         ->middleware('login.attempt')
         ->name('login.proses');
@@ -170,25 +213,53 @@ use App\Http\Controllers\DeveloperController;
 
     Route::get('/admin-dashboard', [AdminDashboardController::class, 'index'])->middleware(['auth', 'role:admin'])->name('admin.dashboard');
 
+    // [KUIZ-MIDDLEWARE] Route Group Admin: dilindungi 'auth' & 'role:admin' (Master Admin tidak boleh masuk, begitu pula sebaliknya)
     Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
 
         Route::get('/', [AdminDashboardController::class, 'index']);
         Route::get('/dashboard', [AdminDashboardController::class, 'index']);
 
         Route::get('/data-aset', [AdminAsetController::class, 'index'])->name('admin.aset.index');
+        Route::get('/data-aset/export-cabang', [AdminAsetController::class, 'ambilCabangExport'])->name('admin.aset.export.cabang');
+        Route::get('/data-aset/export-excel', [AdminAsetController::class, 'exportExcel'])->name('admin.aset.export.excel');
+        Route::get('/data-stok', [DataStokController::class, 'index'])->name('admin.stok.index');
+        Route::get('/data-stok/export-excel', [DataStokController::class, 'exportExcel'])->name('admin.stok.export.excel');
+        Route::post('/data-stok', [DataStokController::class, 'store'])->name('admin.stok.store');
+        Route::put('/data-stok/{id}', [DataStokController::class, 'update'])->name('admin.stok.update');
+        Route::delete('/data-stok/bulk-delete', [DataStokController::class, 'bulkDelete'])->name('admin.stok.bulkDelete');
+        Route::delete('/data-stok/{id}', [DataStokController::class, 'destroy'])->name('admin.stok.destroy');
         Route::delete('/data-aset/bulk-delete', [AdminAsetController::class, 'bulkDelete'])->name('admin.detailaset.bulkDelete');
         Route::post('/data-aset', [AdminAsetController::class, 'store'])->name('admin.detailaset.store');
         Route::put('/data-aset/{id}', [AdminAsetController::class, 'update'])->name('admin.detailaset.update');
         Route::delete('/data-aset/{id}', [AdminAsetController::class, 'destroy'])->name('admin.detailaset.destroy');
+        // [KUIZ-IMPORT] Route Import Data Aset & Unduh Template (Admin) -> AdminAsetController (cek permission 'create' dulu baru delegasi ke ItemController)
         Route::post('/import-aset', [AdminAsetController::class, 'importExcel'])->name('admin.aset.import');
         Route::get('/import-aset/template/{format?}', [AdminAsetController::class, 'downloadTemplateImport'])->name('admin.aset.import.template');
         Route::get('/view-lampiran/{filename}', [AdminAsetController::class, 'viewLampiran']);
         Route::get('/download-lampiran/{filename}', [AdminAsetController::class, 'downloadLampiran']);
+        Route::get('/view-foto-barang/{filename}', [AdminAsetController::class, 'viewFotoBarang'])->name('admin.aset.foto.view');
+        Route::get('/download-foto-barang/{filename}', [AdminAsetController::class, 'downloadFotoBarang'])->name('admin.aset.foto.download');
 
+        // [KUIZ-QR] Route Halaman Barcode & Endpoint Generate QR (Admin) -> AdminBarcodeController
         Route::get('/barcode-aset', [AdminBarcodeController::class, 'index'])->name('admin.barcode.index');
         Route::get('/tracking-pengadaan', [TrackingPengadaanController::class, 'index'])->name('admin.tracking_pengadaan.index');
-        Route::post('/generate-qr/{id}', [AdminBarcodeController::class, 'generateSingleQr']);
-        Route::post('/generate-qr-all', [AdminBarcodeController::class, 'generateAllQr']);
+        Route::get('/pembayaran-kendaraan', [PembayaranKendaraanController::class, 'index'])->name('admin.pembayaran_kendaraan.index');
+        Route::get('/pembayaran-kendaraan/export-excel', [PembayaranKendaraanController::class, 'exportExcel'])->name('admin.pembayaran_kendaraan.export.excel');
+        // [KUIZ-PDF] Route Ekspor PDF Pembayaran Kendaraan (Admin) -> PembayaranKendaraanController@exportPdf
+        Route::get('/pembayaran-kendaraan/export-pdf', [PembayaranKendaraanController::class, 'exportPdf'])->name('admin.pembayaran_kendaraan.export.pdf');
+        Route::post('/pembayaran-kendaraan/{asetId}', [PembayaranKendaraanController::class, 'simpan'])->name('admin.pembayaran_kendaraan.simpan');
+        Route::post('/generate-qr/{id}', [AdminBarcodeController::class, 'generateSingleQr'])
+            ->withoutMiddleware('role:admin')
+            ->middleware('role:admin,master_admin')
+            ->name('admin.generate-qr');
+        Route::get('/barcode-c39/{id}', [AdminBarcodeController::class, 'barcodeC39Html'])
+            ->withoutMiddleware('role:admin')
+            ->middleware('role:admin,master_admin')
+            ->name('admin.barcode.c39');
+        Route::post('/generate-qr-all', [AdminBarcodeController::class, 'generateAllQr'])
+            ->withoutMiddleware('role:admin')
+            ->middleware('role:admin,master_admin')
+            ->name('admin.generate-qr-all');
 
         Route::get('/master-kategori-aset', [AdminKategoriController::class, 'index'])->name('admin.kategori.index');
         Route::post('/kategori', [AdminKategoriController::class, 'storeKategori'])->name('admin.kategori.store');
@@ -221,13 +292,21 @@ use App\Http\Controllers\DeveloperController;
         Route::get('/divisi', [AdminDivisiController::class, 'index'])->name('divisi.index');
         Route::get('/jabatan', [AdminJabatanController::class, 'index'])->name('jabatan.index');
         Route::get('/laporan', [AdminLaporanController::class, 'index'])->name('admin.laporan.index');
+        Route::get('/laporan-data-stok', [LaporanDataStokController::class, 'index'])->name('admin.laporan_stok.index');
+        Route::get('/laporan-data-stok/export-excel', [LaporanDataStokController::class, 'exportExcel'])->name('admin.laporan_stok.export.excel');
+        // [KUIZ-PDF] Route Ekspor PDF Laporan Data Stok (Admin) -> LaporanDataStokController@exportPdf
+        Route::get('/laporan-data-stok/export-pdf', [LaporanDataStokController::class, 'exportPdf'])->name('admin.laporan_stok.export.pdf');
+        Route::post('/laporan-data-stok', [LaporanDataStokController::class, 'store'])->name('admin.laporan_stok.store');
+        Route::post('/laporan-data-stok/{id}/status', [LaporanDataStokController::class, 'updateStatus'])->name('admin.laporan_stok.status');
 
         Route::get('/pengajuan', [AdminPengajuanController::class, 'index'])->name('admin.pengajuan.index');
         Route::post('/pengajuan/{id}/status', [AdminPengajuanController::class, 'updateStatus'])->name('admin.pengajuan.status');
+        Route::post('/pengajuan/{id}/harga', [AdminPengajuanController::class, 'updateHarga'])->name('admin.pengajuan.harga');
         Route::get('/pengajuan/lampiran/{filename}', [AdminPengajuanController::class, 'viewLampiran'])->name('admin.pengajuan.lampiran');
     });
     Route::middleware(['auth', 'role:admin,master_admin'])->get('/pengajuan', [AdminPengajuanController::class, 'index'])->name('pengajuan.index');
     Route::middleware(['auth', 'role:admin,master_admin'])->post('/pengajuan/{id}/status', [AdminPengajuanController::class, 'updateStatus'])->name('pengajuan.status');
+    Route::middleware(['auth', 'role:admin,master_admin'])->post('/pengajuan/{id}/harga', [AdminPengajuanController::class, 'updateHarga'])->name('pengajuan.harga');
     Route::middleware(['auth', 'role:admin,master_admin'])->get('/pengajuan/lampiran/{filename}', [AdminPengajuanController::class, 'viewLampiran'])->name('pengajuan.lampiran');
 
     Route::get('/dev-console/login', [DeveloperController::class, 'showLogin'])->name('developer.login');

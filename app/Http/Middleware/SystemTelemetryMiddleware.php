@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\Response;
 
+// [KUIZ-MIDDLEWARE] Middleware Monitoring & Emergency Maintenance Lock (terdaftar di grup 'web' dan 'api' pada bootstrap/app.php)
 class SystemTelemetryMiddleware
 {
     private const MAX_ENTRIES = 150;
@@ -17,6 +18,7 @@ class SystemTelemetryMiddleware
     {
         $path = '/' . ltrim($request->path(), '/');
 
+        // [KUIZ-MIDDLEWARE] Before-Middleware: Jika Developer mengaktifkan mode Emergency Lock, blokir semua rute (kecuali /dev-console) dengan HTTP 503 Maintenance
         if ($path !== '/dev-console' && !str_starts_with($path, '/dev-console/')) {
             $lockFile = storage_path('app/web_emergency_lock.json');
             if (is_file($lockFile)) {
@@ -33,12 +35,14 @@ class SystemTelemetryMiddleware
             }
         }
 
+        // [KUIZ-MIDDLEWARE] Catat status online user/admin saat ini sebelum request diproses
         $this->recordOnlinePresence($request, $path);
 
         if ($this->shouldSkipTelemetry($request, $path)) {
             return $next($request);
         }
 
+        // [KUIZ-MIDDLEWARE] After-Middleware: Ukur durasi eksekusi request (ms) & HTTP status code setelah Controller selesai dieksekusi ($next($request))
         $start = microtime(true);
         $response = $next($request);
         $durationMs = round((microtime(true) - $start) * 1000, 2);

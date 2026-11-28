@@ -11,6 +11,7 @@ use SimpleSoftwareIO\QrCode\Facades\QrCode;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use App\Imports\AsetImport;
+use App\Services\AsetExcelExportService;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Models\Cabang;
 
@@ -23,33 +24,11 @@ class ItemController extends Controller
         $statuses = StatusAset::all();
         $cabangs = Cabang::orderBy('nama_cabang')->get();
 
-        $query = \App\Models\DetailAset::with(['item', 'kategori', 'cabang'])->orderBy('aset_id', $request->sort === 'terlama' ? 'asc' : 'desc');
-
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function($q) use ($search) {
-                $q->where('kode_aset', 'like', "%{$search}%")
-                  ->orWhere('merk', 'like', "%{$search}%")
-                  ->orWhere('nomor_seri', 'like', "%{$search}%")
-                  ->orWhere('Ruangan', 'like', "%{$search}%")
-                  ->orWhere('lokasi_saat_ini', 'like', "%{$search}%")
-                  ->orWhere('penanggung_jawab', 'like', "%{$search}%")
-                  ->orWhere('status_aset', 'like', "%{$search}%")
-                  ->orWhereHas('item', function($qItem) use ($search) {
-                      $qItem->where('nama_aset', 'like', "%{$search}%");
-                  })
-                  ->orWhereHas('kategori', function($qKat) use ($search) {
-                      $qKat->where('nama_kategori', 'like', "%{$search}%");
-                  })
-                  ->orWhereHas('cabang', function($qCab) use ($search) {
-                      $qCab->where('nama_cabang', 'like', "%{$search}%");
-                  });
-            });
-        }
-
-        if ($request->filled('filter_tipe') && $request->filter_tipe != 'Semua') {
-            $query->where('status_berjalan', $request->filter_tipe);
-        }
+        $query = \App\Models\DetailAset::queryTerfilter(
+            $request->input('search'),
+            $request->input('filter_tipe'),
+            $request->input('sort')
+        );
 
         $detailAsets = $query->paginate(100)->withQueryString();
 
@@ -88,11 +67,29 @@ class ItemController extends Controller
             'item_id'     => 'required',
             'Ruangan'     => 'nullable|string|max:255',
             'status_aset' => 'required',
+            'lampiran'    => 'nullable|array',
             'lampiran.*'  => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx|max:5120',
+            'foto_barang' => 'nullable|file|mimes:jpg,jpeg,png,webp,gif,bmp|max:10240',
         ], [
-            'lampiran.*.mimes' => 'Format file lampiran tidak sesuai! Hanya diizinkan format JPG, PNG, PDF, DOC, dan XLS.',
-            'lampiran.*.max'   => 'Ukuran file lampiran maksimal 5 MB per file.',
+            'lampiran.array'    => 'Format daftar file lampiran tidak valid.',
+            'lampiran.*.mimes'  => 'Format file lampiran tidak sesuai! Hanya diizinkan format JPG, PNG, PDF, DOC, dan XLS.',
+            'lampiran.*.max'    => 'Ukuran file lampiran maksimal 5 MB per file.',
+            'foto_barang.mimes' => 'Format foto barang tidak sesuai! Hanya diizinkan gambar (JPG, PNG, WebP, GIF, BMP).',
+            'foto_barang.max'   => 'Ukuran foto barang maksimal 10 MB sebelum dikompresi.',
         ]);
+
+        if ($request->hasFile('foto_barang')) {
+            $pesanErrorFoto = $this->validasiKeamananFileUpload(
+                $request->file('foto_barang'),
+                ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp']
+            );
+            if ($pesanErrorFoto !== null) {
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $pesanErrorFoto], 422);
+                }
+                return redirect()->back()->withErrors(['foto_barang' => $pesanErrorFoto])->withInput();
+            }
+        }
 
         if ($request->hasFile('lampiran')) {
             foreach ($request->file('lampiran') as $fileCheck) {
@@ -167,11 +164,8 @@ class ItemController extends Controller
 
             foreach ($request->file('lampiran') as $file) {
                 $extension = strtolower($file->getClientOriginalExtension());
-                $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
-                $cleanName = substr(preg_replace('/[^A-Za-z0-9\-]/', '_', $originalName), 0, 50);
-                $randToken = bin2hex(random_bytes(4));
                 if (in_array($extension, ['jpg', 'jpeg', 'png'])) {
-                    $filename = time() . '_' . $randToken . '_' . $cleanName . '.webp';
+                    $filename = \App\Support\FileUploadSecurity::generateSafeFilename('webp');
                     $filepath = $directory . '/' . $filename;
 
                     if ($extension == 'png') {
@@ -183,18 +177,38 @@ class ItemController extends Controller
                         $image = @imagecreatefromjpeg($file->getRealPath());
                     }
 
-                    if ($image !== false) {
-                        imagewebp($image, $filepath, 80);
-                        imagedestroy($image);
-                        $paths[] = 'lampiran_aset/' . $filename;
+                    if ($image === false) {
+                        $detail->delete();
+                        $errImg = 'Sistem Keamanan: File gambar lampiran ditolak karena rusak atau bukan gambar asli.';
+                        if ($request->ajax() || $request->wantsJson()) {
+                            return response()->json(['success' => false, 'message' => $errImg], 422);
+                        }
+                        return redirect()->back()->withErrors(['lampiran' => $errImg])->withInput();
                     }
+
+                    imagewebp($image, $filepath, 80);
+                    imagedestroy($image);
+                    $paths[] = 'lampiran_aset/' . $filename;
                 } else {
-                    $filename = time() . '_' . $randToken . '_' . $cleanName . '.' . $extension;
+                    $filename = \App\Support\FileUploadSecurity::generateSafeFilename($extension);
                     $path = $file->storeAs('lampiran_aset', $filename, 'public');
                     $paths[] = $path;
                 }
             }
             $detail->update(['lampiran' => json_encode($paths)]);
+        }
+
+        if ($request->hasFile('foto_barang')) {
+            $fotoPath = $this->prosesSimpanFotoBarangWebp($request->file('foto_barang'), $detail->kode_aset);
+            if ($fotoPath === null) {
+                $detail->delete();
+                $errFotoDecode = 'Sistem Keamanan: Foto barang ditolak karena rusak atau bukan file gambar yang valid.';
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $errFotoDecode], 422);
+                }
+                return redirect()->back()->withErrors(['foto_barang' => $errFotoDecode])->withInput();
+            }
+            $detail->update(['foto_barang' => $fotoPath]);
         }
 
         if ($request->ajax() || $request->wantsJson()) {
@@ -257,11 +271,29 @@ class ItemController extends Controller
             'kategori_id' => 'required',
             'Ruangan'     => 'nullable|string|max:255',
             'status_aset' => 'required',
+            'lampiran'    => 'nullable|array',
             'lampiran.*'  => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx|max:5120',
+            'foto_barang' => 'nullable|file|mimes:jpg,jpeg,png,webp,gif,bmp|max:10240',
         ], [
-            'lampiran.*.mimes' => 'Format file lampiran tidak sesuai! Hanya diizinkan format JPG, PNG, PDF, DOC, dan XLS.',
-            'lampiran.*.max'   => 'Ukuran file lampiran maksimal 5 MB per file.',
+            'lampiran.array'    => 'Format daftar file lampiran tidak valid.',
+            'lampiran.*.mimes'  => 'Format file lampiran tidak sesuai! Hanya diizinkan format JPG, PNG, PDF, DOC, dan XLS.',
+            'lampiran.*.max'    => 'Ukuran file lampiran maksimal 5 MB per file.',
+            'foto_barang.mimes' => 'Format foto barang tidak sesuai! Hanya diizinkan gambar (JPG, PNG, WebP, GIF, BMP).',
+            'foto_barang.max'   => 'Ukuran foto barang maksimal 10 MB sebelum dikompresi.',
         ]);
+
+        if ($request->hasFile('foto_barang')) {
+            $pesanErrorFoto = $this->validasiKeamananFileUpload(
+                $request->file('foto_barang'),
+                ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp']
+            );
+            if ($pesanErrorFoto !== null) {
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $pesanErrorFoto], 422);
+                }
+                return redirect()->back()->withErrors(['foto_barang' => $pesanErrorFoto])->withInput();
+            }
+        }
 
         if ($request->hasFile('lampiran')) {
             foreach ($request->file('lampiran') as $fileCheck) {
@@ -299,12 +331,9 @@ class ItemController extends Controller
 
             foreach ($request->file('lampiran') as $file) {
                 $extension = strtolower($file->getClientOriginalExtension());
-                $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
-                $cleanName = substr(preg_replace('/[^A-Za-z0-9\-]/', '_', $originalName), 0, 50);
-                $randToken = bin2hex(random_bytes(4));
-                
+
                 if (in_array($extension, ['jpg', 'jpeg', 'png'])) {
-                    $filename = time() . '_' . $randToken . '_' . $cleanName . '.webp';
+                    $filename = \App\Support\FileUploadSecurity::generateSafeFilename('webp');
                     $filepath = $directory . '/' . $filename;
 
                     if ($extension == 'png') {
@@ -316,17 +345,47 @@ class ItemController extends Controller
                         $image = @imagecreatefromjpeg($file->getRealPath());
                     }
 
-                    if ($image !== false) {
-                        imagewebp($image, $filepath, 80); 
-                        imagedestroy($image);
-                        $existingFiles[] = 'lampiran_aset/' . $filename;
+                    if ($image === false) {
+                        $errImg = 'Sistem Keamanan: File gambar lampiran ditolak karena rusak atau bukan gambar asli.';
+                        if ($request->ajax() || $request->wantsJson()) {
+                            return response()->json(['success' => false, 'message' => $errImg], 422);
+                        }
+                        return redirect()->back()->withErrors(['lampiran' => $errImg])->withInput();
                     }
+
+                    imagewebp($image, $filepath, 80);
+                    imagedestroy($image);
+                    $existingFiles[] = 'lampiran_aset/' . $filename;
                 } else {
-                    $filename = time() . '_' . $randToken . '_' . $cleanName . '.' . $extension;
+                    $filename = \App\Support\FileUploadSecurity::generateSafeFilename($extension);
                     $path = $file->storeAs('lampiran_aset', $filename, 'public');
                     $existingFiles[] = $path;
                 }
             }
+        }
+
+        $fotoBarangBaru = $detail->foto_barang;
+        if ($request->hasFile('foto_barang')) {
+            $hasilFoto = $this->prosesSimpanFotoBarangWebp(
+                $request->file('foto_barang'),
+                $request->kode_aset ?? $detail->kode_aset
+            );
+            if ($hasilFoto === null) {
+                $errFotoDecode = 'Sistem Keamanan: Foto barang ditolak karena rusak atau bukan file gambar yang valid.';
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $errFotoDecode], 422);
+                }
+                return redirect()->back()->withErrors(['foto_barang' => $errFotoDecode])->withInput();
+            }
+            if (!empty($detail->foto_barang) && $detail->foto_barang !== $hasilFoto) {
+                $this->hapusFileFotoBarang($detail->foto_barang);
+            }
+            $fotoBarangBaru = $hasilFoto;
+        } elseif ($request->boolean('hapus_foto_barang')) {
+            if (!empty($detail->foto_barang)) {
+                $this->hapusFileFotoBarang($detail->foto_barang);
+            }
+            $fotoBarangBaru = null;
         }
 
         $detail->update([
@@ -361,6 +420,7 @@ class ItemController extends Controller
             'metode_peleburan'    => $request->has('metode_peleburan') ? ($request->metode_peleburan ?? '-') : $detail->metode_peleburan,
             'nilai_jual'          => $request->nilai_jual ?? 0,
             'lampiran'            => json_encode($existingFiles),
+            'foto_barang'         => $fotoBarangBaru,
         ]);
 
         if (\Illuminate\Support\Facades\Auth::check()) {
@@ -385,11 +445,16 @@ class ItemController extends Controller
     public function destroyDetail(Request $request, $id)
     {
         $detail = DetailAset::findOrFail($id);
+        $fotoLama = $detail->foto_barang;
 
         DetailAset::$pembersihanTerakhir = ['items' => 0, 'kategoris' => 0, 'cabangs' => 0];
         DB::transaction(function () use ($detail) {
             $detail->delete();
         });
+
+        if (!empty($fotoLama)) {
+            $this->hapusFileFotoBarang($fotoLama);
+        }
 
         $pesan = 'Data fisik aset berhasil dihapus!' . DetailAset::formatRingkasanPembersihan(DetailAset::$pembersihanTerakhir);
 
@@ -406,6 +471,10 @@ class ItemController extends Controller
 
     public function barcodeIndex(Request $request)
     {
+        if ($request->has('_check_permissions_rt')) {
+            return response()->view('layouts.adminsidebar');
+        }
+
         $query = \App\Models\DetailAset::with(['item', 'kategori', 'cabang'])->latest('aset_id');
 
         if ($request->filled('search')) {
@@ -497,7 +566,7 @@ class ItemController extends Controller
             } elseif (strlen($hx) === 3) {
                 $cBg = 'rgba(' . hexdec(str_repeat(substr($hx, 0, 1), 2)) . ', ' . hexdec(str_repeat(substr($hx, 1, 1), 2)) . ', ' . hexdec(str_repeat(substr($hx, 2, 1), 2)) . ', 0.08)';
             }
-            $expFile = 'qr_aset_' . $rowQr->aset_id . '_' . md5((string) $rowQr->kode_aset) . '.svg';
+            $expFile = 'qr_aset_' . $rowQr->aset_id . '_' . md5((string) $rowQr->kode_barang) . '.svg';
             $upToDate = isset($setFileQrExact[$expFile]);
             $anyQr = $upToDate || isset($mapFileQrByAsetId[(int) $rowQr->aset_id]);
             $showFile = $upToDate ? $expFile : ($mapFileQrByAsetId[(int) $rowQr->aset_id] ?? null);
@@ -564,40 +633,70 @@ class ItemController extends Controller
         return view('masteradmin.barcode', compact('detailAsets', 'statuses', 'katalogSemuaQr'));
     }
 
+    // [KUIZ-QR] BACKEND SINGLE QR (Master Admin): Generate 1 file QR Code SVG & simpan permanen di storage/app/public/qrcodes, lalu balas JSON untuk AJAX frontend
     public function generateAndSaveQr(Request $request, $id)
     {
         try {
-            $detail = \App\Models\DetailAset::findOrFail($id);
-            $qrDataCombine = $detail->kode_aset;
-            
-            $hash = md5($qrDataCombine);
-            
+            $detail = \App\Models\DetailAset::with('item')->findOrFail($id);
+            $kodeBarang = $detail->kode_barang;
+            // [KUIZ-QR] Hash MD5 dari kode_barang dipakai di nama file: jika kode aset diubah, hash berubah -> tombol "Update QR" otomatis aktif
+            $hash = md5($kodeBarang);
+
             $directory = storage_path('app/public/qrcodes');
             if (!\Illuminate\Support\Facades\File::exists($directory)) {
                 \Illuminate\Support\Facades\File::makeDirectory($directory, 0755, true);
             }
 
-            $oldFiles = glob($directory . '/qr_aset_' . $detail->aset_id . '_*.svg');
-            foreach($oldFiles as $oldFile) {
+            // [KUIZ-QR] Hapus file QR SVG versi lama milik aset ini agar storage tidak menumpuk sampah file
+            $oldFiles = glob($directory . '/qr_aset_' . $detail->aset_id . '_*.svg') ?: [];
+            foreach ($oldFiles as $oldFile) {
                 \Illuminate\Support\Facades\File::delete($oldFile);
             }
 
-            $qrSvg = \SimpleSoftwareIO\QrCode\Facades\QrCode::format('svg')->margin(1)->size(300)->generate($qrDataCombine);
-
-            $filename = 'qr_aset_' . $detail->aset_id . '_' . $hash . '.svg'; 
+            // [KUIZ-QR] Panggil DetailAset::qrSvg() lalu simpan sebagai file .svg yang diakses publik lewat symlink public/storage/qrcodes
+            $qrSvg = $detail->qrSvg();
+            $filename = 'qr_aset_' . $detail->aset_id . '_' . $hash . '.svg';
             $filepath = $directory . '/' . $filename;
             \Illuminate\Support\Facades\File::put($filepath, $qrSvg);
 
             return response()->json([
-                'success' => true,
-                'message' => 'QR Code berhasil dibuat dan mutakhir!'
+                'success'    => true,
+                'message'    => 'QR Code berhasil dibuat dan diperbarui!',
+                'id'         => $detail->aset_id,
+                'nama'       => $detail->item->nama_aset ?? 'Aset',
+                'kode_aset'  => $detail->kode_aset ?? $kodeBarang,
+                'nomor_seri' => $detail->nomor_seri ?? '-',
+                'file_qr'    => $filename,
+                'url_qr'     => asset('storage/qrcodes/' . $filename),
+                'size'       => \App\Models\DetailAset::QR_SIZE,
             ]);
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal membuat QR! Penyebab: ' . $e->getMessage()
-            ]); 
+                'message' => 'Gagal membuat QR Code! Penyebab: ' . $e->getMessage()
+            ]);
+        }
+    }
+
+    public function barcodeC39Html(Request $request, $id)
+    {
+        try {
+            $detail = \App\Models\DetailAset::with('item')->findOrFail($id);
+
+            return response()->json([
+                'success' => true,
+                'id'      => $detail->aset_id,
+                'nama'    => $detail->item->nama_aset ?? 'Aset',
+                'kode'    => $detail->kode_barang,
+                'size'    => \App\Models\DetailAset::QR_SIZE,
+                'html'    => $detail->qrSvg(),
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal membuat QR Code: ' . $e->getMessage(),
+            ], 500);
         }
     }
 
@@ -634,6 +733,183 @@ class ItemController extends Controller
             'X-Content-Type-Options'  => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox;",
         ]);
+    }
+
+    public function viewFotoBarang($filename)
+    {
+        $path = $this->ambilPathFotoBarangAman((string) $filename);
+
+        return response()->file($path, [
+            'Content-Type'            => 'image/webp',
+            'Cache-Control'           => 'private, max-age=3600',
+            'X-Content-Type-Options'  => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; img-src 'self' data:; sandbox;",
+        ]);
+    }
+
+    public function downloadFotoBarang($filename)
+    {
+        $path = $this->ambilPathFotoBarangAman((string) $filename);
+        $safeFilename = basename($path);
+
+        return response()->download($path, $safeFilename, [
+            'Content-Type'           => 'image/webp',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    private function ambilPathFotoBarangAman(string $filename): string
+    {
+        $cleanFilename = basename(trim($filename));
+        if ($cleanFilename === '' || str_contains($filename, '..') || str_contains($filename, '/') || str_contains($filename, '\\')) {
+            abort(403, 'Akses ditolak: Nama file foto tidak valid.');
+        }
+
+        $ext = strtolower(pathinfo($cleanFilename, PATHINFO_EXTENSION));
+        if (!in_array($ext, ['webp', 'jpg', 'jpeg', 'png'], true)) {
+            abort(403, 'Akses ditolak: Format file foto tidak diizinkan.');
+        }
+
+        $baseDir = realpath(storage_path('app/public/foto_barang'));
+        $fullPath = storage_path('app/public/foto_barang/' . $cleanFilename);
+        $realFullPath = realpath($fullPath);
+
+        if ($baseDir === false || $realFullPath === false || !str_starts_with($realFullPath, $baseDir) || !is_file($realFullPath)) {
+            abort(404, 'Foto barang tidak ditemukan di server.');
+        }
+
+        return $realFullPath;
+    }
+
+    /**
+     * Konversi foto barang ke format WebP, perbaiki orientasi EXIF,
+     * perkecil dimensi (maks. 1280px), dan kompresi ukuran secara adaptif.
+     */
+    private function prosesSimpanFotoBarangWebp(\Illuminate\Http\UploadedFile $file, ?string $kodeAset = null): ?string
+    {
+        $realPath = $file->getRealPath();
+        if (!$realPath || !is_file($realPath) || !function_exists('imagewebp')) {
+            return null;
+        }
+
+        $directory = storage_path('app/public/foto_barang');
+        if (!\Illuminate\Support\Facades\File::exists($directory)) {
+            \Illuminate\Support\Facades\File::makeDirectory($directory, 0755, true);
+        }
+
+        $ext = strtolower((string) $file->getClientOriginalExtension());
+        $image = null;
+
+        if (in_array($ext, ['jpg', 'jpeg'], true) && function_exists('imagecreatefromjpeg')) {
+            $image = @imagecreatefromjpeg($realPath);
+        } elseif ($ext === 'png' && function_exists('imagecreatefrompng')) {
+            $image = @imagecreatefrompng($realPath);
+        } elseif ($ext === 'webp' && function_exists('imagecreatefromwebp')) {
+            $image = @imagecreatefromwebp($realPath);
+        } elseif ($ext === 'gif' && function_exists('imagecreatefromgif')) {
+            $image = @imagecreatefromgif($realPath);
+        } elseif ($ext === 'bmp' && function_exists('imagecreatefrombmp')) {
+            $image = @imagecreatefrombmp($realPath);
+        }
+
+        if (!$image && function_exists('imagecreatefromstring')) {
+            $rawBytes = @file_get_contents($realPath);
+            if ($rawBytes !== false) {
+                $image = @imagecreatefromstring($rawBytes);
+            }
+        }
+
+        if (!$image) {
+            return null;
+        }
+
+        // Perbaiki orientasi foto dari kamera HP (EXIF Orientation)
+        if (in_array($ext, ['jpg', 'jpeg'], true) && function_exists('exif_read_data')) {
+            try {
+                $exif = @exif_read_data($realPath);
+                $orientation = (int) ($exif['Orientation'] ?? 1);
+                if ($orientation === 3) {
+                    $rotated = @imagerotate($image, 180, 0);
+                    if ($rotated) { imagedestroy($image); $image = $rotated; }
+                } elseif ($orientation === 6) {
+                    $rotated = @imagerotate($image, -90, 0);
+                    if ($rotated) { imagedestroy($image); $image = $rotated; }
+                } elseif ($orientation === 8) {
+                    $rotated = @imagerotate($image, 90, 0);
+                    if ($rotated) { imagedestroy($image); $image = $rotated; }
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        if (!imageistruecolor($image) && function_exists('imagepalettetotruecolor')) {
+            @imagepalettetotruecolor($image);
+        }
+        @imagealphablending($image, true);
+        @imagesavealpha($image, true);
+
+        // Perkecil dimensi secara proporsional agar ukuran file ringan (maks. 1280px)
+        $origW = imagesx($image);
+        $origH = imagesy($image);
+        $maxDim = 1280;
+
+        if ($origW > $maxDim || $origH > $maxDim) {
+            $ratio = min($maxDim / max($origW, 1), $maxDim / max($origH, 1));
+            $newW = max(1, (int) round($origW * $ratio));
+            $newH = max(1, (int) round($origH * $ratio));
+            $resized = imagecreatetruecolor($newW, $newH);
+            imagealphablending($resized, false);
+            imagesavealpha($resized, true);
+            $transparent = imagecolorallocatealpha($resized, 0, 0, 0, 127);
+            imagefilledrectangle($resized, 0, 0, $newW, $newH, $transparent);
+            imagecopyresampled($resized, $image, 0, 0, 0, 0, $newW, $newH, $origW, $origH);
+            imagedestroy($image);
+            $image = $resized;
+        }
+
+        $baseLabel = $kodeAset ? preg_replace('/[^A-Za-z0-9\-]/', '_', $kodeAset) : pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+        $cleanName = substr(preg_replace('/[^A-Za-z0-9\-]/', '_', (string) $baseLabel), 0, 45) ?: 'aset';
+        $filename = time() . '_' . bin2hex(random_bytes(4)) . '_' . $cleanName . '.webp';
+        $filepath = $directory . '/' . $filename;
+
+        // Simpan WebP dengan kompresi adaptif agar ukuran file kecil namun tetap jelas
+        $saved = @imagewebp($image, $filepath, 78);
+        if ($saved && is_file($filepath)) {
+            clearstatcache(true, $filepath);
+            if (@filesize($filepath) > 250 * 1024) {
+                @imagewebp($image, $filepath, 65);
+                clearstatcache(true, $filepath);
+            }
+            if (@filesize($filepath) > 350 * 1024) {
+                @imagewebp($image, $filepath, 52);
+                clearstatcache(true, $filepath);
+            }
+        }
+
+        imagedestroy($image);
+
+        if (!$saved || !is_file($filepath)) {
+            return null;
+        }
+
+        return 'foto_barang/' . $filename;
+    }
+
+    private function hapusFileFotoBarang(?string $relativePath): void
+    {
+        if (!$relativePath) {
+            return;
+        }
+        $cleanName = basename(trim($relativePath));
+        if ($cleanName === '' || str_contains($cleanName, '..')) {
+            return;
+        }
+        $baseDir = realpath(storage_path('app/public/foto_barang'));
+        $fullPath = storage_path('app/public/foto_barang/' . $cleanName);
+        $realFull = realpath($fullPath);
+        if ($baseDir !== false && $realFull !== false && str_starts_with($realFull, $baseDir) && is_file($realFull)) {
+            @unlink($realFull);
+        }
     }
 
     private function ambilPathLampiranAman(string $filename): string
@@ -686,8 +962,10 @@ class ItemController extends Controller
         return \App\Support\FileUploadSecurity::validateUploadedFile($file, $allowedExtensions);
     }
 
+    // [KUIZ-IMPORT] Controller utama proses Import Excel/CSV (dipanggil dari POST /masteradmin/data-aset/import & didelegasikan dari AdminAsetController)
     public function importExcel(Request $request)
 {
+    // [KUIZ-IMPORT] Validasi Laravel: wajib ada file, hanya izinkan ekstensi xlsx/xls/csv, maksimal 10 MB (10240 KB)
     $request->validate([
         'file_excel' => 'required|file|extensions:xlsx,xls,csv|mimes:xlsx,xls,csv,txt|max:10240',
     ], [
@@ -698,10 +976,12 @@ class ItemController extends Controller
     try {
         $file     = $request->file('file_excel');
         $ekstensi = strtolower((string) $file->getClientOriginalExtension());
+        // [KUIZ-IMPORT] Validasi keamanan berlapis (FileUploadSecurity): cek MIME asli, magic bytes OLE2/OOXML ZIP, & anti-skrip PHP di dalam file
         $pesanErrorExcel = $this->validasiKeamananFileUpload($file, ['xlsx', 'xls', 'csv']);
         if ($pesanErrorExcel !== null) {
             return back()->withErrors([$pesanErrorExcel]);
         }
+        // [KUIZ-IMPORT] Panggil class App\Imports\AsetImport untuk membaca isi file sementara ($file->getRealPath()) & simpan ke database
         $importer = new AsetImport();
         $hasil = $importer->import(
             $file->getRealPath(),
@@ -709,6 +989,7 @@ class ItemController extends Controller
             $file->getClientOriginalName()
         );
 
+        // [KUIZ-IMPORT] Susun flash session message (success / warning jika ada duplikat / errors jika kosong) untuk ditampilkan di Frontend
         $notifikasi = self::susunNotifikasiImport($importer, $hasil, $ekstensi);
         if ($notifikasi['type'] === 'errors') {
             return back()->withErrors([$notifikasi['message']]);
@@ -761,6 +1042,7 @@ class ItemController extends Controller
         ];
     }
 
+    // [KUIZ-IMPORT] Endpoint unduh template import (.xlsx atau .csv) via response()->streamDownload() agar langsung streaming ke browser tanpa simpan file sementara di server
     public function downloadTemplateImport(string $format = 'xlsx')
     {
         $fmt = strtolower(trim($format));
@@ -769,6 +1051,7 @@ class ItemController extends Controller
             $rows = AsetImport::dataTemplateImport();
             return response()->streamDownload(function () use ($rows) {
                 $out = fopen('php://output', 'w');
+                // [KUIZ-IMPORT] Tambah UTF-8 BOM (\xEF\xBB\xBF) agar karakter & kolom CSV langsung terbaca rapi saat dibuka di Microsoft Excel
                 fwrite($out, "\xEF\xBB\xBF");
                 foreach ($rows as $row) {
                     fputcsv($out, $row);
@@ -780,6 +1063,7 @@ class ItemController extends Controller
             ]);
         }
 
+        // [KUIZ-IMPORT] Generate file .xlsx pakai PhpSpreadsheet Writer langsung ke php://output
         $spreadsheet = AsetImport::buatTemplateSpreadsheet();
         return response()->streamDownload(function () use ($spreadsheet) {
             $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
@@ -791,44 +1075,64 @@ class ItemController extends Controller
         ]);
     }
 
-public function generateSemuaQr()
+    // [KUIZ-QR] BACKEND MASSAL QR: Generate seluruh QR Code aset sekaligus memakai DetailAset::chunk(200) agar hemat RAM saat aset berjumlah ribuan
+    public function generateSemuaQr(Request $request)
     {
-        $semuaAset = \App\Models\DetailAset::all();
+        // [KUIZ-QR] Parameter force=true memaksa regenerate semua QR; jika false hanya membuat QR yang belum ada atau kodenya berubah
+        $force = filter_var($request->input('force', false), FILTER_VALIDATE_BOOLEAN);
+
+        $directory = storage_path('app/public/qrcodes');
+        if (!\Illuminate\Support\Facades\File::exists($directory)) {
+            \Illuminate\Support\Facades\File::makeDirectory($directory, 0755, true);
+        }
+
         $berhasil = 0;
 
-        foreach ($semuaAset as $aset) {
-            $isiQr = $aset->kode_aset;
-            $hash = md5($isiQr);
-            $namaFile = 'qr_aset_' . $aset->aset_id . '_' . $hash . '.svg';
-            $pathFile = storage_path('app/public/qrcodes/' . $namaFile);
+        \App\Models\DetailAset::chunk(200, function ($asets) use (&$berhasil, $directory, $force) {
+            foreach ($asets as $aset) {
+                $kodeBarang = $aset->kode_barang;
+                $hash = md5($kodeBarang);
+                $namaFile = 'qr_aset_' . $aset->aset_id . '_' . $hash . '.svg';
+                $pathFile = $directory . '/' . $namaFile;
 
-            if (!file_exists($pathFile)) {
-                $oldFiles = glob(storage_path('app/public/qrcodes/qr_aset_' . $aset->aset_id . '_*.svg'));
-                foreach ($oldFiles as $old) { @unlink($old); }
+                if ($force || !file_exists($pathFile)) {
+                    $oldFiles = glob($directory . '/qr_aset_' . $aset->aset_id . '_*.svg') ?: [];
+                    foreach ($oldFiles as $old) {
+                        @unlink($old);
+                    }
 
-                $qrSvg = \SimpleSoftwareIO\QrCode\Facades\QrCode::size(300)->generate($isiQr);
-                
-                if (!file_exists(storage_path('app/public/qrcodes'))) {
-                    mkdir(storage_path('app/public/qrcodes'), 0755, true);
+                    file_put_contents($pathFile, $aset->qrSvg());
+                    $berhasil++;
                 }
-                
-                file_put_contents($pathFile, $qrSvg);
-                $berhasil++;
             }
-        }
+        });
 
         return response()->json([
             'success' => true,
-            'message' => "Berhasil memproses dan membuat {$berhasil} label QR baru!"
+            'message' => "Berhasil memproses {$berhasil} label QR Code!"
         ]);
     }
 
     public function bulkDelete(Request $request)
     {
         $rawIds = $request->input('ids');
-        $ids = is_array($rawIds)
+        $rawList = is_array($rawIds)
             ? $rawIds
             : array_filter(array_map('trim', explode(',', (string) $rawIds)), fn (string $v) => $v !== '');
+
+        $selectAll = filter_var($request->input('select_all', false), FILTER_VALIDATE_BOOLEAN);
+        $rawExcluded = $request->input('excluded_ids', []);
+        $excludedList = is_array($rawExcluded)
+            ? $rawExcluded
+            : array_filter(array_map('trim', explode(',', (string) $rawExcluded)), fn (string $v) => $v !== '');
+
+        $ids = DetailAset::resolveIdsUntukBulkDelete(
+            $rawList,
+            $selectAll,
+            $excludedList,
+            $request->input('search'),
+            $request->input('filter_tipe')
+        );
 
         if (empty($ids)) {
             if ($request->ajax() || $request->wantsJson()) {
@@ -841,19 +1145,127 @@ public function generateSemuaQr()
             return redirect()->back()->withErrors(['Pilih minimal satu aset untuk dihapus.']);
         }
 
+        $fotoListBulk = DetailAset::query()
+            ->whereIn('aset_id', $ids)
+            ->whereNotNull('foto_barang')
+            ->pluck('foto_barang')
+            ->filter()
+            ->all();
+
         $hasil = DetailAset::hapusMassalDanBersihkan($ids);
-        $pesan = $hasil['deleted'] . ' data aset berhasil dihapus secara massal.'
-            . DetailAset::formatRingkasanPembersihan($hasil['cleanup']);
+
+        foreach ($fotoListBulk as $fpBulk) {
+            $this->hapusFileFotoBarang((string) $fpBulk);
+        }
+        $jmlTerhapus = (int) ($hasil['deleted'] ?? 0);
+        $kodeList = is_array($hasil['kodes'] ?? null) ? $hasil['kodes'] : [];
+        $infoCleanup = DetailAset::formatRingkasanPembersihan($hasil['cleanup']);
+
+        if ($jmlTerhapus > 0 && class_exists(\App\Models\RiwayatAktivitas::class)) {
+            try {
+                $ringkasanKode = !empty($kodeList)
+                    ? (' [' . implode(', ', array_slice($kodeList, 0, 5)) . (count($kodeList) > 5 ? ', ...' : '') . ']')
+                    : '';
+                \App\Models\RiwayatAktivitas::create([
+                    'user_id'   => \Illuminate\Support\Facades\Auth::id(),
+                    'aktivitas' => 'Menghapus ' . $jmlTerhapus . ' data aset melalui checklist'
+                        . ($selectAll ? ' (semua halaman)' : '')
+                        . $ringkasanKode
+                        . $infoCleanup,
+                    'modul'     => 'Data Aset',
+                    'status'    => 'Peringatan',
+                ]);
+            } catch (\Throwable $e) {
+            }
+        }
+
+        $pesan = $jmlTerhapus . ' data aset berhasil dihapus secara massal.' . $infoCleanup;
+        session()->flash('success', $pesan);
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
                 'success' => true,
-                'deleted' => $hasil['deleted'],
+                'deleted' => $jmlTerhapus,
                 'cleanup' => $hasil['cleanup'],
                 'message' => $pesan,
             ]);
         }
 
         return redirect()->back()->with('success', $pesan);
+    }
+
+    public function ambilCabangExport(Request $request)
+    {
+        $data = app(AsetExcelExportService::class)->ambilDaftarCabangUntukExport(
+            $request->input('search'),
+            $request->input('filter_tipe')
+        );
+
+        return response()->json([
+            'success'          => true,
+            'cabangs'          => $data['cabangs'],
+            'total_semua_aset' => $data['total_semua_aset'],
+            'total_terfilter'  => $data['total_terfilter'],
+        ]);
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $cabangSelection = trim((string) $request->input('cabang_id', ''));
+        if ($cabangSelection === '') {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Pilih cabang yang akan dicetak ke Excel terlebih dahulu.',
+                ], 422);
+            }
+            return redirect()->back()->withErrors(['Pilih cabang yang akan dicetak ke Excel terlebih dahulu.']);
+        }
+
+        $service = app(AsetExcelExportService::class);
+
+        try {
+            $spreadsheet = $service->buatSpreadsheet($cabangSelection, [
+                'pic'             => trim((string) $request->input('pic', '')),
+                'sumber_harga'    => trim((string) $request->input('sumber_harga', '')),
+                'search'          => $request->input('search'),
+                'filter_tipe'     => $request->input('filter_tipe'),
+                'terapkan_filter' => filter_var($request->input('terapkan_filter', false), FILTER_VALIDATE_BOOLEAN),
+            ]);
+        } catch (\RuntimeException $e) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                ], 422);
+            }
+            return redirect()->back()->withErrors([$e->getMessage()]);
+        }
+
+        $namaFile = $service->buatNamaFileExport($cabangSelection);
+        $labelCabang = strtolower($cabangSelection) === 'all'
+            ? 'Semua Cabang (Multi-Sheet)'
+            : (Cabang::whereIn('id', array_filter(array_map('intval', explode(',', $cabangSelection))))->pluck('nama_cabang')->implode(', ') ?: 'Cabang');
+
+        if (class_exists(\App\Models\RiwayatAktivitas::class)) {
+            try {
+                \App\Models\RiwayatAktivitas::create([
+                    'user_id'   => \Illuminate\Support\Facades\Auth::id(),
+                    'aktivitas' => 'Mencetak / mengekspor Excel Data Aset (' . $labelCabang . ')',
+                    'modul'     => 'Data Aset',
+                    'status'    => 'Info',
+                ]);
+            } catch (\Throwable $e) {
+            }
+        }
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+            $writer->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+        }, $namaFile, [
+            'Content-Type'           => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 }

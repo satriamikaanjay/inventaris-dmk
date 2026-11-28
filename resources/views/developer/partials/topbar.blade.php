@@ -45,7 +45,7 @@
 
 <header class="dev-topbar">
     <div class="dev-brand">
-        <img src="{{ asset('logo.png') }}" alt="Logo">
+        <img src="{{ asset('dmklogo.png') }}" alt="Logo">
         <div class="dev-brand-txt">
             <h1>{{ $pageTitle }}</h1>
             <p>{{ $pageSubtitle }}</p>

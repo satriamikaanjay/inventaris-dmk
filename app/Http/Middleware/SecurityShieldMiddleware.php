@@ -87,11 +87,13 @@ class SecurityShieldMiddleware
 
     private const BLOCKED_REGISTRY_FILE = 'app/sec_blocked_ips.json';
 
+    // [KUIZ-MIDDLEWARE] WAF (Web Application Firewall) 2 tahap: stage='edge' (global prepend) & stage='payload' (di grup web/api)
     public function handle(Request $request, Closure $next, string $stage = 'all'): Response
     {
         $clientIp = (string) ($request->ip() ?: '0.0.0.0');
         $isDevConsole = $request->is('dev-console*');
 
+        // [KUIZ-MIDDLEWARE] TAHAP EDGE: Cek IP Ban (429), Anti-DoS burst (>150 req/10 detik), blokir scanner (sqlmap/nikto), & Path Traversal (.env, ../)
         if ($stage === 'edge' || $stage === 'all') {
             $banKey = 'sec_ban_ip|' . $clientIp;
             if (!$isDevConsole && Cache::has($banKey)) {
@@ -146,10 +148,15 @@ class SecurityShieldMiddleware
             }
         }
 
+        // [KUIZ-MIDDLEWARE] TAHAP PAYLOAD: Periksa seluruh input form/query/JSON dari XSS/SQLi & pindai file upload dari celah upload PHP sebelum masuk Controller
         if ($stage === 'payload' || $stage === 'all') {
             $request->attributes->set('_sec_payload_checked', true);
             $ancamanDitemukan = $this->periksaPayloadRekursif($this->extractInputsForInspection($request));
+            if ($ancamanDitemukan === null && count($request->allFiles()) > 0) {
+                $ancamanDitemukan = $this->periksaFileUploadRekursif($request->allFiles());
+            }
             if ($ancamanDitemukan !== null) {
+                // [KUIZ-MIDDLEWARE] Catat strike IP (3x strike = auto-ban 15 menit) lalu tolak dengan 403 / redirect error
                 $this->recordSecurityStrike($request, $clientIp, $ancamanDitemukan);
                 $this->catatAncamanKeamanan($request, 'Memblokir percobaan serangan siber (' . $ancamanDitemukan . ') dari IP ' . $clientIp);
 
@@ -157,10 +164,14 @@ class SecurityShieldMiddleware
             }
         }
 
+        // [KUIZ-MIDDLEWARE] Teruskan request ke middleware/controller berikutnya, lalu tempel HTTP Security Headers (CSP, X-Frame-Options, nosniff) pada response
         $response = $next($request);
 
         if ($stage === 'edge' && !$request->attributes->get('_sec_payload_checked', false)) {
             $ancamanEdge = $this->periksaPayloadRekursif($this->extractInputsForInspection($request));
+            if ($ancamanEdge === null && count($request->allFiles()) > 0) {
+                $ancamanEdge = $this->periksaFileUploadRekursif($request->allFiles());
+            }
             if ($ancamanEdge !== null) {
                 $this->recordSecurityStrike($request, $clientIp, $ancamanEdge);
                 $this->catatAncamanKeamanan($request, 'Memblokir percobaan serangan siber pada rute tidak dikenal (' . $ancamanEdge . ') dari IP ' . $clientIp);
@@ -642,7 +653,17 @@ class SecurityShieldMiddleware
                 if (str_contains($value, "\0")) {
                     return 'Null-Byte Injection pada parameter ' . $keyStr;
                 }
-                if (preg_match('/^(?:data:image\/(?:png|jpe?g|gif|webp);base64,)?[A-Za-z0-9+\/\r\n]+=*$/i', trim($value))) {
+                $rawB64 = trim($value);
+                if (str_contains($rawB64, ',')) {
+                    $rawB64 = substr($rawB64, strpos($rawB64, ',') + 1);
+                }
+                $rawB64Clean = preg_replace('/\s+/', '', (string) $rawB64);
+                $decodedB64 = @base64_decode((string) $rawB64Clean, true);
+                if (is_string($decodedB64) && $decodedB64 !== '') {
+                    $ancamanB64 = \App\Support\FileUploadSecurity::containsMaliciousContent($decodedB64);
+                    if ($ancamanB64 !== null) {
+                        return 'File Base64 Berbahaya (' . $ancamanB64 . ') pada parameter ' . $keyStr;
+                    }
                     continue;
                 }
             }
@@ -668,6 +689,39 @@ class SecurityShieldMiddleware
             foreach (self::MALICIOUS_PAYLOAD_PATTERNS as $pattern) {
                 if (preg_match($pattern, $value) || preg_match($pattern, $decodedVal)) {
                     return 'Injeksi Skrip / SQL / Deface pada parameter ' . ($parentKey !== '' ? $parentKey . '.' . $keyStr : $keyStr);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function periksaFileUploadRekursif(array $files): ?string
+    {
+        foreach ($files as $key => $item) {
+            if (is_array($item)) {
+                $hasil = $this->periksaFileUploadRekursif($item);
+                if ($hasil !== null) {
+                    return $hasil;
+                }
+                continue;
+            }
+
+            if (!($item instanceof \Illuminate\Http\UploadedFile)) {
+                continue;
+            }
+
+            $origName = (string) $item->getClientOriginalName();
+            if (\App\Support\FileUploadSecurity::hasDangerousFilename($origName)) {
+                return 'Upload File Ekstensi Berbahaya / Bypass (' . substr(strip_tags($origName), 0, 60) . ')';
+            }
+
+            $realPath = $item->getRealPath();
+            if ($realPath && is_file($realPath)) {
+                $bytes = (string) @file_get_contents($realPath);
+                $ancamanKonten = \App\Support\FileUploadSecurity::containsMaliciousContent($bytes);
+                if ($ancamanKonten !== null) {
+                    return 'Upload File Mengandung Skrip Berbahaya (' . $ancamanKonten . ')';
                 }
             }
         }

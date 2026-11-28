@@ -13,18 +13,22 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
+// [KUIZ-MIDDLEWARE] Middleware proteksi halaman Login (alias 'login.attempt' di bootstrap/app.php & routes/web.php)
 class LoginAttemptMiddleware
 {
+    // [KUIZ-MIDDLEWARE] Batas maksimal gagal login (3x) dan durasi blokir Master Admin (900 detik = 15 menit)
     private const MAX_ATTEMPTS = 3;
     private const MAX_MASTER_ATTEMPTS = 3;
     private const MASTER_LOCKOUT_SECONDS = 900;
 
     public function handle(Request $request, Closure $next): Response
     {
+        // [KUIZ-MIDDLEWARE] Hanya periksa saat submit form (POST), lewati saat GET
         if (!$request->isMethod('post')) {
             return $next($request);
         }
 
+        // [KUIZ-MIDDLEWARE] Proteksi Anti-Bot Honeypot: input tersembunyi 'website_trap' hanya akan diisi oleh bot otomatis
         if ($request->filled('website_trap')) {
             $this->catatLogKeamananLogin('Memblokir serangan bot otomatis pada form login (Honeypot terdeteksi) dari IP ' . $request->ip());
             return redirect()->route('login')->withErrors([
@@ -32,6 +36,7 @@ class LoginAttemptMiddleware
             ]);
         }
 
+        // [KUIZ-MIDDLEWARE] Cegah Type/Array Injection (misal mengirim email[]=... untuk bikin error PHP)
         if (is_array($request->input('email')) || is_array($request->input('username')) || is_array($request->input('password'))) {
             $this->catatLogKeamananLogin('Memblokir percobaan Array/Type Injection pada form login dari IP ' . $request->ip());
             return redirect()->route('login')->withErrors([
@@ -47,6 +52,7 @@ class LoginAttemptMiddleware
         $inputIdentifier = substr(trim((string) $request->input('email', $request->input('username', ''))), 0, 150);
         $loginAsInput = strtolower(str_replace([' ', '-'], '_', trim((string) $request->input('login_as', ''))));
 
+        // [KUIZ-MIDDLEWARE] Filter SQL Injection / XSS pada kolom username/email sebelum dikirim ke AuthController
         if ($this->deteksiInjeksiLogin($inputIdentifier)) {
             $this->catatLogKeamananLogin('Memblokir percobaan SQL Injection / Script Injection pada halaman login (' . substr($inputIdentifier, 0, 60) . ') dari IP ' . $request->ip());
             return redirect()->route('login')->withErrors([
@@ -54,6 +60,7 @@ class LoginAttemptMiddleware
             ]);
         }
 
+        // [KUIZ-MIDDLEWARE] Rate Limiting per IP (maks 20 percobaan) memakai Laravel RateLimiter untuk cegah brute-force massal
         $ipFloodKey = 'login_ip_flood|' . $request->ip();
         if (RateLimiter::tooManyAttempts($ipFloodKey, 20)) {
             $sisaDetikFlood = RateLimiter::availableIn($ipFloodKey);
@@ -63,6 +70,7 @@ class LoginAttemptMiddleware
             ]);
         }
 
+        // [KUIZ-MIDDLEWARE] Verifikasi server-side token Cloudflare Turnstile ke endpoint siteverify sebelum login diproses
         $turnstileSecret = trim((string) config('services.turnstile.secret_key', ''));
         if ($turnstileSecret !== '') {
             $turnstileToken = trim((string) $request->input('cf-turnstile-response', ''));
@@ -167,6 +175,7 @@ class LoginAttemptMiddleware
                     ]);
             }
 
+            // [KUIZ-MIDDLEWARE] Eksekusi Controller Login ($next($request)), lalu cek hasil login (After-Middleware): jika berhasil hapus hit RateLimiter, jika gagal tambah counter (hit)
             $response = $next($request);
 
             if (Auth::check()) {
@@ -179,6 +188,7 @@ class LoginAttemptMiddleware
                 return $response;
             }
 
+            // [KUIZ-MIDDLEWARE] Login gagal -> tambahkan counter RateLimiter (3x gagal berturut-turut = kunci 15 menit)
             RateLimiter::hit($masterIpKey, self::MASTER_LOCKOUT_SECONDS);
             if ($masterAcctKey !== $masterIpKey) {
                 RateLimiter::hit($masterAcctKey, self::MASTER_LOCKOUT_SECONDS);

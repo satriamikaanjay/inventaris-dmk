@@ -48,42 +48,49 @@
         'pengajuan' => [
             'nama'      => 'Pengajuan (Menu Sidebar)',
             'grup'      => 'MENU PENGAJUAN ASET',
-            'deskripsi' => 'Tampilkan atau tutup menu utama Pengajuan di sidebar Admin',
+            'deskripsi' => 'Tampilkan atau tutup menu utama Pengajuan (Data Aset & Data Stok) di sidebar Admin',
             'caps'      => ['view'],
             'labels'    => ['view' => 'Buka Menu'],
         ],
-        'pengajuan_peminjaman' => [
-            'nama'      => '↳ Pengajuan Peminjaman',
+        'pengajuan_perpindahan' => [
+            'nama'      => '↳ [Data Aset] Pengajuan Perpindahan',
             'grup'      => 'MENU PENGAJUAN ASET',
-            'deskripsi' => 'Buka atau tutup akses tombol & fitur Pengajuan Peminjaman',
-            'caps'      => ['view'],
-            'labels'    => ['view' => 'Buka Pengajuan'],
-        ],
-        'pengajuan_permintaan' => [
-            'nama'      => '↳ Pengajuan Permintaan',
-            'grup'      => 'MENU PENGAJUAN ASET',
-            'deskripsi' => 'Buka atau tutup akses tombol & fitur Pengajuan Permintaan',
+            'deskripsi' => 'Buka atau tutup akses verifikasi (Terima / Tolak) Pengajuan Perpindahan Data Aset',
             'caps'      => ['view'],
             'labels'    => ['view' => 'Buka Pengajuan'],
         ],
         'pengajuan_peleburan' => [
-            'nama'      => '↳ Pengajuan Peleburan',
+            'nama'      => '↳ [Data Aset] Pengajuan Peleburan',
             'grup'      => 'MENU PENGAJUAN ASET',
-            'deskripsi' => 'Buka atau tutup akses tombol & fitur Pengajuan Peleburan',
-            'caps'      => ['view'],
-            'labels'    => ['view' => 'Buka Pengajuan'],
-        ],
-        'pengajuan_perpindahan' => [
-            'nama'      => '↳ Pengajuan Perpindahan',
-            'grup'      => 'MENU PENGAJUAN ASET',
-            'deskripsi' => 'Buka atau tutup akses tombol & fitur Pengajuan Perpindahan',
+            'deskripsi' => 'Buka atau tutup akses verifikasi (Terima / Tolak) Pengajuan Peleburan Data Aset',
             'caps'      => ['view'],
             'labels'    => ['view' => 'Buka Pengajuan'],
         ],
         'pengajuan_servis' => [
-            'nama'      => '↳ Pengajuan Servis',
+            'nama'      => '↳ [Data Aset] Pengajuan Servis',
             'grup'      => 'MENU PENGAJUAN ASET',
-            'deskripsi' => 'Buka atau tutup akses tombol & fitur Pengajuan Servis',
+            'deskripsi' => 'Buka atau tutup akses verifikasi (Terima / Tolak) Pengajuan Servis Data Aset',
+            'caps'      => ['view'],
+            'labels'    => ['view' => 'Buka Pengajuan'],
+        ],
+        'pengajuan_lainnya_aset' => [
+            'nama'      => '↳ [Data Aset] Pengajuan Lainnya',
+            'grup'      => 'MENU PENGAJUAN ASET',
+            'deskripsi' => 'Buka atau tutup akses verifikasi (Terima / Tolak) Pengajuan Lainnya untuk Data Aset',
+            'caps'      => ['view'],
+            'labels'    => ['view' => 'Buka Pengajuan'],
+        ],
+        'pengajuan_permintaan' => [
+            'nama'      => '↳ [Data Stok] Pengajuan Permintaan',
+            'grup'      => 'MENU PENGAJUAN ASET',
+            'deskripsi' => 'Buka atau tutup akses verifikasi (Terima / Tolak) Pengajuan Permintaan Data Stok',
+            'caps'      => ['view'],
+            'labels'    => ['view' => 'Buka Pengajuan'],
+        ],
+        'pengajuan_lainnya_stok' => [
+            'nama'      => '↳ [Data Stok] Pengajuan Lainnya',
+            'grup'      => 'MENU PENGAJUAN ASET',
+            'deskripsi' => 'Buka atau tutup akses verifikasi (Terima / Tolak) Pengajuan Lainnya untuk Data Stok',
             'caps'      => ['view'],
             'labels'    => ['view' => 'Buka Pengajuan'],
         ],
@@ -97,9 +104,16 @@
         'data_aset' => [
             'nama'      => 'Data Aset',
             'grup'      => 'MANAJEMEN ASET',
-            'deskripsi' => 'Tabel inventaris fisik aset, tambah/import, edit detail, dan hapus aset',
-            'caps'      => ['view', 'create', 'edit', 'delete'],
-            'labels'    => ['view' => 'Buka Menu', 'create' => 'Tambah & Import', 'edit' => 'Edit Detail', 'delete' => 'Hapus Aset'],
+            'deskripsi' => 'Tabel inventaris fisik aset, tambah/import, edit detail, hapus, dan ekspor Excel',
+            'caps'      => ['view', 'create', 'edit', 'delete', 'export'],
+            'labels'    => ['view' => 'Buka Menu', 'create' => 'Tambah & Import', 'edit' => 'Edit Detail', 'delete' => 'Hapus Aset', 'export' => 'Ekspor Excel'],
+        ],
+        'data_stok' => [
+            'nama'      => 'Data Stok',
+            'grup'      => 'MANAJEMEN ASET',
+            'deskripsi' => 'Daftar persediaan stok barang, tambah, edit, hapus, dan ekspor Excel',
+            'caps'      => ['view', 'create', 'edit', 'delete', 'export'],
+            'labels'    => ['view' => 'Buka Menu', 'create' => 'Tambah Data', 'edit' => 'Edit Stok', 'delete' => 'Hapus Data', 'export' => 'Ekspor Excel'],
         ],
         'barcode_aset' => [
             'nama'      => 'Barcode Aset',
@@ -111,9 +125,16 @@
         'tracking_pengadaan' => [
             'nama'      => 'Tracking Pengadaan',
             'grup'      => 'MANAJEMEN ASET',
-            'deskripsi' => 'Pantau jumlah & rincian pengadaan aset berdasarkan tanggal pada kode aset',
-            'caps'      => ['view'],
-            'labels'    => ['view' => 'Buka Menu'],
+            'deskripsi' => 'Pantau jumlah & rincian pengadaan aset berdasarkan tanggal serta cetak PDF / CSV',
+            'caps'      => ['view', 'export'],
+            'labels'    => ['view' => 'Buka Menu', 'export' => 'Cetak PDF & CSV'],
+        ],
+        'pembayaran_kendaraan' => [
+            'nama'      => 'Pembayaran Kendaraan',
+            'grup'      => 'MANAJEMEN ASET',
+            'deskripsi' => 'Kelola jadwal pembayaran Pajak per tahun, Pajak per 5 tahun, dan KIR aset kendaraan beserta riwayat & ekspor laporan',
+            'caps'      => ['view', 'edit', 'export'],
+            'labels'    => ['view' => 'Buka Menu', 'edit' => 'Isi & Ubah Jadwal', 'export' => 'Ekspor Excel & PDF'],
         ],
         'kategori_aset' => [
             'nama'      => 'Kategori Aset',
@@ -150,6 +171,13 @@
             'caps'      => ['view', 'create'],
             'labels'    => ['view' => 'Lihat Laporan', 'create' => 'Ekspor / Cetak'],
         ],
+        'laporan_data_stok' => [
+            'nama'      => 'Laporan Data Stok',
+            'grup'      => 'LAPORAN & PEMANTAUAN',
+            'deskripsi' => 'Pantau laporan pengajuan permintaan data stok per pemohon, cabang, item & tanggal serta ekspor Excel/PDF',
+            'caps'      => ['view', 'create', 'export'],
+            'labels'    => ['view' => 'Lihat Laporan', 'create' => 'Catat Permintaan', 'export' => 'Ekspor Excel & PDF'],
+        ],
         'riwayat_aktivitas' => [
             'nama'      => 'Riwayat Aktivitas',
             'grup'      => 'LAPORAN & PEMANTAUAN',
@@ -159,7 +187,7 @@
         ],
     ];
 
-    $buatDefaultPermission = function (bool $view = true, bool $create = true, bool $edit = true, bool $delete = true) use ($daftarModulSistem) {
+    $buatDefaultPermission = function (bool $view = true, bool $create = true, bool $edit = true, bool $delete = true, bool $export = true) use ($daftarModulSistem) {
         $perms = [];
         foreach ($daftarModulSistem as $key => $info) {
             $caps = $info['caps'];
@@ -168,6 +196,7 @@
                 'create' => in_array('create', $caps, true) ? $create : false,
                 'edit'   => in_array('edit', $caps, true) ? $edit : false,
                 'delete' => in_array('delete', $caps, true) ? $delete : false,
+                'export' => in_array('export', $caps, true) ? $export : false,
             ];
         }
         return $perms;
@@ -258,13 +287,23 @@
                     'create' => in_array('create', $caps, true),
                     'edit'   => in_array('edit', $caps, true),
                     'delete' => in_array('delete', $caps, true),
+                    'export' => in_array('export', $caps, true),
                 ];
+                $perluSimpanBersih = true;
             } else {
                 $v = !empty($rVal['permissions'][$mKey]['view']);
+                $hasExpKey = array_key_exists('export', $rVal['permissions'][$mKey]);
+                $expVal = ($v && in_array('export', $caps, true))
+                    ? ($hasExpKey ? !empty($rVal['permissions'][$mKey]['export']) : true)
+                    : false;
+                if (!$hasExpKey && in_array('export', $caps, true)) {
+                    $perluSimpanBersih = true;
+                }
                 $rVal['permissions'][$mKey]['view']   = $v;
                 $rVal['permissions'][$mKey]['create'] = $v && in_array('create', $caps, true) ? !empty($rVal['permissions'][$mKey]['create']) : false;
                 $rVal['permissions'][$mKey]['edit']   = $v && in_array('edit', $caps, true) ? !empty($rVal['permissions'][$mKey]['edit']) : false;
                 $rVal['permissions'][$mKey]['delete'] = $v && in_array('delete', $caps, true) ? !empty($rVal['permissions'][$mKey]['delete']) : false;
+                $rVal['permissions'][$mKey]['export'] = $expVal;
             }
         }
     }
@@ -349,6 +388,7 @@
                             'create' => ($v && in_array('create', $caps, true)) ? !empty($decodedPerms[$mKey]['create']) : false,
                             'edit'   => ($v && in_array('edit', $caps, true)) ? !empty($decodedPerms[$mKey]['edit']) : false,
                             'delete' => ($v && in_array('delete', $caps, true)) ? !empty($decodedPerms[$mKey]['delete']) : false,
+                            'export' => ($v && in_array('export', $caps, true)) ? !empty($decodedPerms[$mKey]['export']) : false,
                         ];
                     }
                 }
@@ -373,6 +413,25 @@
 
         if ($action === 'add_role' || $action === 'delete_role') {
             echo json_encode(['success' => false, 'message' => 'Penambahan atau penghapusan role dinonaktifkan karena role sistem bersifat tetap.']);
+            exit;
+        }
+
+        if ($action === 'get_state') {
+            $statusLockNow = ['failed_count' => 0, 'is_blocked' => false, 'last_email' => '', 'blocked_at' => null];
+            $lockFileNow = storage_path('app/admin_login_locks.json');
+            clearstatcache(true, $lockFileNow);
+            if (is_file($lockFileNow)) {
+                $decLockNow = json_decode((string) @file_get_contents($lockFileNow), true);
+                if (is_array($decLockNow)) {
+                    $statusLockNow = array_merge($statusLockNow, $decLockNow);
+                }
+            }
+            echo json_encode([
+                'success'    => true,
+                'updated_at' => $configRoles['updated_at'] ?? 0,
+                'roles'      => $configRoles['roles'],
+                'admin_lock' => $statusLockNow,
+            ]);
             exit;
         }
 
@@ -434,9 +493,10 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Roles & Permission - Sistem Master Admin</title>
-    <link rel="icon" type="image/png" href="{{ asset('logo.png') }}">
-    <link rel="shortcut icon" type="image/png" href="{{ asset('logo.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('dmklogo.png') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('dmklogo.png') }}">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Coda+Caption:wght@800&display=swap" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
     <style>
@@ -1140,12 +1200,13 @@
                     <table class="perm-table">
                         <thead>
                             <tr>
-                                <th style="width: 32%;">Modul / Menu Sidebar</th>
-                                <th style="width: 18%;">Mode Cepat</th>
-                                <th style="width: 12%;">Tampilkan Menu<br><span style="font-size: 9px; font-weight: 600; color: #64748b;">(Lihat / Buka)</span></th>
-                                <th style="width: 12%;">Tambah Data<br><span style="font-size: 9px; font-weight: 600; color: #64748b;">(Create / Generate)</span></th>
-                                <th style="width: 12%;">Ubah Data<br><span style="font-size: 9px; font-weight: 600; color: #64748b;">(Edit / Update)</span></th>
-                                <th style="width: 14%;">Hapus Data<br><span style="font-size: 9px; font-weight: 600; color: #64748b;">(Delete / Clear)</span></th>
+                                <th style="width: 28%;">Modul / Menu Sidebar</th>
+                                <th style="width: 16%;">Mode Cepat</th>
+                                <th style="width: 11%;">Tampilkan Menu<br><span style="font-size: 9px; font-weight: 600; color: #64748b;">(Lihat / Buka)</span></th>
+                                <th style="width: 11%;">Tambah Data<br><span style="font-size: 9px; font-weight: 600; color: #64748b;">(Create / Generate)</span></th>
+                                <th style="width: 11%;">Ubah Data<br><span style="font-size: 9px; font-weight: 600; color: #64748b;">(Edit / Update)</span></th>
+                                <th style="width: 11%;">Hapus Data<br><span style="font-size: 9px; font-weight: 600; color: #64748b;">(Delete / Clear)</span></th>
+                                <th style="width: 12%;">Ekspor / Cetak<br><span style="font-size: 9px; font-weight: 600; color: #64748b;">(Excel / PDF / CSV)</span></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1156,12 +1217,13 @@
                                     $hasCreate = in_array('create', $caps, true);
                                     $hasEdit   = in_array('edit', $caps, true);
                                     $hasDelete = in_array('delete', $caps, true);
-                                    $onlyView  = (!$hasCreate && !$hasEdit && !$hasDelete);
+                                    $hasExport = in_array('export', $caps, true);
+                                    $onlyView  = (!$hasCreate && !$hasEdit && !$hasDelete && !$hasExport);
                                 @endphp
                                 @if($grupTerakhir !== $mInfo['grup'])
                                     @php $grupTerakhir = $mInfo['grup']; @endphp
                                     <tr class="perm-group-row" data-group="{{ $grupTerakhir }}">
-                                        <td colspan="6">{{ $grupTerakhir }}</td>
+                                        <td colspan="7">{{ $grupTerakhir }}</td>
                                     </tr>
                                 @endif
                                 <tr class="perm-row" id="perm-row-{{ $mKey }}" data-modul="{{ $mKey }}">
@@ -1233,6 +1295,19 @@
                                             <span class="cap-na" title="Modul ini tidak memiliki aksi hapus">—</span>
                                         @endif
                                     </td>
+                                    <td>
+                                        @if($hasExport)
+                                            <div class="cap-cell-wrap">
+                                                <label class="switch" title="{{ $mInfo['labels']['export'] ?? 'Ekspor Excel' }}">
+                                                    <input type="checkbox" id="chk-export-{{ $mKey }}" onchange="saatToggleBerubah('{{ $mKey }}', 'export')">
+                                                    <span class="slider"></span>
+                                                </label>
+                                                <span class="cap-sub-label">{{ $mInfo['labels']['export'] ?? 'Ekspor Excel' }}</span>
+                                            </div>
+                                        @else
+                                            <span class="cap-na" title="Modul ini tidak memiliki aksi ekspor Excel terpisah">—</span>
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -1251,6 +1326,7 @@
     </main>
     <input type="hidden" id="json-roles-daftar-modul" value="{{ json_encode($daftarModulSistem) }}">
     <input type="hidden" id="json-roles-data-roles" value="{{ json_encode($configRoles['roles']) }}">
+    <input type="hidden" id="json-roles-updated-at" value="{{ json_encode((float) ($configRoles['updated_at'] ?? 0)) }}">
 
     <script>
         document.querySelectorAll('[data-init-display]').forEach(function (el) { el.style.display = el.getAttribute('data-init-display'); });
@@ -1319,13 +1395,15 @@
             const hasCreate = caps.includes('create');
             const hasEdit   = caps.includes('edit');
             const hasDelete = caps.includes('delete');
-            const onlyView  = (!hasCreate && !hasEdit && !hasDelete);
+            const hasExport = caps.includes('export');
+            const onlyView  = (!hasCreate && !hasEdit && !hasDelete && !hasExport);
 
             const row = document.getElementById('perm-row-' + mKey);
             const chkView = document.getElementById('chk-view-' + mKey);
             const chkCreate = document.getElementById('chk-create-' + mKey);
             const chkEdit = document.getElementById('chk-edit-' + mKey);
             const chkDelete = document.getElementById('chk-delete-' + mKey);
+            const chkExport = document.getElementById('chk-export-' + mKey);
             const presetSel = document.getElementById('preset-row-' + mKey);
             const pill = document.getElementById('pill-status-' + mKey);
 
@@ -1333,6 +1411,7 @@
             const c = v && hasCreate && !!p.create;
             const e = v && hasEdit && !!p.edit;
             const d = v && hasDelete && !!p.delete;
+            const ex = v && hasExport && (p.export !== undefined ? !!p.export : true);
 
             if (chkView) {
                 chkView.checked = v;
@@ -1349,6 +1428,10 @@
             if (chkDelete) {
                 chkDelete.checked = d;
                 chkDelete.disabled = isLocked || !v;
+            }
+            if (chkExport) {
+                chkExport.checked = ex;
+                chkExport.disabled = isLocked || !v;
             }
             if (presetSel) {
                 presetSel.disabled = isLocked;
@@ -1370,8 +1453,8 @@
                 return;
             }
 
-            const allActive = (!hasCreate || c) && (!hasEdit || e) && (!hasDelete || d);
-            const noneActive = (!hasCreate || !c) && (!hasEdit || !e) && (!hasDelete || !d);
+            const allActive = (!hasCreate || c) && (!hasEdit || e) && (!hasDelete || d) && (!hasExport || ex);
+            const noneActive = (!hasCreate || !c) && (!hasEdit || !e) && (!hasDelete || !d) && (!hasExport || !ex);
 
             if (allActive) {
                 presetSel.value = 'full';
@@ -1388,6 +1471,7 @@
                 if (c) aktifList.push(info.labels?.create || 'Tambah');
                 if (e) aktifList.push(info.labels?.edit || 'Edit');
                 if (d) aktifList.push(info.labels?.delete || 'Hapus');
+                if (ex) aktifList.push(info.labels?.export || 'Ekspor Excel');
                 pill.textContent = aktifList.join(' + ');
             }
         }
@@ -1397,93 +1481,39 @@
             const perms = roleObj.permissions || {};
 
             MODUL_KEYS.forEach(mKey => {
-                const p = perms[mKey] || { view: true, create: true, edit: true, delete: true };
+                const p = perms[mKey] || { view: true, create: true, edit: true, delete: true, export: true };
                 perbaruiTampilanBaris(mKey, p, isLocked);
             });
         }
 
-        const COOLDOWN_MS = 2000;
-        let isCooldownPermission = false;
-        let cooldownInterval = null;
+        let lastVersionRoles = Number(JSON.parse(document.getElementById('json-roles-updated-at')?.value || '0') || 0);
+        let isSavingPermission = false;
 
         function aktifkanCooldownPermission() {
-            isCooldownPermission = true;
-            document.body.classList.add('perm-in-cooldown');
-
-            const tableWrap = document.querySelector('.perm-table-wrap');
-            const toolbarGlobal = document.getElementById('toolbar-preset-global');
             const indikator = document.getElementById('status-simpan-indikator');
-
-            if (tableWrap) tableWrap.classList.add('perm-cooldown-lock');
-            if (toolbarGlobal) toolbarGlobal.classList.add('perm-cooldown-lock');
-
-            document.querySelectorAll('.perm-table input[type="checkbox"], .preset-select-row, #toolbar-preset-global button').forEach(el => {
-                el.disabled = true;
-            });
-
             const svgClock = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>`;
-            const svgCheck = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
-
-            let sisaMs = COOLDOWN_MS;
             if (indikator) {
                 indikator.style.color = '#d97706';
-                indikator.innerHTML = `${svgClock} <span>Jeda anti-spam (2.0 dtk)... Menyinkronkan ke Admin</span>`;
+                indikator.innerHTML = `${svgClock} <span>Menyimpan & menyinkronkan ke layar Admin secara real-time...</span>`;
             }
-
-            if (cooldownInterval) clearInterval(cooldownInterval);
-            cooldownInterval = setInterval(() => {
-                sisaMs -= 100;
-                if (sisaMs > 0) {
-                    if (indikator) {
-                        indikator.style.color = '#d97706';
-                        indikator.innerHTML = `${svgClock} <span>Jeda anti-spam (${(sisaMs / 1000).toFixed(1)} dtk)...</span>`;
-                    }
-                } else {
-                    clearInterval(cooldownInterval);
-                    cooldownInterval = null;
-                    isCooldownPermission = false;
-                    document.body.classList.remove('perm-in-cooldown');
-
-                    if (tableWrap) tableWrap.classList.remove('perm-cooldown-lock');
-                    if (toolbarGlobal) toolbarGlobal.classList.remove('perm-cooldown-lock');
-
-                    const roleObj = DATA_ROLES[roleAktifKey];
-                    if (roleObj) {
-                        document.querySelectorAll('#toolbar-preset-global button').forEach(btn => {
-                            btn.disabled = !!roleObj.locked;
-                        });
-                        renderMatriksRole(roleObj);
-                    }
-
-                    if (indikator) {
-                        indikator.style.color = '#059669';
-                        indikator.innerHTML = `${svgCheck} <span>Tersimpan & tersinkronisasi real-time ke Admin!</span>`;
-                    }
-                }
-            }, 100);
         }
 
         function saatToggleBerubah(mKey, field) {
             const roleObj = DATA_ROLES[roleAktifKey];
             if (!roleObj || roleObj.locked) return;
 
-            if (isCooldownPermission) {
-
-                renderMatriksRole(roleObj);
-                showToast('Mohon tunggu jeda 2 detik sebelum mengubah hak akses lagi.', 'error');
-                return;
-            }
-
             const caps = DAFTAR_MODUL[mKey]?.caps || ['view'];
             const chkView = document.getElementById('chk-view-' + mKey);
             const chkCreate = document.getElementById('chk-create-' + mKey);
             const chkEdit = document.getElementById('chk-edit-' + mKey);
             const chkDelete = document.getElementById('chk-delete-' + mKey);
+            const chkExport = document.getElementById('chk-export-' + mKey);
 
             if (field === 'view' && !chkView.checked) {
                 if (chkCreate) chkCreate.checked = false;
                 if (chkEdit) chkEdit.checked = false;
                 if (chkDelete) chkDelete.checked = false;
+                if (chkExport) chkExport.checked = false;
             }
 
             const v = chkView ? chkView.checked : false;
@@ -1492,12 +1522,13 @@
                 create: (v && caps.includes('create') && chkCreate) ? chkCreate.checked : false,
                 edit:   (v && caps.includes('edit') && chkEdit) ? chkEdit.checked : false,
                 delete: (v && caps.includes('delete') && chkDelete) ? chkDelete.checked : false,
+                export: (v && caps.includes('export') && chkExport) ? chkExport.checked : false,
             };
 
             roleObj.permissions[mKey] = newPerm;
             perbaruiTampilanBaris(mKey, newPerm, false);
 
-            const subPengajuanKeys = ['pengajuan_peminjaman', 'pengajuan_permintaan', 'pengajuan_peleburan', 'pengajuan_perpindahan', 'pengajuan_servis'];
+            const subPengajuanKeys = ['pengajuan_perpindahan', 'pengajuan_peleburan', 'pengajuan_servis', 'pengajuan_lainnya_aset', 'pengajuan_permintaan', 'pengajuan_lainnya_stok'];
             if (mKey === 'pengajuan') {
                 if (!v) {
                     subPengajuanKeys.forEach(sk => {
@@ -1536,24 +1567,19 @@
             const roleObj = DATA_ROLES[roleAktifKey];
             if (!roleObj || roleObj.locked) return;
 
-            if (isCooldownPermission) {
-                renderMatriksRole(roleObj);
-                showToast('Mohon tunggu jeda 2 detik sebelum mengubah hak akses lagi.', 'error');
-                return;
-            }
-
             const caps = DAFTAR_MODUL[mKey]?.caps || ['view'];
             let newPerm = {
                 view: true,
                 create: caps.includes('create'),
                 edit:   caps.includes('edit'),
                 delete: caps.includes('delete'),
+                export: caps.includes('export'),
             };
 
             if (mode === 'readonly') {
-                newPerm = { view: true, create: false, edit: false, delete: false };
+                newPerm = { view: true, create: false, edit: false, delete: false, export: false };
             } else if (mode === 'hidden') {
-                newPerm = { view: false, create: false, edit: false, delete: false };
+                newPerm = { view: false, create: false, edit: false, delete: false, export: false };
             } else if (mode === 'custom') {
                 return;
             }
@@ -1561,7 +1587,7 @@
             roleObj.permissions[mKey] = newPerm;
             perbaruiTampilanBaris(mKey, newPerm, false);
 
-            const subPengajuanKeys = ['pengajuan_peminjaman', 'pengajuan_permintaan', 'pengajuan_peleburan', 'pengajuan_perpindahan', 'pengajuan_servis'];
+            const subPengajuanKeys = ['pengajuan_perpindahan', 'pengajuan_peleburan', 'pengajuan_servis', 'pengajuan_lainnya_aset', 'pengajuan_permintaan', 'pengajuan_lainnya_stok'];
             if (mKey === 'pengajuan') {
                 subPengajuanKeys.forEach(sk => {
                     roleObj.permissions[sk] = { view: newPerm.view, create: false, edit: false, delete: false };
@@ -1590,11 +1616,6 @@
             const roleObj = DATA_ROLES[roleAktifKey];
             if (!roleObj || roleObj.locked) return;
 
-            if (isCooldownPermission) {
-                showToast('Mohon tunggu jeda 2 detik sebelum mengubah hak akses lagi.', 'error');
-                return;
-            }
-
             MODUL_KEYS.forEach(mKey => {
                 const caps = DAFTAR_MODUL[mKey]?.caps || ['view'];
                 if (mode === 'full') {
@@ -1603,12 +1624,13 @@
                         create: caps.includes('create'),
                         edit:   caps.includes('edit'),
                         delete: caps.includes('delete'),
+                        export: caps.includes('export'),
                     };
                 } else if (mode === 'readonly') {
-                    roleObj.permissions[mKey] = { view: true, create: false, edit: false, delete: false };
+                    roleObj.permissions[mKey] = { view: true, create: false, edit: false, delete: false, export: false };
                 } else if (mode === 'minimal') {
                     const isDash = (mKey === 'dashboard');
-                    roleObj.permissions[mKey] = { view: isDash, create: false, edit: false, delete: false };
+                    roleObj.permissions[mKey] = { view: isDash, create: false, edit: false, delete: false, export: false };
                 }
             });
 
@@ -1621,32 +1643,75 @@
             simpanKeServerSekarang(`Set Global: ${labelMode}`);
         }
 
+        function perbaruiRingkasanKartuRole(rKey) {
+            const rObj = DATA_ROLES[rKey];
+            if (!rObj) return;
+            const summaryEl = document.getElementById('role-summary-menu-' + rKey);
+            if (!summaryEl) return;
+            if (rKey === 'user') {
+                const dashAktif = !!(rObj.permissions && rObj.permissions.dashboard && rObj.permissions.dashboard.view);
+                summaryEl.innerHTML = dashAktif
+                    ? '<span style="color:#059669; font-weight:700;">Dashboard Aktif (Bisa Akses)</span>'
+                    : '<span style="color:#dc2626; font-weight:700;">Diblokir oleh Master Admin</span>';
+            } else {
+                const jmlAktif = hitungMenuAktif(rObj.permissions);
+                summaryEl.textContent = `${jmlAktif} / ${MODUL_KEYS.length} Menu Aktif`;
+            }
+        }
+
         async function simpanKeServerSekarang(ringkasan = '') {
             const roleObj = DATA_ROLES[roleAktifKey];
             if (!roleObj || roleObj.locked) return;
 
-            const summaryEl = document.getElementById('role-summary-menu-' + roleAktifKey);
-            if (summaryEl) {
-                if (roleAktifKey === 'user') {
-                    const dashAktif = !!(roleObj.permissions && roleObj.permissions.dashboard && roleObj.permissions.dashboard.view);
-                    summaryEl.innerHTML = dashAktif
-                        ? '<span style="color:#059669; font-weight:700;">Dashboard Aktif (Bisa Akses)</span>'
-                        : '<span style="color:#dc2626; font-weight:700;">Diblokir oleh Master Admin</span>';
-                } else {
-                    const jmlAktif = hitungMenuAktif(roleObj.permissions);
-                    summaryEl.textContent = `${jmlAktif} / ${MODUL_KEYS.length} Menu Aktif`;
-                }
-            }
+            perbaruiRingkasanKartuRole(roleAktifKey);
+            isSavingPermission = true;
 
             try {
-                const params = new URLSearchParams({
-                    _roles_action: 'save_permissions',
-                    role_key: roleAktifKey,
-                    permissions_json: JSON.stringify(roleObj.permissions),
-                    change_summary: ringkasan
+                const csrfToken = (document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '');
+                const formData = new FormData();
+                formData.append('_token', csrfToken);
+                formData.append('_roles_action', 'save_permissions');
+                formData.append('role_key', roleAktifKey);
+                formData.append('permissions_json', JSON.stringify(roleObj.permissions));
+                formData.append('change_summary', ringkasan);
+
+                const res = await fetch(`${window.location.pathname}?_roles_action=save_permissions`, {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json',
+                        'Cache-Control': 'no-cache'
+                    },
+                    body: formData
                 });
 
-                const res = await fetch(`${window.location.pathname}?${params.toString()}`, {
+                const data = await res.json();
+                const indikator = document.getElementById('status-simpan-indikator');
+                const svgCheck = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+                if (data && data.success) {
+                    if (data.updated_at) lastVersionRoles = data.updated_at;
+                    if (indikator) {
+                        indikator.style.color = '#059669';
+                        indikator.innerHTML = `${svgCheck} <span>Tersimpan & tersinkronisasi real-time ke Admin!</span>`;
+                    }
+                    showToast(data.message, 'success');
+                } else {
+                    showToast(data.message || 'Gagal menyimpan hak akses.', 'error');
+                }
+            } catch (err) {
+                showToast('Gagal menghubungi server.', 'error');
+            } finally {
+                isSavingPermission = false;
+            }
+        }
+
+        let isPollingRolesState = false;
+        async function pollStatusRolesRealtime() {
+            if (isPollingRolesState || isSavingPermission || document.hidden) return;
+            isPollingRolesState = true;
+            try {
+                const res = await fetch(`${window.location.pathname}?_roles_action=get_state&_t=${Date.now()}`, {
                     method: 'GET',
                     headers: {
                         'X-Requested-With': 'XMLHttpRequest',
@@ -1654,15 +1719,30 @@
                         'Cache-Control': 'no-cache'
                     }
                 });
-
-                const data = await res.json();
-                if (data && data.success) {
-                    showToast(`${data.message} (Jeda 2 dtk)`, 'success');
-                } else {
-                    showToast(data.message || 'Gagal menyimpan hak akses.', 'error');
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.success && data.roles) {
+                        const newVer = Number(data.updated_at || 0);
+                        if (newVer !== lastVersionRoles && JSON.stringify(DATA_ROLES) !== JSON.stringify(data.roles)) {
+                            lastVersionRoles = newVer;
+                            DATA_ROLES = data.roles;
+                            Object.keys(DATA_ROLES).forEach(perbaruiRingkasanKartuRole);
+                            if (DATA_ROLES[roleAktifKey]) {
+                                renderMatriksRole(DATA_ROLES[roleAktifKey]);
+                            }
+                        }
+                        if (data.admin_lock) {
+                            const banner = document.getElementById('banner-admin-terblokir');
+                            const isLockedNow = !!data.admin_lock.is_blocked || Number(data.admin_lock.failed_count || 0) >= 3;
+                            if (banner) {
+                                banner.style.display = isLockedNow ? 'flex' : 'none';
+                            }
+                        }
+                    }
                 }
-            } catch (err) {
-                showToast('Gagal menghubungi server.', 'error');
+            } catch (e) {
+            } finally {
+                isPollingRolesState = false;
             }
         }
 
@@ -1685,6 +1765,10 @@
 
         document.addEventListener('DOMContentLoaded', function () {
             pilihRoleUntukDiatur(roleAktifKey);
+            setInterval(pollStatusRolesRealtime, 2000);
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden) pollStatusRolesRealtime();
+            });
         });
     </script>
 

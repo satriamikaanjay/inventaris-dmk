@@ -19,8 +19,10 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
+// [KUIZ-IMPORT] Class mesin Import Excel (.xlsx/.xls) & CSV menggunakan library PhpOffice\PhpSpreadsheet
 class AsetImport
 {
+    // [KUIZ-IMPORT] Pola Regex pencocokan nama kolom header secara fleksibel (case-insensitive) agar tidak bergantung urutan kolom
     private const HEADER = [
         'nama'     => '/^nama\s*aset/',
         'kategori' => '/^kategori/',
@@ -34,10 +36,10 @@ class AsetImport
     ];
 
     private const HEADER_STATUS = [
-        'baik'   => '/^baik$/',
-        'ringan' => '/^ringan$/',
-        'sedang' => '/^sedang$/',
-        'berat'  => '/^berat$/',
+        'baik'   => '/^(?:kondisi\s*)?baik$/',
+        'ringan' => '/^(?:rusak\s*)?ringan$/',
+        'sedang' => '/^(?:rusak\s*)?sedang$/',
+        'berat'  => '/^(?:rusak\s*)?berat$/',
     ];
 
     private const WAJIB = ['nama', 'harga', 'unit', 'tgl', 'ruangan', 'baik', 'ringan', 'sedang', 'berat'];
@@ -82,6 +84,7 @@ class AsetImport
         ];
     }
 
+    // [KUIZ-IMPORT] Membuat file template .xlsx resmi secara dinamis via PhpSpreadsheet (termasuk merge cell header & sheet Panduan Pengisian)
     public static function buatTemplateSpreadsheet(): Spreadsheet
     {
         $spreadsheet = new Spreadsheet();
@@ -156,8 +159,10 @@ class AsetImport
         return $spreadsheet;
     }
 
+    // [KUIZ-IMPORT] Entry point proses baca file upload: otomatis memilih Reader PhpSpreadsheet sesuai ekstensi (Csv / Xls / Xlsx)
     public function import(string $path, string $ekstensi = 'xlsx', ?string $namaFileAsli = null): array
     {
+        // [KUIZ-IMPORT] Naikkan memory_limit (512MB) & max execution time (300 dtk) agar import ribuan baris Excel tidak timeout
         @ini_set('memory_limit', '512M');
         @set_time_limit(300);
 
@@ -172,6 +177,7 @@ class AsetImport
         } else {
             $reader = IOFactory::createReader($ext === 'xls' ? 'Xls' : 'Xlsx');
         }
+        // [KUIZ-IMPORT] Optimasi memori: lewati sel kosong agar proses parsing lebih cepat
         $reader->setReadEmptyCells(false);
         $spreadsheet = $reader->load($path);
 
@@ -182,6 +188,7 @@ class AsetImport
         try {
             return $this->importSpreadsheet($spreadsheet, $isCsv, $cabangDariNamaFile);
         } finally {
+            // [KUIZ-IMPORT] Bersihkan objek Spreadsheet dari RAM setelah selesai diproses
             $spreadsheet->disconnectWorksheets();
             unset($spreadsheet);
         }
@@ -192,6 +199,7 @@ class AsetImport
      *
      * @return array<string, int>
      */
+    // [KUIZ-IMPORT] Alur simpan ke DB: dibungkus DB::transaction() -> jika 1 baris error, seluruh import di-rollback agar database tidak setengah masuk
     public function importSpreadsheet(Spreadsheet $spreadsheet, bool $isCsv = false, ?string $cabangDariNamaFile = null): array
     {
         $ringkasan = [];
@@ -203,6 +211,7 @@ class AsetImport
         DB::transaction(function () use ($spreadsheet, $isCsv, $cabangDariNamaFile, &$ringkasan) {
             $semua = [];
             foreach ($spreadsheet->getAllSheets() as $sheet) {
+                // [KUIZ-IMPORT] Khusus Excel multi-sheet: hanya proses sheet yang judulnya diawali kata "Inventaris" (sheet Panduan otomatis dilewati)
                 if (!$isCsv && !preg_match('/^\s*Inventaris\b/i', $sheet->getTitle())) {
                     continue;
                 }
@@ -216,6 +225,7 @@ class AsetImport
                 return;
             }
 
+            // [KUIZ-IMPORT] Anti-Duplikat: saring baris yang datanya sudah persis ada di tabel detail_asets agar tidak double insert
             $baru = $this->saringBarisBaruDanTandaiDuplikat($semua);
             if (empty($baru)) {
                 return;
@@ -223,6 +233,7 @@ class AsetImport
 
             $urutan = $this->tentukanUrutanPerCabang($baru);
 
+            // [KUIZ-IMPORT] Matikan sementara auto-sinkron unit per baris supaya insert cepat, lalu sinkronkan massal 1x di akhir
             DetailAset::$autoSinkronUnit = false;
             try {
                 foreach ($baru as $i => $baris) {

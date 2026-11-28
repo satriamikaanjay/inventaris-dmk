@@ -5,8 +5,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tracking Pengadaan Aset - Sistem {{ $isMasterAdmin ? 'Master Admin' : 'Admin' }}</title>
-    <link rel="icon" type="image/png" href="{{ asset('logo.png') }}">
-    <link rel="shortcut icon" type="image/png" href="{{ asset('logo.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('dmklogo.png') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('dmklogo.png') }}">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Coda+Caption:wght@800&display=swap" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
 
@@ -119,7 +119,11 @@
                 <p>Lacak jumlah pengadaan &amp; penambahan aset per tanggal berdasarkan tanggal pada kode aset (<code>DDMMYYYY</code>).</p>
             </div>
             <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
-                <a href="{{ route($routeName, array_merge(request()->query(), ['export' => 'csv'])) }}" class="btn btn-secondary">
+                <a href="{{ route($routeName, array_merge(request()->query(), ['export' => 'pdf'])) }}" target="_blank" rel="noopener" id="btn-cetak-pdf-tracking" class="btn" style="background: #dc2626; color: #fff; border: none;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                    <span>Cetak PDF</span>
+                </a>
+                <a href="{{ route($routeName, array_merge(request()->query(), ['export' => 'csv'])) }}" id="btn-export-csv-tracking" download class="btn btn-secondary">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                     <span>Unduh Rekap CSV</span>
                 </a>
@@ -128,6 +132,12 @@
                 </a>
             </div>
         </header>
+
+        @if($errors->has('permission'))
+            <div style="padding: 12px 16px; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 13px; font-weight: 600;">
+                {{ $errors->first('permission') }}
+            </div>
+        @endif
 
         <section class="kpi-grid">
             <div class="kpi-card">

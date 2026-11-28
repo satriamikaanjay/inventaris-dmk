@@ -89,8 +89,8 @@
 
         html body .mobile-brand-logo {
             background: transparent;
-            width: 30px;
-            height: 28px;
+            width: 58px;
+            height: 30px;
             border-radius: 6px;
             display: inline-flex;
             align-items: center;
@@ -936,7 +936,7 @@
         </button>
         <div class="mobile-brand-wrap">
             <div class="mobile-brand-logo">
-                <img src="{{ asset('logo.png') }}" alt="Logo DMK">
+                <img src="{{ asset('dmklogo.png') }}" alt="Logo DMK">
             </div>
             <div class="mobile-brand-text">
                 <span class="mobile-brand-title">Inventaris DMK</span>

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Web Sedang Maintenance — Inventaris DMK</title>
-    <link rel="icon" type="image/png" href="{{ asset('logo.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('dmklogo.png') }}">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
         body {
@@ -82,7 +82,7 @@
 </head>
 <body>
     <div class="card">
-        <img src="{{ asset('logo.png') }}" alt="Logo" class="logo">
+        <img src="{{ asset('dmklogo.png') }}" alt="Logo" class="logo">
         <div>
             <span class="pill"><span class="dot"></span> Mode Maintenance Darurat</span>
         </div>

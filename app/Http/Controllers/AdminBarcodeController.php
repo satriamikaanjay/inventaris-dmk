@@ -8,13 +8,16 @@ use App\Models\AdminStatusAset;
 use App\Support\RolePermission;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
-use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class AdminBarcodeController extends Controller
 {
     public function index(Request $request)
     {
-        $query = AdminDetailAset::with(['item', 'kategori', 'cabang']);
+        if ($request->has('_check_permissions_rt')) {
+            return response()->view('layouts.adminsidebar');
+        }
+
+        $query = AdminDetailAset::with(['item', 'kategori', 'cabang'])->orderBy('aset_id', 'desc');
         
         if ($request->filled('search')) {
             $rawSearch = trim((string) $request->search);
@@ -105,7 +108,7 @@ class AdminBarcodeController extends Controller
             } elseif (strlen($hx) === 3) {
                 $cBg = 'rgba(' . hexdec(str_repeat(substr($hx, 0, 1), 2)) . ', ' . hexdec(str_repeat(substr($hx, 1, 1), 2)) . ', ' . hexdec(str_repeat(substr($hx, 2, 1), 2)) . ', 0.08)';
             }
-            $expFile = 'qr_aset_' . $rowQr->aset_id . '_' . md5((string) $rowQr->kode_aset) . '.svg';
+            $expFile = 'qr_aset_' . $rowQr->aset_id . '_' . md5((string) $rowQr->kode_barang) . '.svg';
             $upToDate = isset($setFileQrExact[$expFile]);
             $anyQr = $upToDate || isset($mapFileQrByAsetId[(int) $rowQr->aset_id]);
             $showFile = $upToDate ? $expFile : ($mapFileQrByAsetId[(int) $rowQr->aset_id] ?? null);
@@ -172,28 +175,31 @@ class AdminBarcodeController extends Controller
         return view('admin.barcode', compact('detailAsets', 'statuses', 'katalogSemuaQr'));
     }
 
-    private function simpanQr(AdminDetailAset $detail): void
+    private function simpanQr(AdminDetailAset $detail): string
     {
         $directory = storage_path('app/public/qrcodes');
         if (!File::exists($directory)) {
             File::makeDirectory($directory, 0755, true);
         }
 
-        $isiQr = (string) $detail->kode_aset;
-        $filename = 'qr_aset_' . $detail->aset_id . '_' . md5($isiQr) . '.svg';
+        $kodeBarang = $detail->kode_barang;
+        $filename = 'qr_aset_' . $detail->aset_id . '_' . md5($kodeBarang) . '.svg';
 
         foreach (glob($directory . '/qr_aset_' . $detail->aset_id . '_*.svg') ?: [] as $old) {
             File::delete($old);
         }
 
-        $svg = QrCode::format('svg')->margin(1)->size(300)->generate($isiQr);
+        $svg = $detail->qrSvg();
         File::put($directory . '/' . $filename, $svg);
+
+        return $filename;
     }
 
+    // [KUIZ-QR] BACKEND ADMIN SINGLE QR: Cek izin RBAC ('create' jika baru / 'edit' jika update QR lama) via RolePermission sebelum membuat file SVG
     public function generateSingleQr(Request $request, $id)
     {
         $role = Auth::check() ? Auth::user()->role : null;
-        $detail = AdminDetailAset::where('aset_id', $id)->first();
+        $detail = AdminDetailAset::with('item')->where('aset_id', $id)->first();
         if (!$detail) {
             return response()->json(['success' => false, 'message' => 'Data aset tidak ditemukan.'], 404);
         }
@@ -206,14 +212,25 @@ class AdminBarcodeController extends Controller
         }
 
         try {
-            $this->simpanQr($detail);
+            $filename = $this->simpanQr($detail);
 
-            return response()->json(['success' => true, 'message' => 'QR Code berhasil dibuat.']);
+            return response()->json([
+                'success'    => true,
+                'message'    => 'QR Code berhasil dibuat dan diperbarui.',
+                'id'         => $detail->aset_id,
+                'nama'       => $detail->item->nama_aset ?? 'Aset',
+                'kode_aset'  => $detail->kode_aset ?? $detail->kode_barang,
+                'nomor_seri' => $detail->nomor_seri ?? '-',
+                'file_qr'    => $filename,
+                'url_qr'     => asset('storage/qrcodes/' . $filename),
+                'size'       => AdminDetailAset::QR_SIZE,
+            ]);
         } catch (\Throwable $e) {
-            return response()->json(['success' => false, 'message' => 'Gagal membuat QR! Penyebab: ' . $e->getMessage()]);
+            return response()->json(['success' => false, 'message' => 'Gagal membuat QR Code! Penyebab: ' . $e->getMessage()]);
         }
     }
 
+    // [KUIZ-QR] BACKEND ADMIN MASSAL QR: Generate massal dengan chunk(200) + filter izin per aset (hanya buat baru jika bolehCreate / update jika bolehEdit)
     public function generateAllQr(Request $request)
     {
         $role = Auth::check() ? Auth::user()->role : null;
@@ -222,15 +239,17 @@ class AdminBarcodeController extends Controller
         }
 
         try {
+            $force = filter_var($request->input('force', false), FILTER_VALIDATE_BOOLEAN);
+
             $berhasil = 0;
             $directory = storage_path('app/public/qrcodes');
             $bolehCreate = RolePermission::can($role, 'barcode_aset', 'create');
             $bolehEdit = RolePermission::can($role, 'barcode_aset', 'edit');
 
-            AdminDetailAset::chunk(200, function ($asets) use (&$berhasil, $directory, $bolehCreate, $bolehEdit) {
+            AdminDetailAset::chunk(200, function ($asets) use (&$berhasil, $directory, $bolehCreate, $bolehEdit, $force) {
                 foreach ($asets as $aset) {
-                    $file = $directory . '/qr_aset_' . $aset->aset_id . '_' . md5((string) $aset->kode_aset) . '.svg';
-                    if (!file_exists($file)) {
+                    $file = $directory . '/qr_aset_' . $aset->aset_id . '_' . md5((string) $aset->kode_barang) . '.svg';
+                    if ($force || !file_exists($file)) {
                         $pernahAda = is_dir($directory) && !empty(glob($directory . '/qr_aset_' . $aset->aset_id . '_*.svg'));
                         if (($pernahAda && !$bolehEdit) || (!$pernahAda && !$bolehCreate)) {
                             continue;
@@ -241,9 +260,35 @@ class AdminBarcodeController extends Controller
                 }
             });
 
-            return response()->json(['success' => true, 'message' => "Berhasil memproses {$berhasil} label QR."]);
+            return response()->json(['success' => true, 'message' => "Berhasil memproses {$berhasil} label QR Code."]);
         } catch (\Throwable $e) {
             return response()->json(['success' => false, 'message' => 'Gagal: ' . $e->getMessage()]);
+        }
+    }
+
+    public function barcodeC39Html(Request $request, $id)
+    {
+        $role = Auth::check() ? Auth::user()->role : null;
+        if (!RolePermission::can($role, 'barcode_aset', 'view')) {
+            return RolePermission::denyResponse($request, 'Anda tidak memiliki izin melihat Barcode Aset.');
+        }
+
+        try {
+            $detail = AdminDetailAset::with('item')->where('aset_id', $id)->firstOrFail();
+
+            return response()->json([
+                'success' => true,
+                'id'      => $detail->aset_id,
+                'nama'    => $detail->item->nama_aset ?? 'Aset',
+                'kode'    => $detail->kode_barang,
+                'size'    => AdminDetailAset::QR_SIZE,
+                'html'    => $detail->qrSvg(),
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal membuat QR Code: ' . $e->getMessage(),
+            ], 500);
         }
     }
 }

@@ -6,7 +6,7 @@
     $__isAkunMasterAdmin = ($__roleLoginSaatIni === 'master_admin' || $__roleLoginSaatIni === 'masteradmin');
     $__uriSekarang = strtolower(trim((string) request()->path(), '/'));
 
-    $__isHalamanKhususMaster = ($__uriSekarang === 'masteradmin' || str_starts_with($__uriSekarang, 'masteradmin/dashboard') || str_starts_with($__uriSekarang, 'roles') || str_starts_with($__uriSekarang, 'kelola-akun') || request()->routeIs('masteradmin.dashboard', 'roles.*', 'kelola_akun.*'));
+    $__isHalamanKhususMaster = ($__uriSekarang === 'masteradmin' || str_starts_with($__uriSekarang, 'masteradmin/dashboard') || str_starts_with($__uriSekarang, 'masteradmin/pengajuan') || str_starts_with($__uriSekarang, 'roles') || str_starts_with($__uriSekarang, 'kelola-akun') || request()->routeIs('masteradmin.dashboard', 'masteradmin.pengajuan.*', 'roles.*', 'kelola_akun.*'));
 
     if (!$__isAkunMasterAdmin && $__isHalamanKhususMaster) {
         if (class_exists(\App\Models\RiwayatAktivitas::class) && \Illuminate\Support\Facades\Auth::check()) {
@@ -86,7 +86,7 @@
 
     .brand-logo {
         background-color: transparent;
-        width: 48px;
+        width: 88px;
         height: 44px;
         display: flex;
         align-items: center;
@@ -192,6 +192,135 @@
     .menu-item:hover .notif-dot,
     .menu-item.active .notif-dot {
         box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+    }
+
+    .menu-pengajuan-wrap {
+        display: flex;
+        flex-direction: column;
+        margin-bottom: 4px;
+    }
+
+    .menu-item-btn {
+        width: 100%;
+        border: none;
+        background: transparent;
+        font-family: inherit;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .chevron-pengajuan {
+        margin-left: auto;
+        width: 18px !important;
+        height: 18px !important;
+        transition: transform 0.25s ease;
+    }
+
+    .menu-pengajuan-wrap.open .chevron-pengajuan {
+        transform: rotate(180deg);
+    }
+
+    .submenu-pengajuan {
+        display: none;
+        flex-direction: column;
+        gap: 6px;
+        padding: 6px 0 6px 12px;
+        margin: 4px 0 6px 18px;
+        border-left: 2px dashed #cbd5e1;
+        animation: fadeSubmenuMaster 0.2s ease;
+    }
+
+    .menu-pengajuan-wrap.open .submenu-pengajuan {
+        display: flex;
+    }
+
+    @keyframes fadeSubmenuMaster {
+        from { opacity: 0; transform: translateY(-4px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .submenu-pengajuan-btn {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding: 8px 11px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #f8fafc;
+        color: #334155;
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: left;
+        transition: all 0.2s ease;
+    }
+
+    .submenu-pengajuan-btn:hover,
+    .submenu-pengajuan-btn.active {
+        background: var(--primary-color);
+        color: #ffffff;
+        border-color: var(--primary-color);
+        box-shadow: 0 2px 6px rgba(26, 79, 145, 0.2);
+    }
+
+    .submenu-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        flex-shrink: 0;
+    }
+
+    .submenu-pengajuan-btn.has-pending:not(.active) {
+        border-color: #fecaca;
+        background: #fff5f5;
+        color: #991b1b;
+    }
+
+    .submenu-pengajuan-btn.has-pending:not(.active) .submenu-dot {
+        background: #ef4444;
+    }
+
+    .badge-sub-pengajuan {
+        margin-left: auto;
+        background: #ef4444;
+        color: #ffffff;
+        font-size: 10.5px;
+        font-weight: 800;
+        padding: 1px 6px;
+        border-radius: 999px;
+        min-width: 19px;
+        height: 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 1;
+        box-shadow: 0 2px 5px rgba(239, 68, 68, 0.35);
+        flex-shrink: 0;
+    }
+
+    .submenu-pengajuan-btn.active .badge-sub-pengajuan {
+        background: #ef4444;
+        color: #ffffff;
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+    }
+
+    .badge-pengajuan-total {
+        margin-left: auto;
+        margin-right: 4px;
+        background: #ef4444;
+        color: #ffffff;
+    }
+
+    .badge-pengajuan-total.is-hidden,
+    .badge-sub-pengajuan.is-hidden {
+        display: none;
+    }
+
+    .chevron-pengajuan.has-badge {
+        margin-left: 2px;
     }
 
     .sidebar-user {
@@ -453,12 +582,17 @@
     }
 
     $adaAksiBaru = session()->has('success');
+
+    $ringkasanPengajuanMasterSb = \App\Http\Controllers\AdminPengajuanController::hitungRingkasanPending();
+    $totalPendingPengajuanMasterSb = (int) ($ringkasanPengajuanMasterSb['total_pending'] ?? 0);
+    $pendingPerJenisMasterSb = $ringkasanPengajuanMasterSb['per_jenis'] ?? [];
+    $isPengajuanMasterAktif = Request::is('masteradmin/pengajuan*') || Request::is('pengajuan*') || request()->routeIs('masteradmin.pengajuan.*', 'pengajuan.*');
 @endphp
 
 <sidebar>
     		<div class="sidebar-brand">
       			<div class="brand-logo">
-        				<img src="{{ asset('logo.png') }}" alt="Logo DMK">
+        				<img src="{{ asset('dmklogo.png') }}" alt="Logo DMK">
       			</div>
       			<div class="brand-text">
         				<span class="sistem">Sistem</span>
@@ -473,6 +607,72 @@
         				<svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
         				Dashboard
       			</a>
+      			<div class="menu-pengajuan-wrap {{ $isPengajuanMasterAktif ? 'open' : '' }}" id="wrap-menu-pengajuan">
+      				<button type="button"
+      				        id="btn-sidebar-pengajuan"
+      				        class="menu-item menu-item-btn {{ $isPengajuanMasterAktif ? 'active' : '' }}"
+      				        onclick="toggleMenuPengajuanSidebar(event)">
+      					<svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 14h-3v3h-2v-3H8v-2h3v-3h2v3h3v2zm-3-7V3.5L18.5 9H13z"/></svg>
+      					<span>Pengajuan</span>
+      					<span id="badge-sidebar-pengajuan-total"
+      					      class="notif-badge badge-pengajuan-total {{ $totalPendingPengajuanMasterSb > 0 ? '' : 'is-hidden' }}"
+      					      title="{{ $totalPendingPengajuanMasterSb }} pengajuan menunggu verifikasi">{{ $totalPendingPengajuanMasterSb }}</span>
+      					<svg class="chevron-pengajuan {{ $totalPendingPengajuanMasterSb > 0 ? 'has-badge' : '' }}" viewBox="0 0 24 24"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>
+      				</button>
+      				<div class="submenu-pengajuan" id="submenu-pengajuan-list">
+      					<div style="font-size: 10px; font-weight: 800; color: #64748b; padding: 6px 12px 2px; letter-spacing: 0.5px; text-transform: uppercase;">Pengajuan Data Aset</div>
+      					<button type="button"
+      					        class="submenu-pengajuan-btn {{ ($pendingPerJenisMasterSb['perpindahan'] ?? 0) > 0 ? 'has-pending' : '' }}"
+      					        data-jenis="perpindahan"
+      					        onclick="pilihKategoriPengajuan('perpindahan')">
+      						<span class="submenu-dot"></span>
+      						<span>Pengajuan Perpindahan</span>
+      						<span class="badge-sub-pengajuan {{ ($pendingPerJenisMasterSb['perpindahan'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-perpindahan">{{ $pendingPerJenisMasterSb['perpindahan'] ?? 0 }}</span>
+      					</button>
+      					<button type="button"
+      					        class="submenu-pengajuan-btn {{ ($pendingPerJenisMasterSb['peleburan'] ?? 0) > 0 ? 'has-pending' : '' }}"
+      					        data-jenis="peleburan"
+      					        onclick="pilihKategoriPengajuan('peleburan')">
+      						<span class="submenu-dot"></span>
+      						<span>Pengajuan Peleburan</span>
+      						<span class="badge-sub-pengajuan {{ ($pendingPerJenisMasterSb['peleburan'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-peleburan">{{ $pendingPerJenisMasterSb['peleburan'] ?? 0 }}</span>
+      					</button>
+      					<button type="button"
+      					        class="submenu-pengajuan-btn {{ ($pendingPerJenisMasterSb['servis'] ?? 0) > 0 ? 'has-pending' : '' }}"
+      					        data-jenis="servis"
+      					        onclick="pilihKategoriPengajuan('servis')">
+      						<span class="submenu-dot"></span>
+      						<span>Pengajuan Servis</span>
+      						<span class="badge-sub-pengajuan {{ ($pendingPerJenisMasterSb['servis'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-servis">{{ $pendingPerJenisMasterSb['servis'] ?? 0 }}</span>
+      					</button>
+      					<button type="button"
+      					        class="submenu-pengajuan-btn {{ ($pendingPerJenisMasterSb['lainnya_aset'] ?? 0) > 0 ? 'has-pending' : '' }}"
+      					        data-jenis="lainnya_aset"
+      					        onclick="pilihKategoriPengajuan('lainnya_aset')">
+      						<span class="submenu-dot"></span>
+      						<span>Pengajuan Lainnya</span>
+      						<span class="badge-sub-pengajuan {{ ($pendingPerJenisMasterSb['lainnya_aset'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-lainnya_aset">{{ $pendingPerJenisMasterSb['lainnya_aset'] ?? 0 }}</span>
+      					</button>
+
+      					<div style="font-size: 10px; font-weight: 800; color: #059669; padding: 8px 12px 2px; letter-spacing: 0.5px; text-transform: uppercase; border-top: 1px dashed #e2e8f0; margin-top: 4px;">Pengajuan Data Stok</div>
+      					<button type="button"
+      					        class="submenu-pengajuan-btn {{ ($pendingPerJenisMasterSb['permintaan'] ?? 0) > 0 ? 'has-pending' : '' }}"
+      					        data-jenis="permintaan"
+      					        onclick="pilihKategoriPengajuan('permintaan')">
+      						<span class="submenu-dot"></span>
+      						<span>Pengajuan Permintaan</span>
+      						<span class="badge-sub-pengajuan {{ ($pendingPerJenisMasterSb['permintaan'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-permintaan">{{ $pendingPerJenisMasterSb['permintaan'] ?? 0 }}</span>
+      					</button>
+      					<button type="button"
+      					        class="submenu-pengajuan-btn {{ ($pendingPerJenisMasterSb['lainnya_stok'] ?? 0) > 0 ? 'has-pending' : '' }}"
+      					        data-jenis="lainnya_stok"
+      					        onclick="pilihKategoriPengajuan('lainnya_stok')">
+      						<span class="submenu-dot"></span>
+      						<span>Pengajuan Lainnya</span>
+      						<span class="badge-sub-pengajuan {{ ($pendingPerJenisMasterSb['lainnya_stok'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-lainnya_stok">{{ $pendingPerJenisMasterSb['lainnya_stok'] ?? 0 }}</span>
+      					</button>
+      				</div>
+      			</div>
       			<a href="{{ route('notifikasi.index') }}" class="menu-item {{ Request::is('notifikasi*') || request()->routeIs('notifikasi.*') ? 'active' : '' }}">
 
         				<svg viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
@@ -488,6 +688,11 @@
     <svg viewBox="0 0 24 24"><path d="M20 6h-4V4c0-1.1-.9-2-2-2h-4c-1.1 0-2 .9-2 2v2H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zM10 4h4v2h-4V4zm10 15H4V8h16v11z"/></svg>
     Data Aset
 </a>
+      			<a href="{{ route('stok.index') }}" class="menu-item {{ Request::is('masteradmin/data-stok*') || request()->routeIs('stok.*') ? 'active' : '' }}">
+
+    <svg viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44a1.07 1.07 0 0 1-1.14 0l-7.9-4.44A1.006 1.006 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44a1.07 1.07 0 0 1 1.14 0l7.9 4.44c.32.17.53.5.53.88v9zM12 4.15 6.04 7.5 12 10.85l5.96-3.35L12 4.15zM5 15.91l6 3.38v-6.71L5 9.21v6.7zm14 0v-6.7l-6 3.37v6.71l6-3.38z"/></svg>
+    Data Stok
+</a>
       			<a href="{{ route('barcode_aset.index') }}" class="menu-item {{ Request::is('barcode-aset') ? 'active' : '' }}">
 
     <svg viewBox="0 0 24 24"><path d="M2 5h2v14H2V5zm4 0h1v14H6V5zm3 0h3v14H9V5zm4 0h2v14h-2V5zm3 0h1v14h-1V5zm3 0h2v14h-2V5z"/></svg>
@@ -497,6 +702,11 @@
 
     <svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11zM7 11h5v5H7v-5z"/></svg>
     Tracking Pengadaan
+</a>
+      			<a href="{{ route('pembayaran_kendaraan.index') }}" class="menu-item {{ Request::is('masteradmin/pembayaran-kendaraan*') || request()->routeIs('pembayaran_kendaraan.*') ? 'active' : '' }}">
+
+    <svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+    Pembayaran Kendaraan
 </a>
 
       			<div class="menu-section-title">MASTER DATA</div>
@@ -525,9 +735,13 @@
       			</a>
 
       			<div class="menu-section-title">LAPORAN & PEMANTAUAN</div>
-      			<a href="{{ route('laporan.index') }}" class="menu-item {{ Request::is('laporan*') || request()->routeIs('laporan.*') ? 'active' : '' }}">
+      			<a href="{{ route('laporan.index') }}" class="menu-item {{ (Request::is('laporan*') || request()->routeIs('laporan.*')) && !request()->routeIs('laporan_stok.*') ? 'active' : '' }}">
         				<svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>
         				Laporan
+      			</a>
+      			<a href="{{ route('laporan_stok.index') }}" class="menu-item {{ Request::is('masteradmin/laporan-data-stok*') || request()->routeIs('laporan_stok.*') ? 'active' : '' }}">
+        				<svg viewBox="0 0 24 24"><path d="M9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4zm2 2H5V5h14v14.1zm0-16H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"/></svg>
+        				Laporan Data Stok
       			</a>
       			<a href="{{ route('riwayat_aktivitas.index') }}" class="menu-item {{ Request::is('riwayat-aktivitas*') || request()->routeIs('riwayat_aktivitas.*') ? 'active' : '' }}">
 
@@ -719,9 +933,40 @@
 
         let sedangPindahHalaman = false;
         let sedangUnloadHalaman = false;
+        let sedangUnduhFileSampai = 0;
         let jumlahRequestDataAktif = 0;
         let timerProgresJaringan = null;
         let waktuMulaiNavigasi = 0;
+
+        function apakahLinkUnduhanFile(linkEl, rawHref, targetUrl) {
+            if (!linkEl) return false;
+            if (linkEl.hasAttribute('download') || linkEl.hasAttribute('data-no-loader')) return true;
+
+            const hrefLower = String(rawHref || '').toLowerCase();
+            if (
+                hrefLower.includes('download-lampiran') ||
+                hrefLower.includes('view-lampiran') ||
+                hrefLower.includes('download-foto-barang') ||
+                hrefLower.includes('view-foto-barang') ||
+                hrefLower.includes('template-import') ||
+                hrefLower.includes('export-excel')
+            ) {
+                return true;
+            }
+
+            if (targetUrl) {
+                const exportParam = (targetUrl.searchParams.get('export') || '').toLowerCase();
+                if (exportParam === 'csv' || exportParam === 'excel' || exportParam === 'xlsx') {
+                    return true;
+                }
+                const pathLower = targetUrl.pathname.toLowerCase();
+                if (pathLower.includes('template-import') || pathLower.includes('export-excel')) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         function deteksiInfoKoneksiJaringan() {
             const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
@@ -741,6 +986,10 @@
 
             if (
                 strUrl.includes('_check_permissions_rt') ||
+                strUrl.includes('_poll_pengajuan_rt') ||
+                strUrl.includes('/pengajuan/') ||
+                strUrl.includes('_poll_pembayaran_kendaraan_rt') ||
+                strUrl.includes('/pembayaran-kendaraan/') ||
                 strUrl.includes('_perm_sync=') ||
                 strUrl.includes('_poll_riwayat_realtime') ||
                 strUrl.includes('_riwayat_realtime=') ||
@@ -750,10 +999,17 @@
                 strUrl.includes('_cache_lampiran_info') ||
                 strUrl.includes('_sync_lampiran_meta') ||
                 strUrl.includes('view-lampiran') ||
+                strUrl.includes('view-foto-barang') ||
+                strUrl.includes('download-foto-barang') ||
+                strUrl.includes('barcode-c39') ||
+                strUrl.includes('generate-qr') ||
                 strUrl.includes('_log_cetak_laporan') ||
                 strUrl.includes('_roles_action=save_permissions') ||
                 strUrl.includes('_live-sync') ||
-                strUrl.includes('_live_sync_page')
+                strUrl.includes('_live_sync_page') ||
+                strUrl.includes('export-cabang') ||
+                strUrl.includes('export-excel') ||
+                strUrl.includes('export-pdf')
             ) {
                 return false;
             }
@@ -918,8 +1174,7 @@
 
             const rawHref = (linkEl.getAttribute('href') || '').trim();
             if (!rawHref || rawHref === '#' || rawHref.toLowerCase().startsWith('javascript:')) return;
-            if (linkEl.hasAttribute('download') || linkEl.getAttribute('target') === '_blank') return;
-            if (rawHref.includes('download-lampiran') || rawHref.includes('view-lampiran')) return;
+            if (linkEl.getAttribute('target') === '_blank') return;
 
             let targetUrl;
             try {
@@ -928,11 +1183,18 @@
                 return;
             }
 
+            if (apakahLinkUnduhanFile(linkEl, rawHref, targetUrl)) {
+                sedangUnduhFileSampai = Date.now() + 2500;
+                return;
+            }
+
             if (targetUrl.origin !== window.location.origin) return;
 
             if (targetUrl.pathname === window.location.pathname && targetUrl.search === window.location.search && targetUrl.hash !== '') {
                 return;
             }
+
+            sedangUnduhFileSampai = 0;
 
             const teksMenu = (linkEl.textContent || '').replace(/\s+/g, ' ').trim();
             const judulLoad = teksMenu && teksMenu.length < 35
@@ -961,6 +1223,7 @@
         }, false);
 
         window.addEventListener('beforeunload', function () {
+            if (Date.now() < sedangUnduhFileSampai) return;
             sedangUnloadHalaman = true;
             if (!sedangPindahHalaman) {
                 window.tampilkanLoadingPindahHalaman('Memuat Data Halaman...', 'Sedang memuat data dari server, mohon tunggu...');
@@ -975,11 +1238,73 @@
             window.sembunyikanLoadingPindahHalaman();
         });
 
+        const URL_HALAMAN_PENGAJUAN_MASTER = "{{ route('masteradmin.pengajuan.index') }}";
+
+        window.perbaruiBadgePengajuanSidebar = function (ringkasan) {
+            if (!ringkasan) return;
+            const totalPending = Number(ringkasan.total_pending || 0);
+            const perJenis = ringkasan.per_jenis || {};
+
+            const badgeTotal = document.getElementById('badge-sidebar-pengajuan-total');
+            const chevron = document.querySelector('#btn-sidebar-pengajuan .chevron-pengajuan');
+            if (badgeTotal) {
+                badgeTotal.textContent = String(totalPending);
+                badgeTotal.classList.toggle('is-hidden', totalPending <= 0);
+                badgeTotal.style.display = totalPending > 0 ? 'inline-flex' : 'none';
+                badgeTotal.title = totalPending + ' pengajuan menunggu verifikasi';
+            }
+            if (chevron) {
+                chevron.classList.toggle('has-badge', totalPending > 0);
+            }
+
+            ['perpindahan', 'peleburan', 'servis', 'lainnya_aset', 'permintaan', 'lainnya_stok'].forEach(function (j) {
+                const cnt = Number(perJenis[j] || 0);
+                const subBadge = document.getElementById('badge-sub-pengajuan-' + j);
+                if (subBadge) {
+                    subBadge.textContent = String(cnt);
+                    subBadge.classList.toggle('is-hidden', cnt <= 0);
+                    subBadge.style.display = cnt > 0 ? 'inline-flex' : 'none';
+                }
+                document.querySelectorAll('.submenu-pengajuan-btn[data-jenis="' + j + '"]').forEach(function (btn) {
+                    btn.classList.toggle('has-pending', cnt > 0);
+                });
+            });
+        };
+
+        window.toggleMenuPengajuanSidebar = function (e) {
+            if (e) e.preventDefault();
+            if (sedangPindahHalaman) return;
+            const sedangDiHalamanPengajuan = window.location.pathname.toLowerCase().includes('/pengajuan');
+            if (!sedangDiHalamanPengajuan) {
+                sedangUnloadHalaman = true;
+                window.tampilkanLoadingPindahHalaman('Membuka Menu Pengajuan...');
+                window.location.href = URL_HALAMAN_PENGAJUAN_MASTER;
+                return;
+            }
+            const wrap = document.getElementById('wrap-menu-pengajuan');
+            if (!wrap) return;
+            wrap.classList.toggle('open');
+        };
+
+        window.pilihKategoriPengajuan = function (jenis) {
+            if (sedangPindahHalaman) return;
+            const targetJenis = jenis || 'perpindahan';
+            const sedangDiHalamanPengajuan = window.location.pathname.toLowerCase().includes('/pengajuan');
+            if (sedangDiHalamanPengajuan && typeof window.bukaTabPengajuan === 'function') {
+                window.bukaTabPengajuan(targetJenis, true);
+                return;
+            }
+            sedangUnloadHalaman = true;
+            window.tampilkanLoadingPindahHalaman('Membuka Halaman Pengajuan...');
+            window.location.href = URL_HALAMAN_PENGAJUAN_MASTER + '?jenis=' + encodeURIComponent(targetJenis);
+        };
+
         document.addEventListener('DOMContentLoaded', function () {
             window.sembunyikanLoadingPindahHalaman();
             window.hitungRiwayatBelumDibaca();
         });
     })();
 </script>
+@include('layouts.kendaraan_due_topbar')
 @include('layouts.realtime_sync')
 @endif

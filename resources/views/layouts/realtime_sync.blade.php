@@ -20,8 +20,11 @@
         if (lower.endsWith('/divisi') || lower.endsWith('/jabatan')) return 'static';
 
         if (lower.includes('/tracking-pengadaan')) return 'tracking_pengadaan';
+        if (lower.includes('/pembayaran-kendaraan')) return 'pembayaran_kendaraan';
+        if (lower.includes('/data-stok')) return 'data_stok';
         if (lower.includes('/data-aset')) return 'data_aset';
         if (lower.includes('/barcode-aset')) return 'barcode';
+        if (lower.includes('/laporan-data-stok')) return 'laporan_data_stok';
         if (lower.includes('/laporan')) return 'laporan';
         if (lower.includes('/notifikasi')) return 'notifikasi';
         if (lower.includes('/kategori-aset')) return 'kategori';
@@ -36,7 +39,7 @@
     const CURRENT_SCOPE = deteksiScopeHalaman();
     if (CURRENT_SCOPE === 'skip') return;
 
-    const SKIP_MAIN_SYNC_SCOPES = new Set(['pengajuan', 'riwayat', 'roles', 'static']);
+    const SKIP_MAIN_SYNC_SCOPES = new Set(['pengajuan', 'riwayat', 'roles', 'static', 'pembayaran_kendaraan']);
 
     let lastKnownVersion = null;
     let lastNotifCount = null;
@@ -74,7 +77,7 @@
         if (document.querySelector('.chip-wrapper.is-editing, .chip-wrapper.active, .akun-item.is-editing')) {
             return true;
         }
-        if (document.querySelector('.check-item-aset:checked')) {
+        if (document.querySelector('.check-item-aset:checked, .check-item-stok:checked') || (typeof window.__isSelectAllAcrossPages === 'function' && window.__isSelectAllAcrossPages())) {
             return true;
         }
 
@@ -203,6 +206,39 @@
         return true;
     }
 
+    function sinkronkanDataStok(freshDoc) {
+        const curMain = document.querySelector('main');
+        const newMain = freshDoc.querySelector('main');
+        if (!curMain || !newMain) return false;
+
+        const curKpi = curMain.querySelector('section.kpi-grid');
+        const newKpi = newMain.querySelector('section.kpi-grid');
+        if (curKpi && newKpi) curKpi.innerHTML = newKpi.innerHTML;
+
+        const curTbody = document.querySelector('#tabel-data-stok tbody');
+        const newTbody = freshDoc.querySelector('#tabel-data-stok tbody');
+        if (curTbody && newTbody) curTbody.innerHTML = newTbody.innerHTML;
+
+        const curTot = document.getElementById('json-total-terfilter-stok');
+        const newTot = freshDoc.getElementById('json-total-terfilter-stok');
+        if (curTot && newTot) curTot.value = newTot.value;
+        if (typeof window.perbaruiStatusChecklistStok === 'function') {
+            window.perbaruiStatusChecklistStok();
+        }
+
+        const curPag = curMain.querySelector('.custom-pagination-wrap');
+        const newPag = newMain.querySelector('.custom-pagination-wrap');
+        if (curPag && newPag) {
+            curPag.innerHTML = newPag.innerHTML;
+        } else if (curPag && !newPag) {
+            curPag.remove();
+        } else if (!curPag && newPag) {
+            curMain.appendChild(newPag.cloneNode(true));
+        }
+
+        return true;
+    }
+
     function sinkronkanCabang(freshDoc) {
         if (document.querySelector('.chip-wrapper.is-editing, .chip-wrapper.active')) return false;
         const curCards = document.querySelectorAll('main .layout-grid .card-box');
@@ -231,6 +267,9 @@
     }
 
     function terapkanPembaruanHalaman(freshDoc) {
+        if (CURRENT_SCOPE === 'laporan_data_stok' && typeof window.__refreshLaporanDataStokLive === 'function') {
+            return window.__refreshLaporanDataStokLive(freshDoc);
+        }
         if (CURRENT_SCOPE === 'laporan' && typeof window.__refreshLaporanLive === 'function') {
             return window.__refreshLaporanLive(freshDoc);
         }
@@ -254,6 +293,9 @@
         }
         if (CURRENT_SCOPE === 'tracking_pengadaan') {
             return sinkronkanTrackingPengadaan(freshDoc);
+        }
+        if (CURRENT_SCOPE === 'data_stok') {
+            return sinkronkanDataStok(freshDoc);
         }
         if (CURRENT_SCOPE === 'cabang') {
             return sinkronkanCabang(freshDoc);
@@ -302,6 +344,9 @@
             const parser = new DOMParser();
             const freshDoc = parser.parseFromString(htmlText, 'text/html');
             const applied = terapkanPembaruanHalaman(freshDoc);
+            if (typeof window.__reapplyAdminPermissions === 'function') {
+                window.__reapplyAdminPermissions();
+            }
             pendingSync = !applied;
         } catch (e) {
         } finally {
@@ -345,6 +390,18 @@
             if (typeof data.notif_count === 'number' && data.notif_count !== lastNotifCount) {
                 lastNotifCount = data.notif_count;
                 perbaruiBadgeSidebar(data.notif_count);
+            }
+
+            if (data.pengajuan_pending && typeof window.perbaruiBadgePengajuanSidebar === 'function') {
+                window.perbaruiBadgePengajuanSidebar(data.pengajuan_pending);
+            }
+
+            if (data.kendaraan_due && typeof window.perbaruiTopbarKendaraanDue === 'function') {
+                window.perbaruiTopbarKendaraanDue(data.kendaraan_due);
+            }
+
+            if (data.permissions && typeof window.__applyRealtimePermissions === 'function') {
+                window.__applyRealtimePermissions(data.permissions, data.perm_updated_at || 0);
             }
 
             if (lastKnownVersion === null) {

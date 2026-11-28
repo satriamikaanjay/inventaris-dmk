@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,
             MasterAdminSeeder::class,
             MasterDataSeeder::class,
+            DataStokSeeder::class,
         ]);
     }
 }

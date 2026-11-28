@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class DetailAset extends Model
 {
@@ -58,6 +59,7 @@ class DetailAset extends Model
         'nilai_jual',
         'no_berita_acara',
         'lampiran',
+        'foto_barang',
     ];
 
     public function item()
@@ -73,6 +75,31 @@ class DetailAset extends Model
     public function cabang()
     {
         return $this->belongsTo(Cabang::class, 'cabang_id');
+    }
+
+    /**
+     * Atur ukuran & margin QR Code hanya dari codingan di sini (tidak bisa diubah dari frontend).
+     */
+    // [KUIZ-QR] MODEL: Konstanta ukuran default QR Code (300x300 px) & margin (1) agar konsisten di semua label cetak
+    public const QR_SIZE = 300;
+    public const QR_MARGIN = 1;
+
+    // [KUIZ-QR] MODEL ACCESSOR ($aset->kode_barang): Mengambil nilai kode_aset sebagai teks payload yang ditanam ke dalam QR Code (di-uppercase)
+    public function getKodeBarangAttribute(): string
+    {
+        $kode = $this->attributes['kode_barang'] ?? $this->attributes['kode_aset'] ?? '';
+        $clean = strtoupper(trim((string) $kode));
+        return $clean !== '' ? $clean : '0000';
+    }
+
+    // [KUIZ-QR] MESIN GENERATOR QR: Menggunakan library SimpleSoftwareIO\QrCode (format SVG vektor agar tajam saat dicetak & ringan tanpa ekstensi Imagick)
+    public function qrSvg(int $size = self::QR_SIZE,
+                          int $margin = self::QR_MARGIN): string
+    {
+        return (string) QrCode::format('svg')
+            ->margin($margin)
+            ->size($size)
+            ->generate($this->kode_barang);
     }
 
     protected static function booted(): void
@@ -218,9 +245,15 @@ class DetailAset extends Model
         return DB::transaction(function () use ($idsBersih) {
             $inst = new static();
             $pk = $inst->getKeyName();
-            $rows = static::query()
-                ->whereIn($pk, $idsBersih)
-                ->get([$pk, 'kode_aset', 'item_id', 'kategori_id', 'cabang_id', 'Ruangan']);
+            $rows = collect();
+            foreach (array_chunk($idsBersih, 1000) as $chunkIds) {
+                $chunkRows = static::query()
+                    ->whereIn($pk, $chunkIds)
+                    ->get([$pk, 'kode_aset', 'item_id', 'kategori_id', 'cabang_id', 'Ruangan']);
+                if ($chunkRows->isNotEmpty()) {
+                    $rows = $rows->concat($chunkRows);
+                }
+            }
 
             if ($rows->isEmpty()) {
                 return [
@@ -254,7 +287,10 @@ class DetailAset extends Model
                 $kelompok[$kunci] = [$row->item_id, $row->kategori_id, $row->cabang_id];
             }
 
-            $deletedCount = static::query()->whereIn($pk, $rows->pluck($pk)->all())->delete();
+            $deletedCount = 0;
+            foreach (array_chunk($rows->pluck($pk)->all(), 1000) as $chunkDeleteIds) {
+                $deletedCount += static::query()->whereIn($pk, $chunkDeleteIds)->delete();
+            }
 
             foreach ($kelompok as $grp) {
                 self::sinkronkanUnitKelompok($grp[0], $grp[1], $grp[2]);
@@ -269,6 +305,89 @@ class DetailAset extends Model
                 'cleanup' => $cleanup,
             ];
         });
+    }
+
+    /**
+     * Query daftar DetailAset sesuai parameter search, filter_tipe, dan sort dari halaman Data Aset.
+     */
+    public static function queryTerfilter(?string $search = null, ?string $filterTipe = null, ?string $sort = null)
+    {
+        $query = static::with(['item', 'kategori', 'cabang'])
+            ->orderBy('aset_id', $sort === 'terlama' ? 'asc' : 'desc');
+
+        $searchTrim = trim((string) ($search ?? ''));
+        if ($searchTrim !== '') {
+            $query->where(function ($q) use ($searchTrim) {
+                $q->where('kode_aset', 'like', "%{$searchTrim}%")
+                  ->orWhere('merk', 'like', "%{$searchTrim}%")
+                  ->orWhere('nomor_seri', 'like', "%{$searchTrim}%")
+                  ->orWhere('Ruangan', 'like', "%{$searchTrim}%")
+                  ->orWhere('lokasi_saat_ini', 'like', "%{$searchTrim}%")
+                  ->orWhere('penanggung_jawab', 'like', "%{$searchTrim}%")
+                  ->orWhere('status_aset', 'like', "%{$searchTrim}%")
+                  ->orWhereHas('item', function ($qItem) use ($searchTrim) {
+                      $qItem->where('nama_aset', 'like', "%{$searchTrim}%");
+                  })
+                  ->orWhereHas('kategori', function ($qKat) use ($searchTrim) {
+                      $qKat->where('nama_kategori', 'like', "%{$searchTrim}%");
+                  })
+                  ->orWhereHas('cabang', function ($qCab) use ($searchTrim) {
+                      $qCab->where('nama_cabang', 'like', "%{$searchTrim}%");
+                  });
+            });
+        }
+
+        $tipeTrim = trim((string) ($filterTipe ?? ''));
+        if ($tipeTrim !== '' && strcasecmp($tipeTrim, 'Semua') !== 0) {
+            if (strcasecmp($tipeTrim, 'Tidak Ada') === 0) {
+                $query->where(function ($q) {
+                    $q->whereNull('status_berjalan')
+                      ->orWhere('status_berjalan', '')
+                      ->orWhere('status_berjalan', 'Tidak Ada');
+                });
+            } else {
+                $query->whereRaw('LOWER(TRIM(status_berjalan)) = ?', [mb_strtolower($tipeTrim, 'UTF-8')]);
+            }
+        }
+
+        return $query;
+    }
+
+    /**
+     * Mengambil daftar ID DetailAset yang akan dihapus untuk mode centang biasa maupun centang semua halaman.
+     *
+     * @return array<int, string>
+     */
+    public static function resolveIdsUntukBulkDelete(
+        array $ids = [],
+        bool $selectAll = false,
+        array $excludedIds = [],
+        ?string $search = null,
+        ?string $filterTipe = null
+    ): array {
+        if ($selectAll) {
+            $inst = new static();
+            $pk = $inst->getKeyName();
+            $query = self::queryTerfilter($search, $filterTipe);
+
+            $excludedNorm = array_values(array_filter(array_map(
+                fn ($v) => trim((string) $v),
+                $excludedIds
+            ), fn (string $v) => $v !== ''));
+
+            if (!empty($excludedNorm)) {
+                foreach (array_chunk($excludedNorm, 1000) as $chunkExcl) {
+                    $query->whereNotIn($pk, $chunkExcl);
+                }
+            }
+
+            return $query->pluck($pk)->map(fn ($v) => (string) $v)->all();
+        }
+
+        return array_values(array_filter(array_map(
+            fn ($v) => trim((string) $v),
+            $ids
+        ), fn (string $v) => $v !== ''));
     }
 
     /**

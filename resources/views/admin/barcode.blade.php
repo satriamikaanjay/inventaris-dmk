@@ -6,8 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Barcode Aset - Admin</title>
-    <link rel="icon" type="image/png" href="{{ asset('logo.png') }}">
-    <link rel="shortcut icon" type="image/png" href="{{ asset('logo.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('dmklogo.png') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('dmklogo.png') }}">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
 
     <style>
@@ -138,13 +138,13 @@
         .modal-backdrop.show { opacity: 1; visibility: visible; }
 
         .modal-container {
-            background: #fff; width: 400px; border-radius: 16px; padding: 25px; text-align: center;
+            background: #fff; width: 420px; max-width: 92vw; border-radius: 16px; padding: 25px; text-align: center;
             transform: scale(0.95); transition: all 0.3s; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
         }
         .modal-backdrop.show .modal-container { transform: scale(1); }
 
-        .qr-box { margin: 20px auto; padding: 15px; border: 2px dashed #cbd5e1; border-radius: 12px; display: inline-block; background: #f8fafc; }
-        .qr-box img { width: 200px; height: 200px; display: block; }
+        .qr-box { margin: 18px auto; padding: 16px; border: 2px dashed #cbd5e1; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: #f8fafc; }
+        .qr-box img { width: 220px; height: 220px; display: block; object-fit: contain; }
 
         .qr-info { margin-top: 15px; font-size: 13px; color: #475569; font-weight: 600; }
         .btn-close { background: #e2e8f0; color: #1e293b; border: none; padding: 8px 20px; border-radius: 8px; font-weight: 600; cursor: pointer; margin-top: 20px; width: 100%; }
@@ -294,7 +294,7 @@
                     <p>Pusat pembuatan dan cetak label QR Code aset fisik.</p>
                 </div>
 
-                <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; align-items: center;">
                     <button type="button" class="btn-qr btn-generate-semua-qr" style="background: var(--secondary-color); padding: 10px 18px;" onclick="prosesGenerateSemua()">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"></path><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 8v6h6"></path></svg>
                         Generate Semua
@@ -330,7 +330,7 @@
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                                 <circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                             </svg>
-                            <span>Cari QR</span>
+                            <span>Cari Barcode</span>
                         </button>
 
                         @if(request('search') || (request('filter_tipe') && request('filter_tipe') != 'Semua'))
@@ -362,7 +362,7 @@
             <input type="hidden" id="json-katalog-semua-qr" value="{{ json_encode($katalogSemuaQr ?? []) }}">
 
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px dashed var(--border-color);">
-                <h3 style="font-size: 16px; color: var(--primary-color); margin: 0;">Galeri Label QR Aset Fisik</h3>
+                <h3 style="font-size: 16px; color: var(--primary-color); margin: 0;">Galeri Label QR Code Aset Fisik</h3>
                 <span id="info-hasil-search-global" style="display: none; font-size: 12.5px; font-weight: 700; color: var(--primary-color); background: #eff6ff; border: 1px solid #bfdbfe; padding: 5px 12px; border-radius: 999px;"></span>
             </div>
 
@@ -411,6 +411,7 @@
                     <div class="card-footer">
                         @if(!empty($detail->qr_attr['has_qr']))
                             <button type="button" class="btn-qr btn-lihat-qr" style="background: var(--secondary-color);"
+                                data-id="{{ $detail->aset_id }}"
                                 data-url="{{ $detail->qr_attr['url_qr'] ?? '' }}"
                                 data-kode="{{ $detail->qr_attr['kode_aset'] ?? '' }}"
                                 data-seri="{{ $detail->qr_attr['nomor_seri'] ?? '' }}"
@@ -421,13 +422,13 @@
                             </button>
 
                             @if(!empty($detail->qr_attr['up_to_date']))
-                                <button type="button" class="btn-qr" style="background: #cbd5e1; color: #64748b; cursor: not-allowed; box-shadow: none;" disabled title="QR sudah versi terbaru">
+                                <button type="button" class="btn-qr" style="background: #cbd5e1; color: #64748b; cursor: not-allowed; box-shadow: none;" disabled title="QR Code sudah versi terbaru">
                                     Update QR
                                 </button>
                             @else
                                 <button type="button" class="btn-qr" style="background: #f59e0b;"
                                     data-id="{{ $detail->aset_id }}"
-                                    onclick="prosesBuatQR(this.dataset.id, this)" title="Data berubah, klik untuk memperbarui QR">
+                                    onclick="prosesBuatQR(this.dataset.id, this)" title="Data berubah, klik untuk memperbarui QR Code">
                                     Update QR
                                 </button>
                             @endif
@@ -442,7 +443,7 @@
                 </div>
                 @empty
                 <div style="grid-column: 1 / -1; text-align: center; color: var(--text-muted); padding: 50px; background: #fff; border-radius: 16px; border: 2px dashed #cbd5e1;">
-                    <p style="font-size: 15px; font-weight: 600;">Belum ada data fisik aset untuk dibuatkan QR Code.</p>
+                    <p style="font-size: 15px; font-weight: 600;">Belum ada data fisik aset untuk dibuatkan Barcode.</p>
                 </div>
                 @endforelse
             </div>
@@ -454,24 +455,26 @@
         </div>
     </main>
 
-    <div class="modal-backdrop" id="modalQR">
+    <div class="modal-backdrop" id="modalQR" onclick="if (event.target === this) tutupModalQR();">
         <div class="modal-container">
-            <h3 style="color: var(--primary-color); font-size: 18px; margin-bottom: 5px;">Generate QR Code</h3>
+            <h3 style="color: var(--primary-color); font-size: 18px; margin-bottom: 4px;">Label QR Code Aset</h3>
             <p id="qr-nama-aset" style="font-size: 13px; color: var(--text-muted);"></p>
 
             <div class="qr-box">
-                <img id="qr-image" src="" alt="Loading QR...">
+                <img id="qr-image-preview" src="" alt="QR Code Aset">
             </div>
 
             <div class="qr-info">
-                <div id="qr-teks-kode" style="color: var(--primary-color); font-size: 16px;"></div>
-                <div id="qr-teks-seri" style="font-weight: 400; margin-top: 4px;"></div>
+                <div id="qr-teks-kode" style="color: var(--primary-color); font-size: 16px; letter-spacing: 0.8px;"></div>
+                <div id="qr-teks-seri" style="font-weight: 500; margin-top: 4px; font-size: 12px;"></div>
             </div>
 
-            <div style="display: flex; gap: 10px; margin-top: 20px;">
-                <button type="button" class="btn-close" onclick="tutupModalQR()" style="margin-top: 0; flex: 1;">Tutup</button>
-
-                <button type="button" id="btn-download-qr-single" onclick="downloadQRSingleAsJPG()" class="btn-qr" style="margin-top: 0; flex: 1; padding: 10px; font-size: 14px;">
+            <div style="display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap;">
+                <button type="button" class="btn-close" onclick="tutupModalQR()" style="margin-top: 0; flex: 1; min-width: 90px;">Tutup</button>
+                <button type="button" onclick="cetakBarcodeSingle()" class="btn-qr" style="margin-top: 0; flex: 1; min-width: 110px; padding: 10px; font-size: 13px; background: #0f766e;">
+                    Cetak Label
+                </button>
+                <button type="button" id="btn-download-qr-single" onclick="downloadQRSingleAsJPG()" class="btn-qr" style="margin-top: 0; flex: 1; min-width: 120px; padding: 10px; font-size: 13px;">
                     Download JPG
                 </button>
             </div>
@@ -482,7 +485,7 @@
         <div class="modal-container" style="width: 350px; padding: 40px 20px; text-align: center;">
             <div class="spinner-btn" style="width: 50px; height: 50px; border-width: 4px; border-color: rgba(26, 79, 145, 0.2); border-top-color: var(--primary-color); margin-bottom: 20px;"></div>
             <h3 style="color: var(--primary-color); font-size: 18px; margin-bottom: 10px;">Sedang Memproses...</h3>
-            <p style="font-size: 13px; color: var(--text-muted); line-height: 1.5;">Sistem sedang membuat dan mencocokkan ratusan data QR Code di *background*.<br>Mohon jangan tutup halaman ini.</p>
+            <p style="font-size: 13px; color: var(--text-muted); line-height: 1.5;">Sistem sedang membuat label QR Code secara massal.<br>Mohon jangan tutup halaman ini.</p>
         </div>
     </div>
 
@@ -491,60 +494,172 @@
         document.querySelectorAll('[data-border-top]').forEach(function(el) { el.style.borderTop = '5px solid ' + el.getAttribute('data-border-top'); });
         let currentQrUrl = '';
         let currentQrFilename = '';
+        let currentAsetId = null;
+        let currentTriggerBtn = null;
+        const BARCODE_ROUTE_PREFIX = "{{ \App\Support\RolePermission::isMasterAdmin(Auth::user()->role ?? null) ? '/masteradmin' : '/admin' }}";
         const csrfTokenBarcode = (document.querySelector('meta[name="csrf-token"]') && document.querySelector('meta[name="csrf-token"]').getAttribute('content')) || '';
 
-        function prosesBuatQR(idAset, btnElement) {
-            let originalText = btnElement.innerText;
-            btnElement.innerText = 'Memproses...';
-            btnElement.disabled = true;
+        function escAttrBarcode(str) {
+            return String(str === null || str === undefined ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
 
-            fetch(`/admin/generate-qr/${idAset}`, {
+        // [KUIZ-QR] FRONTEND ADMIN AJAX GENERATE QR: Request POST ke /admin/generate-qr/{id} -> AdminBarcodeController@generateSingleQr, lalu update DOM kartu secara real-time
+        window.prosesBuatQR = async function prosesBuatQR(idAset, btnElement) {
+            const targetId = idAset || (btnElement && btnElement.getAttribute('data-id'));
+            if (!targetId) {
+                alert('ID Aset tidak valid.');
+                return;
+            }
+            const originalText = btnElement ? btnElement.innerText : 'Buat Label QR Baru';
+            if (btnElement) {
+                btnElement.innerText = 'Memproses...';
+                btnElement.disabled = true;
+            }
+            document.body.classList.add('is-updating-global');
+
+            try {
+                const res = await fetch(`${BARCODE_ROUTE_PREFIX}/generate-qr/${encodeURIComponent(targetId)}`, {
                     method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': csrfTokenBarcode, 'Accept': 'application/json' }
-                })
-                .then(res => res.json())
-                .then(data => {
-                    if (data.success) { location.reload(); }
-                    else { alert(data.message); btnElement.innerText = originalText; btnElement.disabled = false; }
-                })
-                .catch(err => {
-                    alert('Terjadi kesalahan fatal pada jaringan/server.');
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfTokenBarcode,
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({})
+                });
+
+                let data = null;
+                try {
+                    data = await res.json();
+                } catch (parseErr) {
+                    data = null;
+                }
+
+                if (res.ok && data && data.success) {
+                    const cardEl = btnElement ? btnElement.closest('.asset-card') : null;
+                    const footerEl = btnElement ? btnElement.closest('.card-footer') : null;
+                    const namaAset = data.nama || (cardEl?.querySelector('.card-title')?.innerText || 'Aset');
+                    const infoVals = cardEl ? cardEl.querySelectorAll('.info-row .info-value') : [];
+                    const kodeAset = data.kode_aset || (infoVals[0]?.innerText || '-');
+                    const nomorSeri = data.nomor_seri || (infoVals[1]?.innerText || '-');
+                    const urlQr = data.url_qr || '';
+                    const fileQr = data.file_qr || ('qr_aset_' + targetId + '.svg');
+
+                    if (footerEl) {
+                        footerEl.innerHTML =
+                            '<button type="button" class="btn-qr btn-lihat-qr" style="background: var(--secondary-color);"' +
+                            ' data-id="' + escAttrBarcode(targetId) + '"' +
+                            ' data-url="' + escAttrBarcode(urlQr) + '"' +
+                            ' data-kode="' + escAttrBarcode(kodeAset) + '"' +
+                            ' data-seri="' + escAttrBarcode(nomorSeri) + '"' +
+                            ' data-nama="' + escAttrBarcode(namaAset) + '"' +
+                            ' data-file="' + escAttrBarcode(fileQr) + '"' +
+                            ' onclick="bukaModalQRDariTombol(this)">Lihat QR</button>' +
+                            '<button type="button" class="btn-qr" style="background: #cbd5e1; color: #64748b; cursor: not-allowed; box-shadow: none;" disabled title="QR Code sudah versi terbaru">Update QR</button>';
+                    }
+
+                    if (typeof window.__tandaiKartuBarcodeTerbuat === 'function') {
+                        window.__tandaiKartuBarcodeTerbuat(targetId, {
+                            url_qr: urlQr,
+                            file_qr: fileQr
+                        });
+                    }
+
+                    const btnLihatBaru = footerEl ? footerEl.querySelector('.btn-lihat-qr') : null;
+                    currentTriggerBtn = btnLihatBaru;
+                    bukaModalQR(urlQr, kodeAset, nomorSeri, namaAset, fileQr, targetId);
+                } else {
+                    const errMsg = (data && data.message) ? data.message : ('Gagal membuat label QR Code (HTTP ' + res.status + ').');
+                    alert(errMsg);
+                    if (btnElement) {
+                        btnElement.innerText = originalText;
+                        btnElement.disabled = false;
+                    }
+                }
+            } catch (err) {
+                alert('Terjadi kesalahan jaringan/server saat membuat label QR Code.');
+                if (btnElement) {
                     btnElement.innerText = originalText;
                     btnElement.disabled = false;
-                });
-        }
+                }
+            } finally {
+                document.body.classList.remove('is-updating-global');
+            }
+        };
 
         function bukaModalQRDariTombol(btnEl) {
             if (!btnEl) return;
+            currentTriggerBtn = btnEl;
             bukaModalQR(
                 btnEl.getAttribute('data-url') || '',
                 btnEl.getAttribute('data-kode') || '',
                 btnEl.getAttribute('data-seri') || '',
                 btnEl.getAttribute('data-nama') || 'Aset',
-                btnEl.getAttribute('data-file') || ''
+                btnEl.getAttribute('data-file') || '',
+                btnEl.getAttribute('data-id') || null
             );
         }
 
-        function bukaModalQR(qrUrl, kodeAset, nomorSeri, namaAset, namaFile) {
+        function bukaModalQR(qrUrl, kodeAset, nomorSeri, namaAset, namaFile, asetId) {
             let modal = document.getElementById('modalQR');
-            let finalUrl = qrUrl + '?v=' + new Date().getTime();
+            let finalUrl = qrUrl + (qrUrl ? ('?v=' + new Date().getTime()) : '');
 
             currentQrUrl = finalUrl;
-            currentQrFilename = namaFile;
+            currentQrFilename = namaFile || ('qr_aset_' + kodeAset + '.svg');
+            currentAsetId = asetId || null;
 
-            document.getElementById('qr-image').src = finalUrl;
+            const imgPreview = document.getElementById('qr-image-preview');
+            if (imgPreview) {
+                imgPreview.src = finalUrl;
+            }
+
             document.getElementById('qr-nama-aset').innerText = namaAset;
             document.getElementById('qr-teks-kode').innerText = kodeAset;
-            document.getElementById('qr-teks-seri').innerText = nomorSeri;
+            document.getElementById('qr-teks-seri').innerText = nomorSeri && nomorSeri !== '-' ? ('Seri: ' + nomorSeri) : '';
 
             modal.classList.add('show');
         }
 
-        function tutupModalQR() {
-            document.getElementById('modalQR').classList.remove('show');
-            document.getElementById('qr-image').src = '';
+        function cetakBarcodeSingle() {
+            const nama = document.getElementById('qr-nama-aset')?.innerText || '';
+            const kode = document.getElementById('qr-teks-kode')?.innerText || '';
+            if (!currentQrUrl) return;
+            const win = window.open('', '_blank', 'width=560,height=560');
+            if (!win) {
+                alert('Popup diblokir browser. Izinkan popup untuk mencetak QR Code.');
+                return;
+            }
+            win.document.write(`<!DOCTYPE html><html><head><title>Cetak QR ${kode}</title>
+                <style>
+                    body { font-family: Arial, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; background: #fff; }
+                    .label-box { border: 1px dashed #94a3b8; padding: 24px 28px; text-align: center; border-radius: 12px; }
+                    .nama { font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 12px; }
+                    .kode { font-size: 16px; font-weight: 800; color: #1a4f91; margin-top: 12px; letter-spacing: 0.8px; }
+                    img { width: 220px; height: 220px; display: block; margin: 0 auto; }
+                    @media print { .label-box { border: none; } }
+                </style><\/head><body>
+                <div class="label-box">
+                    <div class="nama">${escAttrBarcode(nama)}</div>
+                    <img src="${escAttrBarcode(currentQrUrl)}" alt="QR Code">
+                    <div class="kode">${escAttrBarcode(kode)}</div>
+                </div>
+                <script>window.onload = function(){ window.print(); };<\/script>
+                <\/body></html>`);
+            win.document.close();
         }
 
+        function tutupModalQR() {
+            document.getElementById('modalQR').classList.remove('show');
+        }
+
+        // [KUIZ-QR] FRONTEND ADMIN KONVERSI SVG -> JPG: Render QR SVG + teks label ke HTML5 Canvas, lalu unduh otomatis sebagai file .jpg
         function downloadQRSingleAsJPG() {
             let btn = document.getElementById('btn-download-qr-single');
             let originalText = btn.innerText;
@@ -556,28 +671,36 @@
             img.onerror = function() {
                 btn.innerText = originalText;
                 btn.disabled = false;
-                alert("Gagal memuat gambar QR Code untuk diunduh.");
+                alert("Gagal memuat gambar Barcode untuk diunduh.");
             };
             img.onload = function() {
                 let canvas = document.createElement("canvas");
-                let pad = 30;
-                canvas.width = img.width + (pad * 2);
-                canvas.height = img.height + (pad * 2) + 60;
+                let qrSize = 300;
+                let pad = 40;
+                canvas.width = qrSize + (pad * 2);
+                canvas.height = qrSize + (pad * 2) + 84;
                 let ctx = canvas.getContext("2d");
 
                 ctx.fillStyle = "#ffffff";
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-                ctx.drawImage(img, pad, pad);
+                ctx.fillStyle = "#0f172a";
+                ctx.font = "bold 16px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText(document.getElementById('qr-nama-aset').innerText, canvas.width / 2, 26);
+
+                ctx.drawImage(img, pad, pad + 10, qrSize, qrSize);
 
                 ctx.fillStyle = "#1a4f91";
                 ctx.font = "bold 20px Arial";
-                ctx.textAlign = "center";
-                ctx.fillText(document.getElementById('qr-teks-kode').innerText, canvas.width/2, img.height + pad + 30);
+                ctx.fillText(document.getElementById('qr-teks-kode').innerText, canvas.width / 2, pad + 10 + qrSize + 32);
 
-                ctx.fillStyle = "#475569";
-                ctx.font = "16px Arial";
-                ctx.fillText(document.getElementById('qr-teks-seri').innerText, canvas.width/2, img.height + pad + 55);
+                const seriText = document.getElementById('qr-teks-seri').innerText;
+                if (seriText) {
+                    ctx.fillStyle = "#475569";
+                    ctx.font = "14px Arial";
+                    ctx.fillText(seriText, canvas.width / 2, pad + 10 + qrSize + 56);
+                }
 
                 let link = document.createElement("a");
                 link.download = currentQrFilename.replace('.svg', '.jpg');
@@ -596,7 +719,7 @@
             let visibleQrs = Array.from(qrElements).filter(el => el.closest('.asset-card').style.display !== 'none');
 
             if (visibleQrs.length === 0) {
-                alert("Belum ada QR Code yang bisa dicetak pada filter saat ini.");
+                alert("Belum ada label Barcode yang bisa diunduh pada filter saat ini.");
                 return;
             }
 
@@ -612,9 +735,7 @@
             let rows = Math.ceil(visibleQrs.length / cols);
 
             let canvas = document.createElement("canvas");
-
             canvas.width = (cols * itemWidth) + (padding * (cols + 1));
-
             canvas.height = (rows * itemHeight) + (padding * (rows + 1)) + 100;
 
             let ctx = canvas.getContext("2d");
@@ -622,9 +743,9 @@
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             ctx.fillStyle = "#1a4f91";
-            ctx.font = "bold 35px Arial";
+            ctx.font = "bold 34px Arial";
             ctx.textAlign = "center";
-            ctx.fillText("DAFTAR BARCODE ASET INVENTARIS", canvas.width / 2, 70);
+            ctx.fillText("DAFTAR QR CODE ASET INVENTARIS", canvas.width / 2, 68);
 
             let processedCount = 0;
             let loadedCount = 0;
@@ -660,18 +781,23 @@
                     ctx.lineWidth = 2;
                     ctx.strokeRect(x, y, itemWidth, itemHeight);
 
-                    ctx.drawImage(img, x + 30, y + 20, 200, 200);
+                    ctx.fillStyle = "#0f172a";
+                    ctx.textAlign = "center";
+                    ctx.font = "bold 14px Arial";
+                    ctx.fillText((el.getAttribute('data-nama') || 'Aset').slice(0, 26), x + (itemWidth / 2), y + 26);
+
+                    ctx.drawImage(img, x + 35, y + 40, 190, 190);
 
                     ctx.fillStyle = "#1a4f91";
-                    ctx.textAlign = "center";
                     ctx.font = "bold 16px Arial";
-                    ctx.fillText(el.getAttribute('data-kode'), x + (itemWidth / 2), y + 255);
+                    ctx.fillText(el.getAttribute('data-kode') || '-', x + (itemWidth / 2), y + 258);
 
-                    ctx.fillStyle = "#475569";
-                    ctx.font = "14px Arial";
-                    ctx.fillText(el.getAttribute('data-nama'), x + (itemWidth / 2), y + 280);
-                    ctx.font = "13px Arial";
-                    ctx.fillText(el.getAttribute('data-seri'), x + (itemWidth / 2), y + 300);
+                    const seri = el.getAttribute('data-seri');
+                    if (seri && seri !== '-') {
+                        ctx.fillStyle = "#475569";
+                        ctx.font = "12px Arial";
+                        ctx.fillText(seri, x + (itemWidth / 2), y + 282);
+                    }
 
                     loadedCount++;
                     processedCount++;
@@ -691,28 +817,30 @@
                     ctx.fillStyle = "#dc2626";
                     ctx.textAlign = "center";
                     ctx.font = "bold 14px Arial";
-                    ctx.fillText("QR Gagal Dimuat", x + (itemWidth / 2), y + 125);
+                    ctx.fillText("Barcode Gagal Dimuat", x + (itemWidth / 2), y + 100);
 
                     ctx.fillStyle = "#1a4f91";
                     ctx.font = "bold 16px Arial";
-                    ctx.fillText(el.getAttribute('data-kode'), x + (itemWidth / 2), y + 255);
+                    ctx.fillText(el.getAttribute('data-kode') || '-', x + (itemWidth / 2), y + 178);
 
                     processedCount++;
                     finalizeBulkDownload();
                 };
 
-                img.src = el.getAttribute('data-url');
+                img.src = el.getAttribute('data-url') + '?v=' + Date.now();
             });
         }
 
         function prosesGenerateSemua() {
-            if(!confirm('Apakah Anda yakin ingin memproses/update seluruh QR Code yang belum terbuat? Ini mungkin memakan waktu beberapa detik.')) return;
+            if(!confirm('Buat seluruh label QR Code yang belum terbuat?')) return;
 
             document.getElementById('modalLoadingGenerate').classList.add('show');
 
-            fetch(`/admin/generate-qr-all`, {
+            fetch(`${BARCODE_ROUTE_PREFIX}/generate-qr-all`, {
                 method: 'POST',
-                headers: { 'X-CSRF-TOKEN': csrfTokenBarcode, 'Accept': 'application/json' }
+                credentials: 'same-origin',
+                headers: { 'X-CSRF-TOKEN': csrfTokenBarcode, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json', 'Content-Type': 'application/json' },
+                body: JSON.stringify({ force: false })
             })
             .then(res => res.json())
             .then(data => {
@@ -731,16 +859,18 @@
         }
 
         function prosesUpdateSemua() {
-            if(!confirm('Apakah Anda yakin ingin mengecek dan memperbarui seluruh QR Code yang usang/berubah? Ini mungkin memakan waktu.')) return;
+            if(!confirm('Perbarui seluruh label QR Code aset?')) return;
 
             let loadingModal = document.getElementById('modalLoadingGenerate');
             loadingModal.querySelector('h3').innerText = 'Memperbarui QR Code...';
-            loadingModal.querySelector('p').innerText = 'Sistem sedang memindai aset yang berubah dan memperbarui QR Code.';
+            loadingModal.querySelector('p').innerText = 'Sistem sedang memperbarui seluruh label QR Code aset.';
             loadingModal.classList.add('show');
 
-            fetch(`/admin/generate-qr-all`, {
+            fetch(`${BARCODE_ROUTE_PREFIX}/generate-qr-all`, {
                 method: 'POST',
-                headers: { 'X-CSRF-TOKEN': csrfTokenBarcode, 'Accept': 'application/json' }
+                credentials: 'same-origin',
+                headers: { 'X-CSRF-TOKEN': csrfTokenBarcode, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json', 'Content-Type': 'application/json' },
+                body: JSON.stringify({ force: true })
             })
             .then(res => res.json())
             .then(data => {
@@ -827,10 +957,11 @@
                     let footerHtml = '';
                     if (item.has_qr) {
                         const btnUpdate = item.up_to_date
-                            ? '\x3cbutton type="button" class="btn-qr" style="background: #cbd5e1; color: #64748b; cursor: not-allowed; box-shadow: none;" disabled title="QR sudah versi terbaru"\x3eUpdate QR\x3c/button\x3e'
-                            : '\x3cbutton type="button" class="btn-qr" style="background: #f59e0b;" data-id="' + escHtml(item.id) + '" onclick="prosesBuatQR(this.dataset.id, this)" title="Data berubah, klik untuk memperbarui QR"\x3eUpdate QR\x3c/button\x3e';
+                            ? '\x3cbutton type="button" class="btn-qr" style="background: #cbd5e1; color: #64748b; cursor: not-allowed; box-shadow: none;" disabled title="QR Code sudah versi terbaru"\x3eUpdate QR\x3c/button\x3e'
+                            : '\x3cbutton type="button" class="btn-qr" style="background: #f59e0b;" data-id="' + escHtml(item.id) + '" onclick="prosesBuatQR(this.dataset.id, this)" title="Data berubah, klik untuk memperbarui QR Code"\x3eUpdate QR\x3c/button\x3e';
                         footerHtml =
                             '\x3cbutton type="button" class="btn-qr btn-lihat-qr" style="background: var(--secondary-color);"' +
+                            ' data-id="' + escHtml(item.id) + '"' +
                             ' data-url="' + escHtml(item.url_qr) + '"' +
                             ' data-kode="' + escHtml(item.kode_aset) + '"' +
                             ' data-seri="' + escHtml(item.nomor_seri) + '"' +
@@ -910,6 +1041,21 @@
                     }
                 }
 
+                window.__tandaiKartuBarcodeTerbuat = function (idAset, infoBaru) {
+                    const numId = String(idAset);
+                    katalogGlobal.forEach(function (it) {
+                        if (String(it.id) === numId) {
+                            it.has_qr = true;
+                            it.up_to_date = true;
+                            if (infoBaru && infoBaru.url_qr) it.url_qr = infoBaru.url_qr;
+                            if (infoBaru && infoBaru.file_qr) it.file_qr = infoBaru.file_qr;
+                        }
+                    });
+                    if ((inputSearch.value || '').trim() === '') {
+                        htmlGridAwal = gridEl.innerHTML;
+                    }
+                };
+
                 window.__refreshBarcodeLive = function (freshDoc) {
                     if (!freshDoc) return false;
                     const modalQr = document.getElementById('modalQR');
@@ -971,7 +1117,6 @@
             });
         })();
     </script>
-
 </body>
 
 </html>

@@ -1,0 +1,1854 @@
+@php
+    $__cekRolePengajuanMaster = \Illuminate\Support\Facades\Auth::check()
+        ? strtolower(str_replace(' ', '_', trim((string) (\Illuminate\Support\Facades\Auth::user()->role ?? ''))))
+        : '';
+
+    if ($__cekRolePengajuanMaster !== 'master_admin' && $__cekRolePengajuanMaster !== 'masteradmin') {
+        $targetAdminUrl = \Illuminate\Support\Facades\Route::has('admin.pengajuan.index')
+            ? route('admin.pengajuan.index', request()->query())
+            : url('/admin/pengajuan');
+        header('Location: ' . $targetAdminUrl);
+        exit;
+    }
+
+    session(['active_sidebar_panel' => 'masteradmin']);
+
+    \App\Http\Controllers\AdminPengajuanController::pastikanTabelTersedia();
+
+    if (!isset($pengajuanList)) {
+        try {
+            $pengajuanList = \Illuminate\Support\Facades\Schema::hasTable('pengajuan_asets')
+                ? \Illuminate\Support\Facades\DB::table('pengajuan_asets')->orderByDesc('id')->get()
+                : collect();
+        } catch (\Throwable $e) {
+            $pengajuanList = collect();
+        }
+    }
+
+    $semuaItemFormatted = $pengajuanList->map(function ($r) {
+        return \App\Http\Controllers\AdminPengajuanController::formatRowUntukWeb($r);
+    })->values();
+
+    $daftarJenisAset = ['perpindahan', 'peleburan', 'servis', 'lainnya_aset'];
+    $daftarJenisStok = ['permintaan', 'lainnya_stok'];
+    $daftarJenisValid = array_merge($daftarJenisAset, $daftarJenisStok);
+    $rawJenisQuery = (string) request()->query('jenis', request()->query('pengajuan', 'perpindahan'));
+    $jenisAktif = \App\Http\Controllers\AdminPengajuanController::normalisasiJenisUntukWeb($rawJenisQuery);
+    if (!in_array($jenisAktif, $daftarJenisValid, true)) {
+        $jenisAktif = 'perpindahan';
+    }
+
+    $labelNamaPengajuan = [
+        'perpindahan'  => 'Pengajuan Perpindahan',
+        'peleburan'    => 'Pengajuan Peleburan',
+        'servis'       => 'Pengajuan Servis',
+        'lainnya_aset' => 'Pengajuan Lainnya',
+        'permintaan'   => 'Pengajuan Permintaan',
+        'lainnya_stok' => 'Pengajuan Lainnya',
+    ];
+
+    $labelJudulSection = [
+        'perpindahan'  => 'Pengajuan Perpindahan (Data Aset)',
+        'peleburan'    => 'Pengajuan Peleburan (Data Aset)',
+        'servis'       => 'Pengajuan Servis (Data Aset)',
+        'lainnya_aset' => 'Pengajuan Lainnya (Data Aset)',
+        'permintaan'   => 'Pengajuan Permintaan (Data Stok)',
+        'lainnya_stok' => 'Pengajuan Lainnya (Data Stok)',
+    ];
+
+    $deskripsiPengajuan = [
+        'perpindahan'  => 'Daftar ajuan perpindahan ruangan/cabang Data Aset dari User. Master Admin dapat memverifikasi dan memantau secara real-time.',
+        'peleburan'    => 'Daftar ajuan peleburan/penghapusan Data Aset rusak berat dari User. Master Admin dapat memverifikasi dan memantau secara real-time.',
+        'servis'       => 'Daftar ajuan servis/perbaikan Data Aset bermasalah dari User. Master Admin dapat memverifikasi dan memantau secara real-time.',
+        'lainnya_aset' => 'Daftar pengajuan lainnya terkait Data Aset dari User. Master Admin dapat mengedit harga kapan saja, termasuk setelah di-ACC.',
+        'permintaan'   => 'Daftar ajuan permintaan barang Data Stok dari User / Cabang. Saat di-ACC, jumlah stok otomatis disesuaikan.',
+        'lainnya_stok' => 'Daftar pengajuan lainnya terkait persediaan Data Stok dari User. Master Admin dapat mengedit harga kapan saja, termasuk setelah di-ACC.',
+    ];
+
+    $pendingPerJenis = [
+        'perpindahan'  => $semuaItemFormatted->where('jenis', 'perpindahan')->where('status', 'Menunggu')->count(),
+        'peleburan'    => $semuaItemFormatted->where('jenis', 'peleburan')->where('status', 'Menunggu')->count(),
+        'servis'       => $semuaItemFormatted->where('jenis', 'servis')->where('status', 'Menunggu')->count(),
+        'lainnya_aset' => $semuaItemFormatted->where('jenis', 'lainnya_aset')->where('status', 'Menunggu')->count(),
+        'permintaan'   => $semuaItemFormatted->where('jenis', 'permintaan')->where('status', 'Menunggu')->count(),
+        'lainnya_stok' => $semuaItemFormatted->where('jenis', 'lainnya_stok')->where('status', 'Menunggu')->count(),
+    ];
+
+    $totalPerJenis = [
+        'perpindahan'  => $semuaItemFormatted->where('jenis', 'perpindahan')->count(),
+        'peleburan'    => $semuaItemFormatted->where('jenis', 'peleburan')->count(),
+        'servis'       => $semuaItemFormatted->where('jenis', 'servis')->count(),
+        'lainnya_aset' => $semuaItemFormatted->where('jenis', 'lainnya_aset')->count(),
+        'permintaan'   => $semuaItemFormatted->where('jenis', 'permintaan')->count(),
+        'lainnya_stok' => $semuaItemFormatted->where('jenis', 'lainnya_stok')->count(),
+    ];
+
+    $itemsKategoriAktif = $semuaItemFormatted->where('jenis', $jenisAktif);
+    $totalSemua = $itemsKategoriAktif->count();
+    $totalMenunggu = $itemsKategoriAktif->where('status', 'Menunggu')->count();
+    $totalDisetujui = $itemsKategoriAktif->whereIn('status', ['Disetujui', 'Selesai'])->count();
+    $totalDitolak = $itemsKategoriAktif->where('status', 'Ditolak')->count();
+
+    $grandTotalSemua = $semuaItemFormatted->count();
+    $grandTotalMenunggu = $semuaItemFormatted->where('status', 'Menunggu')->count();
+    $grandTotalDisetujui = $semuaItemFormatted->whereIn('status', ['Disetujui', 'Selesai'])->count();
+    $grandTotalDitolak = $semuaItemFormatted->where('status', 'Ditolak')->count();
+@endphp
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>Pengajuan Aset &amp; Stok (Master Admin) - Sistem Manajemen Aset</title>
+    <link rel="icon" type="image/png" href="{{ asset('dmklogo.png') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('dmklogo.png') }}">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Coda+Caption:wght@800&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+
+    <style>
+        :root {
+            --primary-color: #1a4f91;
+            --secondary-color: #10b981;
+            --warning-color: #f59e0b;
+            --danger-color: #ef4444;
+            --bg-light: #f8fafc;
+            --text-color: #0f172a;
+            --text-muted: rgba(0, 0, 0, 0.45);
+            --border-color: rgba(0, 0, 0, 0.12);
+            --sidebar-width: 270px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-light);
+            color: var(--text-color);
+            display: flex;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        main {
+            margin-left: var(--sidebar-width);
+            padding: 25px 30px;
+            width: calc(100% - var(--sidebar-width));
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        .main-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 18px 22px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        }
+
+        .header-title h1 {
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--primary-color);
+        }
+
+        .header-title p {
+            font-size: 13px;
+            color: #64748b;
+            font-weight: 500;
+            margin-top: 4px;
+        }
+
+        .live-indicator-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 13px;
+            border-radius: 999px;
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            color: #047857;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .live-indicator-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #10b981;
+            animation: pulseLive 1.4s infinite;
+        }
+
+        @keyframes pulseLive {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.3); opacity: 0.45; }
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 16px;
+            border-radius: 10px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: all 0.2s ease;
+            text-decoration: none;
+        }
+
+        .btn-primary {
+            background: var(--primary-color);
+            color: #ffffff;
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 14px;
+        }
+
+        .kpi-card {
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: 13px;
+            padding: 16px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+        }
+
+        .kpi-label {
+            font-size: 12px;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+
+        .kpi-value {
+            font-size: 24px;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .kpi-sub {
+            font-size: 11.5px;
+            color: #64748b;
+            font-weight: 500;
+        }
+
+        .pengajuan-groups-wrapper {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 14px;
+        }
+
+        .pengajuan-group-card {
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 14px 16px;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .pengajuan-group-card.grup-aset {
+            border-top: 4px solid var(--primary-color);
+        }
+
+        .pengajuan-group-card.grup-stok {
+            border-top: 4px solid var(--secondary-color);
+        }
+
+        .pengajuan-group-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .pengajuan-group-title {
+            font-size: 12px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.45px;
+            color: #1e293b;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .pengajuan-group-sub {
+            font-size: 11px;
+            font-weight: 600;
+            color: #64748b;
+        }
+
+        .pengajuan-top-buttons {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 9px;
+        }
+
+        .pengajuan-top-buttons.cols-2 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .btn-tab-pengajuan {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 13px 14px;
+            border-radius: 12px;
+            border: 1.5px solid #e2e8f0;
+            background: #ffffff;
+            color: #1e293b;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.02);
+            text-align: left;
+            position: relative;
+        }
+
+        .btn-tab-pengajuan:hover {
+            border-color: var(--primary-color);
+            color: var(--primary-color);
+            transform: translateY(-1px);
+        }
+
+        .btn-tab-pengajuan.has-pending:not(.active) {
+            border-color: #ef4444;
+            background: #fff5f5;
+            color: #991b1b;
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.14);
+        }
+
+        .btn-tab-pengajuan.active {
+            background: var(--primary-color);
+            color: #ffffff;
+            border-color: var(--primary-color);
+            box-shadow: 0 6px 14px rgba(26, 79, 145, 0.22);
+        }
+
+        .tab-badge-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 24px;
+            height: 22px;
+            padding: 0 7px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 800;
+            background: #f1f5f9;
+            color: #475569;
+            flex-shrink: 0;
+            transition: all 0.2s ease;
+        }
+
+        .btn-tab-pengajuan.active .tab-badge-count {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+        }
+
+        .tab-badge-count.badge-merah-aktif,
+        .btn-tab-pengajuan.active .tab-badge-count.badge-merah-aktif {
+            background: #ef4444 !important;
+            color: #ffffff !important;
+            box-shadow: 0 2px 6px rgba(239, 68, 68, 0.45);
+        }
+
+        .pengajuan-section {
+            display: none;
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            border-top: 4px solid var(--primary-color);
+            border-radius: 16px;
+            padding: 22px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.04);
+            animation: fadeInSection 0.2s ease;
+        }
+
+        .pengajuan-section.active {
+            display: block;
+        }
+
+        @keyframes fadeInSection {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .section-head-row {
+            margin-bottom: 16px;
+            padding-bottom: 14px;
+            border-bottom: 1px dashed #e2e8f0;
+        }
+
+        .pengajuan-section-title {
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--primary-color);
+            margin-bottom: 4px;
+        }
+
+        .pengajuan-section-desc {
+            font-size: 13px;
+            color: #64748b;
+        }
+
+        .table-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+
+        .search-box {
+            flex: 1 1 280px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 8px 12px;
+        }
+
+        .search-box input {
+            border: none;
+            background: transparent;
+            outline: none;
+            width: 100%;
+            font-size: 13px;
+            color: #0f172a;
+        }
+
+        .filter-select {
+            padding: 9px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            background: #f8fafc;
+            font-size: 13px;
+            font-weight: 600;
+            color: #1e293b;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .table-container {
+            width: 100%;
+            overflow-x: auto;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+        }
+
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+
+        .data-table th {
+            background: #f8fafc;
+            color: #475569;
+            font-size: 11.5px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            padding: 12px 14px;
+            border-bottom: 1px solid #e2e8f0;
+            white-space: nowrap;
+        }
+
+        .data-table td {
+            padding: 13px 14px;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 13px;
+            color: #1e293b;
+            vertical-align: middle;
+        }
+
+        .data-table tbody tr:hover {
+            background: #f8fafc;
+        }
+
+        .data-table tbody tr.row-menunggu-highlight {
+            background: #fffbeb;
+        }
+
+        .data-table tbody tr.row-menunggu-highlight:hover {
+            background: #fef3c7;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 5px 11px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .status-menunggu {
+            background: #fee2e2;
+            color: #dc2626;
+            border: 1px solid #fecaca;
+        }
+
+        .status-disetujui {
+            background: #d1fae5;
+            color: #047857;
+            border: 1px solid #a7f3d0;
+        }
+
+        .status-selesai {
+            background: #dbeafe;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+        }
+
+        .status-ditolak {
+            background: #f1f5f9;
+            color: #64748b;
+            border: 1px solid #cbd5e1;
+        }
+
+        .aksi-group {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            flex-wrap: nowrap;
+        }
+
+        .btn-aksi-sm {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 7px 12px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            border: none;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+
+        .btn-aksi-sm:hover {
+            transform: translateY(-1px);
+            opacity: 0.92;
+        }
+
+        .btn-detail-ajuan {
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+        }
+
+        .btn-terima-ajuan {
+            background: #10b981;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);
+        }
+
+        .btn-tolak-ajuan {
+            background: #ef4444;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(239, 68, 68, 0.25);
+        }
+
+        .rute-pindah-box {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 6px 10px;
+            border-radius: 8px;
+            margin-top: 4px;
+            font-size: 12px;
+        }
+
+        .rute-asal {
+            color: #475569;
+            font-weight: 600;
+        }
+
+        .rute-arrow {
+            color: var(--primary-color);
+            font-weight: 800;
+        }
+
+        .rute-tujuan {
+            color: #047857;
+            font-weight: 800;
+        }
+
+        .alert-toast {
+            padding: 12px 16px;
+            border-radius: 10px;
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            border-left: 4px solid #10b981;
+            color: #065f46;
+            font-size: 13px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .modal-detail-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(3px);
+            z-index: 9999;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .modal-detail-backdrop.show {
+            display: flex;
+        }
+
+        .modal-detail-card {
+            background: #ffffff;
+            width: 100%;
+            max-width: 660px;
+            max-height: 90vh;
+            border-radius: 18px;
+            border-top: 5px solid var(--primary-color);
+            box-shadow: 0 25px 50px rgba(15, 23, 42, 0.25);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            animation: zoomInModal 0.18s ease;
+        }
+
+        @keyframes zoomInModal {
+            from { opacity: 0; transform: scale(0.96); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .modal-detail-header {
+            padding: 18px 22px;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: #f8fafc;
+        }
+
+        .modal-detail-header h3 {
+            font-size: 17px;
+            font-weight: 800;
+            color: var(--primary-color);
+        }
+
+        .btn-close-detail {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #475569;
+            font-size: 18px;
+            font-weight: 800;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-detail-body {
+            padding: 20px 22px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .detail-grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .detail-field-box {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 10px 13px;
+        }
+
+        .detail-field-label {
+            font-size: 11px;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            margin-bottom: 3px;
+        }
+
+        .detail-field-val {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #0f172a;
+            word-break: break-word;
+        }
+
+        .detail-field-harga-edit {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+        }
+
+        .harga-edit-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 6px;
+        }
+
+        .harga-input-wrap {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            background: #ffffff;
+            border: 1.5px solid #86efac;
+            border-radius: 8px;
+            overflow: hidden;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .harga-input-wrap:focus-within {
+            border-color: #059669;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+        }
+
+        .harga-prefix {
+            padding: 8px 9px;
+            background: #ecfdf5;
+            color: #047857;
+            font-size: 12.5px;
+            font-weight: 800;
+            border-right: 1px solid #bbf7d0;
+            user-select: none;
+            flex-shrink: 0;
+        }
+
+        .harga-input {
+            width: 100%;
+            min-width: 0;
+            border: none;
+            outline: none;
+            padding: 8px 10px;
+            font-family: inherit;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #065f46;
+            background: transparent;
+        }
+
+        .btn-simpan-harga {
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: none;
+            background: #059669;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+            transition: background 0.15s ease, transform 0.15s ease;
+        }
+
+        .btn-simpan-harga:hover:not(:disabled) {
+            background: #047857;
+            transform: translateY(-1px);
+        }
+
+        .btn-simpan-harga:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+
+        .harga-master-hint {
+            margin-top: 5px;
+            font-size: 11px;
+            font-weight: 600;
+            color: #047857;
+            line-height: 1.4;
+        }
+
+        .harga-save-feedback {
+            font-size: 11.5px;
+            font-weight: 700;
+            margin-top: 4px;
+            min-height: 16px;
+            color: #047857;
+        }
+
+        .harga-save-feedback.is-error {
+            color: #dc2626;
+        }
+
+        .modal-detail-footer {
+            padding: 15px 22px;
+            border-top: 1px solid #e2e8f0;
+            background: #f8fafc;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .rt-notif-banner {
+            position: fixed;
+            top: 20px;
+            right: 24px;
+            background: #0f172a;
+            color: #ffffff;
+            border-left: 4px solid #ef4444;
+            padding: 13px 18px;
+            border-radius: 12px;
+            box-shadow: 0 15px 30px rgba(15, 23, 42, 0.25);
+            font-size: 13px;
+            font-weight: 600;
+            z-index: 99999;
+            display: none;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .rt-notif-banner.show {
+            display: flex;
+        }
+
+        @media (max-width: 1120px) {
+            .pengajuan-groups-wrapper {
+                grid-template-columns: 1fr;
+            }
+            .pengajuan-top-buttons {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 968px) {
+            main {
+                margin-left: 0;
+                width: 100%;
+                padding: 18px 16px;
+            }
+            .pengajuan-top-buttons,
+            .pengajuan-top-buttons.cols-2 {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .kpi-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .detail-grid-2 {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    @include('layouts.mastersidebar')
+
+    <main>
+        <header class="main-header">
+            <div class="header-title">
+                <h1>Verifikasi &amp; Pemantauan Pengajuan (Master Admin)</h1>
+                <p>Kelola seluruh pengajuan <strong>Data Aset</strong> (Perpindahan, Peleburan, Servis, Pengajuan Lainnya) dan <strong>Data Stok</strong> (Permintaan, Pengajuan Lainnya). Master Admin memiliki akses penuh untuk mengedit harga pada Pengajuan Lainnya sebelum maupun sesudah di-ACC.</p>
+            </div>
+            <div class="live-indicator-pill">
+                <span class="live-indicator-dot"></span>
+                <span>Sinkronisasi Real-Time Aktif</span>
+            </div>
+        </header>
+
+        <div id="toast-status-pengajuan" class="alert-toast" style="display: none;">
+            <span id="teks-toast-pengajuan"></span>
+            <button type="button" onclick="this.parentElement.style.display='none'" style="background:none;border:none;font-size:16px;font-weight:800;color:#065f46;cursor:pointer;">&times;</button>
+        </div>
+
+        <div class="kpi-grid">
+            <div class="kpi-card" style="border-left: 4px solid #1a4f91;">
+                <span class="kpi-label">Total Ajuan Masuk</span>
+                <span class="kpi-value" id="kpi-total-semua">{{ $totalSemua }}</span>
+                <span class="kpi-sub" id="kpi-sub-semua">{{ $labelJudulSection[$jenisAktif] ?? 'Kategori ini' }} • Semua kategori: {{ $grandTotalSemua }}</span>
+            </div>
+            <div class="kpi-card" style="border-left: 4px solid #ef4444;">
+                <span class="kpi-label">Menunggu Keputusan</span>
+                <span class="kpi-value" id="kpi-total-menunggu" style="color: #dc2626;">{{ $totalMenunggu }}</span>
+                <span class="kpi-sub" id="kpi-sub-menunggu">Perlu verifikasi di kategori ini • Semua kategori: {{ $grandTotalMenunggu }}</span>
+            </div>
+            <div class="kpi-card" style="border-left: 4px solid #10b981;">
+                <span class="kpi-label">Diterima (ACC)</span>
+                <span class="kpi-value" id="kpi-total-acc" style="color: #059669;">{{ $totalDisetujui }}</span>
+                <span class="kpi-sub" id="kpi-sub-acc">Disetujui di kategori ini • Semua kategori: {{ $grandTotalDisetujui }}</span>
+            </div>
+            <div class="kpi-card" style="border-left: 4px solid #64748b;">
+                <span class="kpi-label">Ditolak</span>
+                <span class="kpi-value" id="kpi-total-ditolak" style="color: #475569;">{{ $totalDitolak }}</span>
+                <span class="kpi-sub" id="kpi-sub-ditolak">Ditolak di kategori ini • Semua kategori: {{ $grandTotalDitolak }}</span>
+            </div>
+        </div>
+
+        <div class="pengajuan-groups-wrapper" id="bar-tombol-pengajuan">
+            <div class="pengajuan-group-card grup-aset">
+                <div class="pengajuan-group-head">
+                    <span class="pengajuan-group-title">Pengajuan Data Aset</span>
+                    <span class="pengajuan-group-sub">Perpindahan • Peleburan • Servis • Lainnya</span>
+                </div>
+                <div class="pengajuan-top-buttons">
+                    @foreach($daftarJenisAset as $jTab)
+                        @php
+                            $jmlPendingTab = (int) ($pendingPerJenis[$jTab] ?? 0);
+                            $jmlTotalTab = (int) ($totalPerJenis[$jTab] ?? 0);
+                            $teksBadgeTab = $jmlPendingTab > 0 ? ($jmlTotalTab . ' (' . $jmlPendingTab . ' baru)') : (string) $jmlTotalTab;
+                        @endphp
+                        <button type="button"
+                                class="btn-tab-pengajuan {{ $jenisAktif === $jTab ? 'active' : '' }} {{ $jmlPendingTab > 0 ? 'has-pending' : '' }}"
+                                data-tab-jenis="{{ $jTab }}"
+                                onclick="bukaTabPengajuan(this.dataset.tabJenis)">
+                            <span>{{ $labelNamaPengajuan[$jTab] }}</span>
+                            <span class="tab-badge-count {{ $jmlPendingTab > 0 ? 'badge-merah-aktif' : '' }}"
+                                  id="badge-tab-pengajuan-{{ $jTab }}"
+                                  title="Total {{ $jmlTotalTab }} ajuan ({{ $jmlPendingTab }} menunggu verifikasi)">{{ $teksBadgeTab }}</span>
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+
+            <div class="pengajuan-group-card grup-stok">
+                <div class="pengajuan-group-head">
+                    <span class="pengajuan-group-title" style="color: #047857;">Pengajuan Data Stok</span>
+                    <span class="pengajuan-group-sub">Permintaan • Lainnya</span>
+                </div>
+                <div class="pengajuan-top-buttons cols-2">
+                    @foreach($daftarJenisStok as $jTab)
+                        @php
+                            $jmlPendingTab = (int) ($pendingPerJenis[$jTab] ?? 0);
+                            $jmlTotalTab = (int) ($totalPerJenis[$jTab] ?? 0);
+                            $teksBadgeTab = $jmlPendingTab > 0 ? ($jmlTotalTab . ' (' . $jmlPendingTab . ' baru)') : (string) $jmlTotalTab;
+                        @endphp
+                        <button type="button"
+                                class="btn-tab-pengajuan {{ $jenisAktif === $jTab ? 'active' : '' }} {{ $jmlPendingTab > 0 ? 'has-pending' : '' }}"
+                                data-tab-jenis="{{ $jTab }}"
+                                onclick="bukaTabPengajuan(this.dataset.tabJenis)">
+                            <span>{{ $labelNamaPengajuan[$jTab] }}</span>
+                            <span class="tab-badge-count {{ $jmlPendingTab > 0 ? 'badge-merah-aktif' : '' }}"
+                                  id="badge-tab-pengajuan-{{ $jTab }}"
+                                  title="Total {{ $jmlTotalTab }} ajuan ({{ $jmlPendingTab }} menunggu verifikasi)">{{ $teksBadgeTab }}</span>
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+
+        <div class="table-toolbar" id="toolbar-filter-pengajuan">
+            <div class="search-box">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input type="text" id="input-cari-pengajuan" placeholder="Cari no. ajuan, nama user, aset / barang stok, ruangan, cabang..." oninput="renderSemuaTabelPengajuan()">
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <select id="filter-status-pengajuan" class="filter-select" onchange="renderSemuaTabelPengajuan()">
+                    <option value="Semua">Semua Status</option>
+                    <option value="Menunggu">Menunggu Keputusan</option>
+                    <option value="Disetujui">Diterima (ACC)</option>
+                    <option value="Selesai">Selesai</option>
+                    <option value="Ditolak">Ditolak</option>
+                </select>
+            </div>
+        </div>
+
+        @foreach($daftarJenisValid as $jKey)
+            @php
+                $isStokSection = in_array($jKey, ['permintaan', 'lainnya_stok'], true);
+                $kolomEmpatLabel = $jKey === 'perpindahan'
+                    ? 'PINDAH DARI MANA KE MANA'
+                    : ($isStokSection ? 'BARANG STOK, JUMLAH & CABANG' : 'ASET & LOKASI / RINCIAN');
+            @endphp
+            <section id="section-pengajuan-{{ $jKey }}"
+                     class="pengajuan-section {{ $jenisAktif === $jKey ? 'active' : '' }}"
+                     data-section-jenis="{{ $jKey }}">
+                <div class="section-head-row">
+                    <h2 class="pengajuan-section-title">{{ $labelJudulSection[$jKey] }}</h2>
+                    <p class="pengajuan-section-desc">{{ $deskripsiPengajuan[$jKey] }}</p>
+                </div>
+
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>NO. AJUAN</th>
+                                <th>TANGGAL</th>
+                                <th>USER PEMOHON</th>
+                                <th>{{ $kolomEmpatLabel }}</th>
+                                <th>STATUS</th>
+                                <th style="text-align: center;">AKSI</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-pengajuan-{{ $jKey }}">
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        @endforeach
+    </main>
+
+    <div class="modal-detail-backdrop" id="modalDetailPengajuan" onclick="if(event.target === this) tutupModalDetailPengajuan()">
+        <div class="modal-detail-card">
+            <div class="modal-detail-header">
+                <div>
+                    <h3 id="mdl-judul-pengajuan">Detail Pengajuan Aset</h3>
+                    <div id="mdl-subjudul-nomor" style="font-size: 12px; font-weight: 700; color: #64748b; margin-top: 2px;"></div>
+                </div>
+                <button type="button" class="btn-close-detail" onclick="tutupModalDetailPengajuan()">&times;</button>
+            </div>
+            <div class="modal-detail-body" id="mdl-body-pengajuan">
+            </div>
+            <div class="modal-detail-footer" id="mdl-footer-pengajuan">
+            </div>
+        </div>
+    </div>
+
+    <div class="rt-notif-banner" id="banner-pengajuan-baru">
+        <span style="background:#ef4444;color:#fff;width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;">!</span>
+        <span id="teks-banner-pengajuan-baru">Pengajuan baru masuk dari User!</span>
+    </div>
+
+    <input type="hidden" id="json-jenis-aktif-pengajuan" value="{{ json_encode($jenisAktif) }}">
+    <input type="hidden" id="json-data-awal-pengajuan" value="{{ json_encode($semuaItemFormatted) }}">
+    <input type="hidden" id="json-url-poll-pengajuan" value="{{ json_encode(route('masteradmin.pengajuan.index', [], false)) }}">
+
+    <script>
+        const NAMA_KATEGORI_PENGAJUAN = {
+            perpindahan: 'Pengajuan Perpindahan (Data Aset)',
+            peleburan: 'Pengajuan Peleburan (Data Aset)',
+            servis: 'Pengajuan Servis (Data Aset)',
+            lainnya_aset: 'Pengajuan Lainnya (Data Aset)',
+            permintaan: 'Pengajuan Permintaan (Data Stok)',
+            lainnya_stok: 'Pengajuan Lainnya (Data Stok)'
+        };
+
+        const DAFTAR_JENIS_VALID_JS = ['perpindahan', 'peleburan', 'servis', 'lainnya_aset', 'permintaan', 'lainnya_stok'];
+
+        const CSRF_TOKEN_PENGAJUAN = (document.querySelector('meta[name="csrf-token"]') && document.querySelector('meta[name="csrf-token"]').getAttribute('content')) || '';
+        const URL_POLL_PENGAJUAN = JSON.parse(document.getElementById('json-url-poll-pengajuan').value || '""');
+
+        window.jenisPengajuanAktif = JSON.parse(document.getElementById('json-jenis-aktif-pengajuan').value || '"perpindahan"');
+
+        let daftarPengajuanGlobal = [];
+        try {
+            daftarPengajuanGlobal = JSON.parse(document.getElementById('json-data-awal-pengajuan').value || '[]') || [];
+        } catch (e) {
+            daftarPengajuanGlobal = [];
+        }
+
+        let idPengajuanSedangDibuka = null;
+
+        function escHtml(str) {
+            return String(str === null || str === undefined ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/\x3c/g, '&lt;')
+                .replace(/\x3e/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function buatBadgeStatusHtml(statusRaw) {
+            const st = String(statusRaw || 'Menunggu');
+            const lower = st.toLowerCase();
+            let cls = 'status-menunggu';
+            let label = 'Menunggu';
+            if (lower === 'disetujui') {
+                cls = 'status-disetujui';
+                label = 'Diterima (ACC)';
+            } else if (lower === 'selesai') {
+                cls = 'status-selesai';
+                label = 'Selesai';
+            } else if (lower === 'ditolak') {
+                cls = 'status-ditolak';
+                label = 'Ditolak';
+            }
+            return '\x3cspan class="status-badge ' + cls + '"\x3e' + escHtml(label) + '\x3c/span\x3e';
+        }
+
+        function buatRingkasanPindahAtauLokasiHtml(item) {
+            const namaAset = item.nama_aset && item.nama_aset !== '-' ? item.nama_aset : 'Aset Inventaris';
+            const kodeAset = item.kode_aset && item.kode_aset !== '-' ? ' (' + item.kode_aset + ')' : '';
+            const rAsal = (item.ruangan_asal && item.ruangan_asal !== '-') ? item.ruangan_asal : 'Tanpa Ruangan';
+            const cAsal = (item.cabang_asal && item.cabang_asal !== '-') ? item.cabang_asal : '-';
+            const rTujuan = (item.ruangan_tujuan && item.ruangan_tujuan !== '-') ? item.ruangan_tujuan : 'Tanpa Ruangan';
+            const cTujuan = (item.cabang_tujuan && item.cabang_tujuan !== '-') ? item.cabang_tujuan : cAsal;
+
+            if (item.jenis === 'perpindahan') {
+                return (
+                    '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(namaAset) + '\x3cspan style="color: var(--primary-color); font-size: 12px;"\x3e' + escHtml(kodeAset) + '\x3c/span\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="rute-pindah-box"\x3e' +
+                        '\x3cspan class="rute-asal"\x3eDari: ' + escHtml(rAsal) + ' (' + escHtml(cAsal) + ')\x3c/span\x3e' +
+                        '\x3cspan class="rute-arrow"\x3e➔\x3c/span\x3e' +
+                        '\x3cspan class="rute-tujuan"\x3eKe: ' + escHtml(rTujuan) + ' (' + escHtml(cTujuan) + ')\x3c/span\x3e' +
+                    '\x3c/div\x3e'
+                );
+            }
+
+            if (item.jenis === 'permintaan' || item.jenis === 'lainnya_stok') {
+                const cabangPakai = (item.cabang_asal && item.cabang_asal !== '-') ? item.cabang_asal : cTujuan;
+                const satuanStok = (item.satuan && item.satuan !== '-') ? item.satuan : 'Unit';
+                const hargaBadge = (item.nilai_estimasi && Number(item.nilai_estimasi) > 0 && item.nilai_estimasi_fmt)
+                    ? '\x3cspan style="color: #1d4ed8; font-size: 12px; font-weight: 800;"\x3e • Harga: ' + escHtml(item.nilai_estimasi_fmt) + '\x3c/span\x3e'
+                    : '';
+                return (
+                    '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(namaAset) + '\x3cspan style="color: #059669; font-size: 12px; font-weight: 800;"\x3e — ' + escHtml(item.unit_jumlah || 1) + ' ' + escHtml(satuanStok) + '\x3c/span\x3e' + hargaBadge + '\x3c/div\x3e' +
+                    '\x3cdiv style="font-size: 12px; color: #475569; margin-top: 3px;"\x3eCabang Pemohon: \x3cstrong\x3e' + escHtml(cabangPakai) + '\x3c/strong\x3e' + (item.keterangan && item.keterangan !== '-' ? ' • ' + escHtml(item.keterangan) : '') + '\x3c/div\x3e'
+                );
+            }
+
+            if (item.jenis === 'lainnya_aset') {
+                const ruangPakai = (item.ruangan_tujuan && item.ruangan_tujuan !== '-') ? item.ruangan_tujuan : rAsal;
+                const cabangPakai = (item.cabang_tujuan && item.cabang_tujuan !== '-') ? item.cabang_tujuan : cAsal;
+                const hargaBadgeAset = (item.nilai_estimasi && Number(item.nilai_estimasi) > 0 && item.nilai_estimasi_fmt)
+                    ? '\x3cspan style="color: #1d4ed8; font-size: 12px; font-weight: 800;"\x3e • Harga: ' + escHtml(item.nilai_estimasi_fmt) + '\x3c/span\x3e'
+                    : '';
+                return (
+                    '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(namaAset) + '\x3cspan style="color: var(--primary-color); font-size: 12px;"\x3e' + escHtml(kodeAset) + '\x3c/span\x3e' + hargaBadgeAset + '\x3c/div\x3e' +
+                    '\x3cdiv style="font-size: 12px; color: #475569; margin-top: 3px;"\x3eLokasi/Cabang: \x3cstrong\x3e' + escHtml(ruangPakai) + ' (' + escHtml(cabangPakai) + ')\x3c/strong\x3e • ' + escHtml(item.unit_jumlah || 1) + ' Unit\x3c/div\x3e'
+                );
+            }
+
+            return (
+                '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(namaAset) + '\x3cspan style="color: var(--primary-color); font-size: 12px;"\x3e' + escHtml(kodeAset) + '\x3c/span\x3e\x3c/div\x3e' +
+                '\x3cdiv style="font-size: 12px; color: #475569; margin-top: 3px;"\x3eLokasi: \x3cstrong\x3e' + escHtml(rAsal) + ' (' + escHtml(cAsal) + ')\x3c/strong\x3e\x3c/div\x3e'
+            );
+        }
+
+        function buatBarisTabelHtml(item) {
+            const isMenunggu = String(item.status || '').toLowerCase() === 'menunggu';
+            const rowClass = isMenunggu ? 'baris-data-pengajuan row-menunggu-highlight' : 'baris-data-pengajuan';
+            const divisiHtml = (item.divisi && item.divisi !== '-')
+                ? '\x3cdiv style="font-size: 11.5px; color: #64748b;"\x3e' + escHtml(item.divisi) + '\x3c/div\x3e'
+                : '';
+
+            let tombolCepatHtml = '';
+            if (isMenunggu) {
+                tombolCepatHtml =
+                    '\x3cbutton type="button" class="btn-aksi-sm btn-terima-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Disetujui\', this)"\x3e✓ Terima\x3c/button\x3e' +
+                    '\x3cbutton type="button" class="btn-aksi-sm btn-tolak-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Ditolak\', this)"\x3e✕ Tolak\x3c/button\x3e';
+            }
+
+            return (
+                '\x3ctr class="' + rowClass + '" data-id="' + escHtml(item.id) + '" data-status="' + escHtml(item.status) + '"\x3e' +
+                    '\x3ctd style="font-weight: 800; color: var(--primary-color); white-space: nowrap;"\x3e' + escHtml(item.nomor_pengajuan) + '\x3c/td\x3e' +
+                    '\x3ctd style="white-space: nowrap;"\x3e' + escHtml(item.tanggal_formatted || '-') + '\x3c/td\x3e' +
+                    '\x3ctd\x3e' +
+                        '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(item.pemohon || '-') + '\x3c/div\x3e' +
+                        divisiHtml +
+                    '\x3c/td\x3e' +
+                    '\x3ctd\x3e' + buatRingkasanPindahAtauLokasiHtml(item) + '\x3c/td\x3e' +
+                    '\x3ctd\x3e' + buatBadgeStatusHtml(item.status) + '\x3c/td\x3e' +
+                    '\x3ctd style="text-align: center;"\x3e' +
+                        '\x3cdiv class="aksi-group"\x3e' +
+                            '\x3cbutton type="button" class="btn-aksi-sm btn-detail-ajuan" data-id="' + escHtml(item.id) + '" onclick="bukaModalDetailPengajuan(this.dataset.id)"\x3eLihat Detail\x3c/button\x3e' +
+                            tombolCepatHtml +
+                        '\x3c/div\x3e' +
+                    '\x3c/td\x3e' +
+                '\x3c/tr\x3e'
+            );
+        }
+
+        function perbaruiKpiDanBadgeMerah() {
+            const jenisAktifSekarang = String(window.jenisPengajuanAktif || 'perpindahan').toLowerCase();
+            const totalSemua = daftarPengajuanGlobal.length;
+            let totalMenunggu = 0;
+            let totalAcc = 0;
+            let totalDitolak = 0;
+
+            let aktifSemua = 0;
+            let aktifMenunggu = 0;
+            let aktifAcc = 0;
+            let aktifDitolak = 0;
+
+            const pendingPerJenis = {
+                perpindahan: 0,
+                peleburan: 0,
+                servis: 0,
+                lainnya_aset: 0,
+                permintaan: 0,
+                lainnya_stok: 0
+            };
+            const totalPerJenis = {
+                perpindahan: 0,
+                peleburan: 0,
+                servis: 0,
+                lainnya_aset: 0,
+                permintaan: 0,
+                lainnya_stok: 0
+            };
+
+            daftarPengajuanGlobal.forEach(function (it) {
+                const st = String(it.status || '').toLowerCase();
+                const j = String(it.jenis || 'perpindahan').toLowerCase();
+                if (totalPerJenis[j] !== undefined) {
+                    totalPerJenis[j]++;
+                }
+                const isKategoriAktif = (j === jenisAktifSekarang);
+                if (isKategoriAktif) {
+                    aktifSemua++;
+                }
+
+                if (st === 'menunggu' || st === 'pending' || st === '') {
+                    totalMenunggu++;
+                    if (pendingPerJenis[j] !== undefined) {
+                        pendingPerJenis[j]++;
+                    }
+                    if (isKategoriAktif) {
+                        aktifMenunggu++;
+                    }
+                } else if (st === 'disetujui' || st === 'selesai' || st === 'acc' || st === 'diterima') {
+                    totalAcc++;
+                    if (isKategoriAktif) {
+                        aktifAcc++;
+                    }
+                } else if (st === 'ditolak' || st === 'tolak') {
+                    totalDitolak++;
+                    if (isKategoriAktif) {
+                        aktifDitolak++;
+                    }
+                }
+            });
+
+            const elSemua = document.getElementById('kpi-total-semua');
+            const elMenunggu = document.getElementById('kpi-total-menunggu');
+            const elAcc = document.getElementById('kpi-total-acc');
+            const elDitolak = document.getElementById('kpi-total-ditolak');
+
+            if (elSemua) elSemua.textContent = String(aktifSemua);
+            if (elMenunggu) elMenunggu.textContent = String(aktifMenunggu);
+            if (elAcc) elAcc.textContent = String(aktifAcc);
+            if (elDitolak) elDitolak.textContent = String(aktifDitolak);
+
+            const namaKatAktif = NAMA_KATEGORI_PENGAJUAN[jenisAktifSekarang] || 'Kategori ini';
+            const elSubSemua = document.getElementById('kpi-sub-semua');
+            const elSubMenunggu = document.getElementById('kpi-sub-menunggu');
+            const elSubAcc = document.getElementById('kpi-sub-acc');
+            const elSubDitolak = document.getElementById('kpi-sub-ditolak');
+
+            if (elSubSemua) elSubSemua.textContent = namaKatAktif + ' • Semua kategori: ' + totalSemua;
+            if (elSubMenunggu) elSubMenunggu.textContent = 'Perlu verifikasi di kategori ini • Semua kategori: ' + totalMenunggu;
+            if (elSubAcc) elSubAcc.textContent = 'Disetujui di kategori ini • Semua kategori: ' + totalAcc;
+            if (elSubDitolak) elSubDitolak.textContent = 'Ditolak di kategori ini • Semua kategori: ' + totalDitolak;
+
+            DAFTAR_JENIS_VALID_JS.forEach(function (j) {
+                const cntPending = Number(pendingPerJenis[j] || 0);
+                const cntTotal = Number(totalPerJenis[j] || 0);
+                const badgeTab = document.getElementById('badge-tab-pengajuan-' + j);
+                const btnTab = document.querySelector('.btn-tab-pengajuan[data-tab-jenis="' + j + '"]');
+                if (badgeTab) {
+                    badgeTab.textContent = cntPending > 0 ? (cntTotal + ' (' + cntPending + ' baru)') : String(cntTotal);
+                    badgeTab.title = 'Total ' + cntTotal + ' ajuan (' + cntPending + ' menunggu verifikasi)';
+                    badgeTab.classList.toggle('badge-merah-aktif', cntPending > 0);
+                }
+                if (btnTab) {
+                    btnTab.classList.toggle('has-pending', cntPending > 0);
+                }
+            });
+
+            if (typeof window.perbaruiBadgePengajuanSidebar === 'function') {
+                window.perbaruiBadgePengajuanSidebar({
+                    total_pending: totalMenunggu,
+                    per_jenis: pendingPerJenis
+                });
+            }
+        }
+
+        window.renderSemuaTabelPengajuan = function () {
+            const keyword = (document.getElementById('input-cari-pengajuan')?.value || '').toLowerCase().trim();
+            const statusFilter = document.getElementById('filter-status-pengajuan')?.value || 'Semua';
+
+            DAFTAR_JENIS_VALID_JS.forEach(function (jKey) {
+                const tbody = document.getElementById('tbody-pengajuan-' + jKey);
+                if (!tbody) return;
+
+                const rows = daftarPengajuanGlobal.filter(function (item) {
+                    if (String(item.jenis || '').toLowerCase() !== jKey) return false;
+                    if (statusFilter !== 'Semua') {
+                        const itemStLower = String(item.status || '').toLowerCase();
+                        const filterStLower = statusFilter.toLowerCase();
+                        if (filterStLower === 'disetujui') {
+                            if (itemStLower !== 'disetujui' && itemStLower !== 'selesai') return false;
+                        } else if (itemStLower !== filterStLower) {
+                            return false;
+                        }
+                    }
+                    if (keyword) {
+                        const haystack = [
+                            item.nomor_pengajuan,
+                            item.tanggal_formatted,
+                            item.pemohon,
+                            item.divisi,
+                            item.nama_aset,
+                            item.kode_aset,
+                            item.kategori_nama,
+                            item.cabang_asal,
+                            item.ruangan_asal,
+                            item.cabang_tujuan,
+                            item.ruangan_tujuan,
+                            item.keterangan,
+                            item.status
+                        ].join(' ').toLowerCase();
+                        if (haystack.indexOf(keyword) === -1) return false;
+                    }
+                    return true;
+                });
+
+                if (rows.length === 0) {
+                    tbody.innerHTML =
+                        '\x3ctr class="baris-kosong-pengajuan"\x3e' +
+                            '\x3ctd colspan="6" style="text-align: center; padding: 38px 20px; color: #64748b; font-weight: 600;"\x3e' +
+                                'Belum ada data ' + escHtml(NAMA_KATEGORI_PENGAJUAN[jKey] || 'Pengajuan') + ' yang sesuai.' +
+                            '\x3c/td\x3e' +
+                        '\x3c/tr\x3e';
+                } else {
+                    tbody.innerHTML = rows.map(buatBarisTabelHtml).join('');
+                }
+            });
+
+            perbaruiKpiDanBadgeMerah();
+        };
+
+        function formatAngkaRibuanId(val) {
+            const angka = Number(val);
+            if (!Number.isFinite(angka) || angka < 0) return '0';
+            return Math.round(angka).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        function parseAngkaHargaInput(rawStr) {
+            const cleaned = String(rawStr === null || rawStr === undefined ? '' : rawStr).replace(/[^0-9]/g, '');
+            if (!cleaned) return 0;
+            const num = parseInt(cleaned, 10);
+            return Number.isFinite(num) && num >= 0 ? num : 0;
+        }
+
+        function buatBoxEditHargaHtml(item) {
+            const nilaiFormatted = formatAngkaRibuanId(item.nilai_estimasi || 0);
+            const stLower = String(item.status || 'Menunggu').toLowerCase();
+            const hintMaster = (stLower === 'disetujui' || stLower === 'selesai')
+                ? 'Pengajuan sudah di-ACC — hanya Master Admin yang dapat mengubah harga ini.'
+                : 'Master Admin dapat mengedit harga kapan saja (sebelum maupun sesudah di-ACC).';
+
+            return (
+                '\x3cdiv class="detail-field-box detail-field-harga-edit"\x3e' +
+                    '\x3cdiv class="detail-field-label" style="color:#047857;"\x3eHarga / Estimasi Harga (Akses Master Admin)\x3c/div\x3e' +
+                    '\x3cdiv class="harga-edit-row"\x3e' +
+                        '\x3cdiv class="harga-input-wrap"\x3e' +
+                            '\x3cspan class="harga-prefix"\x3eRp\x3c/span\x3e' +
+                            '\x3cinput type="text" inputmode="numeric" id="input-harga-pengajuan-modal" class="harga-input" data-id="' + escHtml(item.id) + '" value="' + escHtml(nilaiFormatted) + '" placeholder="0" oninput="onInputHargaPengajuan(this)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();simpanHargaPengajuan(this.dataset.id, document.getElementById(\'btn-simpan-harga-modal\'));}"\x3e' +
+                        '\x3c/div\x3e' +
+                        '\x3cbutton type="button" id="btn-simpan-harga-modal" class="btn-simpan-harga" data-id="' + escHtml(item.id) + '" onclick="simpanHargaPengajuan(this.dataset.id, this)"\x3eSimpan\x3c/button\x3e' +
+                    '\x3c/div\x3e' +
+                    '\x3cdiv class="harga-master-hint"\x3e' + escHtml(hintMaster) + '\x3c/div\x3e' +
+                    '\x3cdiv id="feedback-harga-pengajuan-modal" class="harga-save-feedback"\x3e\x3c/div\x3e' +
+                '\x3c/div\x3e'
+            );
+        }
+
+        window.onInputHargaPengajuan = function (inputEl) {
+            if (!inputEl) return;
+            const digits = String(inputEl.value || '').replace(/[^0-9]/g, '');
+            if (!digits) {
+                inputEl.value = '';
+                return;
+            }
+            const cleanDigits = digits.replace(/^0+(?=\d)/, '');
+            inputEl.value = cleanDigits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        };
+
+        window.simpanHargaPengajuan = async function (idAjuan, btnEl) {
+            const item = daftarPengajuanGlobal.find(function (x) { return String(x.id) === String(idAjuan); });
+            if (!item) return;
+
+            const inputHarga = document.getElementById('input-harga-pengajuan-modal');
+            const feedbackEl = document.getElementById('feedback-harga-pengajuan-modal');
+            const nilaiBaru = inputHarga ? parseAngkaHargaInput(inputHarga.value) : 0;
+
+            const teksAwal = btnEl ? btnEl.textContent : 'Simpan';
+            if (btnEl) {
+                btnEl.disabled = true;
+                btnEl.textContent = 'Menyimpan...';
+            }
+            if (feedbackEl) {
+                feedbackEl.classList.remove('is-error');
+                feedbackEl.textContent = '';
+            }
+
+            const targetUrl = item.harga_url || ('/masteradmin/pengajuan/' + encodeURIComponent(item.id) + '/harga');
+
+            try {
+                const res = await fetch(targetUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': CSRF_TOKEN_PENGAJUAN
+                    },
+                    body: JSON.stringify({
+                        nilai_estimasi: nilaiBaru
+                    })
+                });
+
+                const data = await res.json();
+                if (res.ok && data && data.success) {
+                    const updatedItem = data.item || null;
+                    if (updatedItem) {
+                        const idx = daftarPengajuanGlobal.findIndex(function (x) { return String(x.id) === String(idAjuan); });
+                        if (idx !== -1) {
+                            daftarPengajuanGlobal[idx] = updatedItem;
+                        }
+                        if (inputHarga) {
+                            inputHarga.value = formatAngkaRibuanId(updatedItem.nilai_estimasi || 0);
+                        }
+                    } else {
+                        item.nilai_estimasi = nilaiBaru;
+                        item.nilai_estimasi_fmt = 'Rp ' + formatAngkaRibuanId(nilaiBaru);
+                    }
+
+                    window.renderSemuaTabelPengajuan();
+
+                    if (feedbackEl) {
+                        feedbackEl.classList.remove('is-error');
+                        feedbackEl.textContent = '✓ Harga tersimpan (' + ((updatedItem && updatedItem.nilai_estimasi_fmt) || ('Rp ' + formatAngkaRibuanId(nilaiBaru))) + ')';
+                    }
+
+                    const toastEl = document.getElementById('toast-status-pengajuan');
+                    const teksToast = document.getElementById('teks-toast-pengajuan');
+                    if (toastEl && teksToast) {
+                        teksToast.textContent = data.message || 'Harga pengajuan berhasil diperbarui.';
+                        toastEl.style.display = 'flex';
+                        setTimeout(function () { toastEl.style.display = 'none'; }, 4000);
+                    }
+                } else {
+                    const errMsg = (data && data.message) ? data.message : 'Gagal menyimpan perubahan harga.';
+                    if (feedbackEl) {
+                        feedbackEl.classList.add('is-error');
+                        feedbackEl.textContent = errMsg;
+                    } else {
+                        alert(errMsg);
+                    }
+                }
+            } catch (err) {
+                if (feedbackEl) {
+                    feedbackEl.classList.add('is-error');
+                    feedbackEl.textContent = 'Terjadi kesalahan jaringan saat menyimpan harga.';
+                } else {
+                    alert('Terjadi kesalahan jaringan saat menyimpan harga.');
+                }
+            } finally {
+                if (btnEl) {
+                    btnEl.disabled = false;
+                    btnEl.textContent = teksAwal;
+                }
+            }
+        };
+
+        window.bukaModalDetailPengajuan = function (idCari) {
+            const item = daftarPengajuanGlobal.find(function (x) { return String(x.id) === String(idCari); });
+            if (!item) return;
+
+            idPengajuanSedangDibuka = item.id;
+
+            const modal = document.getElementById('modalDetailPengajuan');
+            const judulEl = document.getElementById('mdl-judul-pengajuan');
+            const subEl = document.getElementById('mdl-subjudul-nomor');
+            const bodyEl = document.getElementById('mdl-body-pengajuan');
+            const footerEl = document.getElementById('mdl-footer-pengajuan');
+
+            if (judulEl) judulEl.textContent = 'Detail ' + (NAMA_KATEGORI_PENGAJUAN[item.jenis] || 'Pengajuan Aset');
+            if (subEl) subEl.textContent = 'Nomor Ajuan: ' + (item.nomor_pengajuan || '-') + ' • Tanggal: ' + (item.tanggal_formatted || '-');
+
+            const rAsal = (item.ruangan_asal && item.ruangan_asal !== '-') ? item.ruangan_asal : 'Tanpa Ruangan (-)';
+            const cAsal = (item.cabang_asal && item.cabang_asal !== '-') ? item.cabang_asal : '-';
+            const rTujuan = (item.ruangan_tujuan && item.ruangan_tujuan !== '-') ? item.ruangan_tujuan : 'Tanpa Ruangan (-)';
+            const cTujuan = (item.cabang_tujuan && item.cabang_tujuan !== '-') ? item.cabang_tujuan : cAsal;
+
+            let lampiranHtml = '\x3cspan style="color:#64748b;font-size:12.5px;"\x3eTidak ada file lampiran\x3c/span\x3e';
+            if (item.lampiran && item.lampiran_url) {
+                const ext = String(item.lampiran).split('.').pop().toLowerCase();
+                const isImg = ['jpg', 'jpeg', 'png', 'webp', 'gif'].indexOf(ext) !== -1;
+                const previewImg = isImg
+                    ? '\x3cdiv style="margin-bottom:8px;"\x3e\x3cimg src="' + escHtml(item.lampiran_url) + '" alt="Lampiran" style="max-height:160px;max-width:100%;border-radius:8px;border:1px solid #cbd5e1;object-fit:contain;"\x3e\x3c/div\x3e'
+                    : '';
+                lampiranHtml =
+                    previewImg +
+                    '\x3cdiv style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"\x3e' +
+                        '\x3cspan style="font-size:12px;font-weight:700;color:#1e293b;"\x3e📎 ' + escHtml(item.lampiran_nama || item.lampiran) + '\x3c/span\x3e' +
+                        '\x3ca href="' + escHtml(item.lampiran_url) + '" target="_blank" class="btn-aksi-sm btn-detail-ajuan" style="text-decoration:none;padding:5px 10px;"\x3eLihat File\x3c/a\x3e' +
+                        '\x3ca href="' + escHtml(item.lampiran_download_url) + '" class="btn-aksi-sm" style="background:#e2e8f0;color:#1e293b;text-decoration:none;padding:5px 10px;"\x3eUnduh\x3c/a\x3e' +
+                    '\x3c/div\x3e';
+            }
+
+            let infoTambahanHtml = '';
+            let boxHargaLainnyaAsetHtml = '';
+            const satuanLabel = (item.satuan && item.satuan !== '-') ? item.satuan : 'Unit';
+            if (item.jenis === 'lainnya_aset') {
+                infoTambahanHtml =
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3ePrioritas / Target Selesai\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.prioritas || 'Normal') + (item.tanggal_selesai_fmt && item.tanggal_selesai_fmt !== '-' ? ' • ' + escHtml(item.tanggal_selesai_fmt) : '') + '\x3c/div\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eJumlah Unit\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.unit_jumlah || 1) + ' Unit\x3c/div\x3e\x3c/div\x3e';
+                boxHargaLainnyaAsetHtml = buatBoxEditHargaHtml(item);
+            } else if (item.jenis === 'lainnya_stok') {
+                infoTambahanHtml =
+                    buatBoxEditHargaHtml(item) +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eJumlah & Satuan Diminta\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.unit_jumlah || 1) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e\x3c/div\x3e';
+            } else if (item.jenis === 'permintaan') {
+                const isHargaAda = item.nilai_estimasi && Number(item.nilai_estimasi) > 0;
+                const labelBoxKiri = isHargaAda ? 'Harga / Estimasi Harga' : 'Prioritas Pengajuan Stok';
+                const valBoxKiri = isHargaAda ? (item.nilai_estimasi_fmt || 'Rp 0') : (item.prioritas || 'Normal');
+                infoTambahanHtml =
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3e' + escHtml(labelBoxKiri) + '\x3c/div\x3e\x3cdiv class="detail-field-val" style="color:#047857;"\x3e' + escHtml(valBoxKiri) + '\x3c/div\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eJumlah & Satuan Diminta\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.unit_jumlah || 1) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e\x3c/div\x3e';
+            } else if (item.jenis === 'peleburan') {
+                infoTambahanHtml =
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eMetode & Estimasi Nilai\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.metode_peleburan || '-') + ' (' + escHtml(item.nilai_estimasi_fmt) + ')\x3c/div\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eNo. Berita Acara\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.no_berita_acara || '-') + '\x3c/div\x3e\x3c/div\x3e';
+            } else if (item.jenis === 'servis') {
+                infoTambahanHtml =
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eTeknisi & Estimasi Biaya\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.teknisi || '-') + ' (' + escHtml(item.nilai_estimasi_fmt) + ')\x3c/div\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eTarget Selesai / Servis Berikutnya\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.tanggal_selesai_fmt || '-') + '\x3c/div\x3e\x3c/div\x3e';
+            }
+
+            const isStokModal = (item.jenis === 'permintaan' || item.jenis === 'lainnya_stok');
+            const labelBarangModal = isStokModal ? 'Nama Barang Stok & Kategori' : 'Nama Aset & Kategori';
+            const labelKodeModal = isStokModal ? 'Kode Barang Stok' : 'Kode Aset';
+
+            bodyEl.innerHTML =
+                '\x3cdiv class="detail-grid-2"\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eUser Pemohon\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.pemohon || '-') + (item.divisi && item.divisi !== '-' ? ' (' + escHtml(item.divisi) + ')' : '') + '\x3c/div\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eStatus Saat Ini\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + buatBadgeStatusHtml(item.status) + '\x3c/div\x3e\x3c/div\x3e' +
+                '\x3c/div\x3e' +
+                '\x3cdiv class="detail-grid-2"\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3e' + labelBarangModal + '\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.nama_aset || '-') + ' • ' + escHtml(item.kategori_nama || '-') + '\x3c/div\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3e' + labelKodeModal + '\x3c/div\x3e\x3cdiv class="detail-field-val" style="color:var(--primary-color);"\x3e' + escHtml(item.kode_aset || '-') + '\x3c/div\x3e\x3c/div\x3e' +
+                '\x3c/div\x3e' +
+                '\x3cdiv class="detail-grid-2"\x3e' +
+                    '\x3cdiv class="detail-field-box" style="border-left: 3px solid #64748b;"\x3e\x3cdiv class="detail-field-label"\x3eDari (Ruangan & Cabang Asal)\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(rAsal) + ' — Cabang ' + escHtml(cAsal) + '\x3c/div\x3e\x3c/div\x3e' +
+                    '\x3cdiv class="detail-field-box" style="border-left: 3px solid #10b981;"\x3e\x3cdiv class="detail-field-label"\x3eKe (Ruangan & Cabang Tujuan)\x3c/div\x3e\x3cdiv class="detail-field-val" style="color:#047857;"\x3e' + escHtml(rTujuan) + ' — Cabang ' + escHtml(cTujuan) + '\x3c/div\x3e\x3c/div\x3e' +
+                '\x3c/div\x3e' +
+                (infoTambahanHtml ? '\x3cdiv class="detail-grid-2"\x3e' + infoTambahanHtml + '\x3c/div\x3e' : '') +
+                boxHargaLainnyaAsetHtml +
+                '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eDeskripsi / Alasan Pengajuan User\x3c/div\x3e\x3cdiv class="detail-field-val" style="font-weight:500;line-height:1.5;"\x3e' + escHtml(item.keterangan || '-') + '\x3c/div\x3e\x3c/div\x3e' +
+                '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eLampiran Bukti / File\x3c/div\x3e\x3cdiv class="detail-field-val" style="margin-top:4px;"\x3e' + lampiranHtml + '\x3c/div\x3e\x3c/div\x3e' +
+                '\x3cdiv class="detail-field-box"\x3e' +
+                    '\x3cdiv class="detail-field-label"\x3eCatatan Admin / Master Admin (Opsional)\x3c/div\x3e' +
+                    '\x3cinput type="text" id="input-catatan-admin-modal" value="' + escHtml(item.catatan_admin || '') + '" placeholder="Tambahkan catatan persetujuan atau alasan penolakan..." style="width:100%;margin-top:5px;padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;font-family:inherit;"\x3e' +
+                '\x3c/div\x3e';
+
+            const stLower = String(item.status || 'Menunggu').toLowerCase();
+            let aksiModalHtml = '';
+            if (stLower === 'menunggu') {
+                aksiModalHtml =
+                    '\x3cdiv style="display:flex;gap:8px;flex-wrap:wrap;"\x3e' +
+                        '\x3cbutton type="button" class="btn btn-tolak-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Ditolak\', this)"\x3e✕ Tolak Pengajuan\x3c/button\x3e' +
+                        '\x3cbutton type="button" class="btn btn-terima-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Disetujui\', this)"\x3e✓ Terima (ACC) Pengajuan\x3c/button\x3e' +
+                    '\x3c/div\x3e';
+            } else if (stLower === 'disetujui' && (item.jenis === 'lainnya_aset' || item.jenis === 'lainnya_stok' || item.jenis === 'servis')) {
+                aksiModalHtml =
+                    '\x3cdiv style="display:flex;gap:8px;flex-wrap:wrap;"\x3e' +
+                        '\x3cbutton type="button" class="btn" style="background:#2563eb;color:#fff;" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Selesai\', this)"\x3e✓ Tandai Selesai\x3c/button\x3e' +
+                    '\x3c/div\x3e';
+            } else {
+                aksiModalHtml = '\x3cspan style="font-size:12.5px;color:#64748b;font-weight:700;"\x3ePengajuan ini telah diverifikasi (' + escHtml(item.status) + ').\x3c/span\x3e';
+            }
+
+            footerEl.innerHTML =
+                '\x3cbutton type="button" class="btn" style="background:#e2e8f0;color:#1e293b;" onclick="tutupModalDetailPengajuan()"\x3eTutup\x3c/button\x3e' +
+                aksiModalHtml;
+
+            modal.classList.add('show');
+        };
+
+        window.tutupModalDetailPengajuan = function () {
+            const modal = document.getElementById('modalDetailPengajuan');
+            if (modal) modal.classList.remove('show');
+            idPengajuanSedangDibuka = null;
+        };
+
+        window.eksekusiVerifikasiPengajuan = async function (idAjuan, statusTarget, btnEl) {
+            const item = daftarPengajuanGlobal.find(function (x) { return String(x.id) === String(idAjuan); });
+            if (!item) return;
+
+            const catatanInput = document.getElementById('input-catatan-admin-modal');
+            const catatanVal = catatanInput ? catatanInput.value.trim() : (item.catatan_admin || '');
+            const hargaInput = document.getElementById('input-harga-pengajuan-modal');
+            const payloadVerifikasi = {
+                status: statusTarget,
+                catatan_admin: catatanVal
+            };
+            if (hargaInput && String(hargaInput.dataset.id || '') === String(idAjuan)) {
+                payloadVerifikasi.nilai_estimasi = parseAngkaHargaInput(hargaInput.value);
+            }
+
+            const teksAwal = btnEl ? btnEl.textContent : '';
+            if (btnEl) {
+                btnEl.disabled = true;
+                btnEl.textContent = 'Memproses...';
+            }
+
+            try {
+                const res = await fetch(item.status_url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': CSRF_TOKEN_PENGAJUAN
+                    },
+                    body: JSON.stringify(payloadVerifikasi)
+                });
+
+                const data = await res.json();
+                if (data && data.success) {
+                    if (data.item) {
+                        const idx = daftarPengajuanGlobal.findIndex(function (x) { return String(x.id) === String(idAjuan); });
+                        if (idx !== -1) {
+                            daftarPengajuanGlobal[idx] = data.item;
+                        }
+                    } else {
+                        item.status = statusTarget;
+                        item.catatan_admin = catatanVal;
+                    }
+
+                    window.renderSemuaTabelPengajuan();
+                    window.tutupModalDetailPengajuan();
+
+                    const toastEl = document.getElementById('toast-status-pengajuan');
+                    const teksToast = document.getElementById('teks-toast-pengajuan');
+                    if (toastEl && teksToast) {
+                        teksToast.textContent = data.message || ('Status pengajuan berhasil diperbarui menjadi ' + statusTarget);
+                        toastEl.style.display = 'flex';
+                        setTimeout(function () { toastEl.style.display = 'none'; }, 4000);
+                    }
+                } else {
+                    alert((data && data.message) ? data.message : 'Gagal memperbarui status pengajuan.');
+                    if (btnEl) {
+                        btnEl.disabled = false;
+                        btnEl.textContent = teksAwal;
+                    }
+                }
+            } catch (err) {
+                alert('Terjadi kesalahan jaringan saat memverifikasi pengajuan.');
+                if (btnEl) {
+                    btnEl.disabled = false;
+                    btnEl.textContent = teksAwal;
+                }
+            }
+        };
+
+        function sinkronkanModalDetailRealtime(itemSebelum, itemSesudah) {
+            if (!itemSesudah) return;
+            const modal = document.getElementById('modalDetailPengajuan');
+            if (!modal || !modal.classList.contains('show')) return;
+
+            const statusBerubah = !itemSebelum || String(itemSebelum.status || '') !== String(itemSesudah.status || '');
+            const hargaBerubah = !itemSebelum || Number(itemSebelum.nilai_estimasi || 0) !== Number(itemSesudah.nilai_estimasi || 0);
+            const catatanBerubah = !itemSebelum || String(itemSebelum.catatan_admin || '') !== String(itemSesudah.catatan_admin || '');
+
+            if (statusBerubah) {
+                const hargaEl = document.getElementById('input-harga-pengajuan-modal');
+                const hargaSedangKetik = hargaEl && document.activeElement === hargaEl ? hargaEl.value : null;
+                const catatanEl = document.getElementById('input-catatan-admin-modal');
+                const catatanSedangKetik = catatanEl && document.activeElement === catatanEl ? catatanEl.value : null;
+
+                window.bukaModalDetailPengajuan(itemSesudah.id);
+
+                if (hargaSedangKetik !== null) {
+                    const hargaBaruEl = document.getElementById('input-harga-pengajuan-modal');
+                    if (hargaBaruEl) hargaBaruEl.value = hargaSedangKetik;
+                }
+                if (catatanSedangKetik !== null) {
+                    const catatanBaruEl = document.getElementById('input-catatan-admin-modal');
+                    if (catatanBaruEl) catatanBaruEl.value = catatanSedangKetik;
+                }
+                const fbEl = document.getElementById('feedback-harga-pengajuan-modal');
+                if (fbEl) {
+                    fbEl.classList.remove('is-error');
+                    fbEl.textContent = '✓ Status pengajuan diperbarui secara real-time.';
+                }
+                return;
+            }
+
+            if (hargaBerubah) {
+                const inputHargaEl = document.getElementById('input-harga-pengajuan-modal');
+                const fbEl = document.getElementById('feedback-harga-pengajuan-modal');
+                if (inputHargaEl && document.activeElement !== inputHargaEl) {
+                    inputHargaEl.value = formatAngkaRibuanId(itemSesudah.nilai_estimasi || 0);
+                    if (fbEl) {
+                        fbEl.classList.remove('is-error');
+                        fbEl.textContent = '✓ Harga diperbarui secara real-time.';
+                    }
+                }
+            }
+
+            if (catatanBerubah) {
+                const catatanEl = document.getElementById('input-catatan-admin-modal');
+                if (catatanEl && document.activeElement !== catatanEl) {
+                    catatanEl.value = itemSesudah.catatan_admin || '';
+                }
+            }
+        }
+
+        let sedangPollingPengajuan = false;
+        async function pollDataPengajuanRealtime() {
+            if (sedangPollingPengajuan || document.hidden || !URL_POLL_PENGAJUAN) return;
+            sedangPollingPengajuan = true;
+
+            try {
+                const urlPoll = new URL(URL_POLL_PENGAJUAN, window.location.origin);
+                urlPoll.searchParams.set('_poll_pengajuan_rt', Date.now());
+
+                const res = await fetch(urlPoll.toString(), {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Cache-Control': 'no-cache'
+                    }
+                });
+
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.success && Array.isArray(data.items)) {
+                        const setIdLama = new Set(daftarPengajuanGlobal.map(function (x) { return String(x.id); }));
+                        const itemBaruMasuk = data.items.filter(function (x) { return !setIdLama.has(String(x.id)); });
+                        const itemModalSebelum = idPengajuanSedangDibuka !== null
+                            ? daftarPengajuanGlobal.find(function (x) { return String(x.id) === String(idPengajuanSedangDibuka); })
+                            : null;
+
+                        const jsonLama = JSON.stringify(daftarPengajuanGlobal);
+                        const jsonBaru = JSON.stringify(data.items);
+
+                        if (jsonLama !== jsonBaru) {
+                            daftarPengajuanGlobal = data.items;
+                            window.renderSemuaTabelPengajuan();
+
+                            if (idPengajuanSedangDibuka !== null) {
+                                const itemModalSesudah = daftarPengajuanGlobal.find(function (x) { return String(x.id) === String(idPengajuanSedangDibuka); });
+                                if (itemModalSesudah && JSON.stringify(itemModalSebelum) !== JSON.stringify(itemModalSesudah)) {
+                                    sinkronkanModalDetailRealtime(itemModalSebelum, itemModalSesudah);
+                                }
+                            }
+
+                            if (itemBaruMasuk.length > 0) {
+                                const baru = itemBaruMasuk[0];
+                                const banner = document.getElementById('banner-pengajuan-baru');
+                                const teksBanner = document.getElementById('teks-banner-pengajuan-baru');
+                                if (banner && teksBanner) {
+                                    teksBanner.textContent = 'Pengajuan baru masuk: ' + (baru.nomor_pengajuan || '') + ' (' + (baru.pemohon || 'User') + ')';
+                                    banner.classList.add('show');
+                                    setTimeout(function () { banner.classList.remove('show'); }, 4500);
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (e) {
+            } finally {
+                sedangPollingPengajuan = false;
+            }
+        }
+
+        window.bukaTabPengajuan = function (jenis, updateUrl = true) {
+            if (jenis === 'peminjaman' || jenis === 'lainnya') {
+                jenis = 'lainnya_aset';
+            } else if (jenis === 'stok_lainnya') {
+                jenis = 'lainnya_stok';
+            }
+            if (DAFTAR_JENIS_VALID_JS.indexOf(jenis) === -1) {
+                jenis = 'perpindahan';
+            }
+
+            window.jenisPengajuanAktif = jenis;
+
+            document.querySelectorAll('.btn-tab-pengajuan').forEach(function (btn) {
+                btn.classList.toggle('active', btn.getAttribute('data-tab-jenis') === jenis);
+            });
+
+            document.querySelectorAll('.submenu-pengajuan-btn').forEach(function (subBtn) {
+                subBtn.classList.toggle('active', subBtn.getAttribute('data-jenis') === jenis);
+            });
+
+            const wrapSidebar = document.getElementById('wrap-menu-pengajuan');
+            if (wrapSidebar) {
+                wrapSidebar.classList.add('open');
+            }
+
+            document.querySelectorAll('.pengajuan-section').forEach(function (sec) {
+                sec.classList.toggle('active', sec.getAttribute('data-section-jenis') === jenis);
+            });
+
+            perbaruiKpiDanBadgeMerah();
+
+            if (updateUrl && window.history && window.history.replaceState) {
+                const urlBaru = new URL(window.location.href);
+                urlBaru.searchParams.delete('pengajuan');
+                urlBaru.searchParams.set('jenis', jenis);
+                window.history.replaceState({ jenis: jenis }, '', urlBaru.toString());
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', function () {
+            window.renderSemuaTabelPengajuan();
+            const params = new URLSearchParams(window.location.search);
+            const jenisAwal = params.get('jenis') || params.get('pengajuan') || window.jenisPengajuanAktif;
+            window.bukaTabPengajuan(jenisAwal, false);
+            setInterval(pollDataPengajuanRealtime, 2000);
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden) pollDataPengajuanRealtime();
+            });
+        });
+    </script>
+</body>
+
+</html>

@@ -400,8 +400,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Laporan Resmi Aset - {{ $__isMasterAdminLaporan ? 'Master Admin' : 'Admin' }}</title>
-    <link rel="icon" type="image/png" href="{{ asset('logo.png') }}">
-    <link rel="shortcut icon" type="image/png" href="{{ asset('logo.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('dmklogo.png') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('dmklogo.png') }}">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Coda+Caption:wght@800&display=swap" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
 
@@ -2212,6 +2212,7 @@
             } catch (e) {}
         }
 
+        // [KUIZ-PDF] FRONTEND AJAX LOG: Mencatat aktivitas cetak PDF/Excel ke RiwayatAktivitas server sebelum dialog cetak dibuka
         function catatLogCetakKeServer(format) {
             try {
                 const konfig = KONFIG_JENIS_LAPORAN[stateLaporan.jenis] || KONFIG_JENIS_LAPORAN.peminjaman;
@@ -2224,6 +2225,7 @@
             } catch (e) {}
         }
 
+        // [KUIZ-PDF] FRONTEND CETAK PDF LAPORAN ASET: Memastikan layout kop surat resmi aktif, catat log ke server, lalu buka dialog Save as PDF via window.print() (CSS @media print menyembunyikan sidebar & tombol)
         function eksekusiCetakPdfResmi() {
             const paperEl = document.getElementById('kertas-laporan-resmi');
             if (paperEl) paperEl.classList.remove('excel-table-only');

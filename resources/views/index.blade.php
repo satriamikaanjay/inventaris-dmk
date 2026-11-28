@@ -105,7 +105,20 @@
                 'blocked_at'   => $lockData['blocked_at'] ?? null,
                 'updated_at'   => $lockData['updated_at'] ?? 0,
             ];
-            echo json_encode(['success' => true, 'lock' => $safeLock]);
+            $userAksesAktifNow = true;
+            $rolesFileCheck = storage_path('app/roles_permissions.json');
+            clearstatcache(true, $rolesFileCheck);
+            if (is_file($rolesFileCheck)) {
+                $decRolesCheck = json_decode((string) @file_get_contents($rolesFileCheck), true);
+                if (is_array($decRolesCheck) && isset($decRolesCheck['roles']['user']['permissions']['dashboard']['view'])) {
+                    $userAksesAktifNow = !empty($decRolesCheck['roles']['user']['permissions']['dashboard']['view']);
+                }
+            }
+            echo json_encode([
+                'success'          => true,
+                'lock'             => $safeLock,
+                'user_akses_aktif' => $userAksesAktifNow,
+            ]);
             exit;
         }
 
@@ -283,537 +296,520 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - Master Admin</title>
-    <link rel="icon" type="image/png" href="{{ asset('logo.png') }}">
-    <link rel="shortcut icon" type="image/png" href="{{ asset('logo.png') }}">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" />
+    <title>Login - Sistem Inventaris DMK</title>
+    <link rel="icon" type="image/png" href="{{ asset('dmklogo.png') }}">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('dmklogo.png') }}">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
     <style>
+        :root {
+            --dmk-navy: #0f2942;
+            --dmk-blue: #1b64b2;
+            --dmk-blue-hover: #154e8e;
+            --dmk-cyan: #38bdf8;
+            --dmk-red: #d9232a;
+            --dmk-red-hover: #b91c1c;
+            --dmk-text: #1e293b;
+            --dmk-muted: #64748b;
+            --dmk-border: #d1d5db;
+        }
+
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
-            font-family: 'Inter', sans-serif;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         }
 
         body {
-            background-color: #0d2642;
-            color: #fff;
-            width: 100vw;
-            height: 100vh;
-            overflow: hidden;
+            background-color: #ffffff;
+            color: var(--dmk-text);
+            min-height: 100vh;
+            overflow-x: hidden;
         }
 
-        .login-master-admin {
-            display: flex;
+        /* Layout Split 2 Kolom seperti Referensi */
+        .split-layout {
+            display: grid;
+            grid-template-columns: 40% 60%;
+            min-height: 100vh;
             width: 100%;
-            height: 100%;
         }
 
-        .info-panel {
-            flex: 1;
-            padding: 4% 6%;
+        /* Kolom Kiri (Putih) */
+        .left-panel {
+            background-color: #ffffff;
             display: flex;
             flex-direction: column;
             justify-content: center;
-            height: 100%;
-        }
-
-        .brand-header {
-            margin-bottom: 2rem;
-        }
-
-        .pt-name {
-            display: block;
-            font-size: 22px;
-            font-weight: 700;
-        }
-
-        .logistics-solutions {
-            font-size: 13px;
-            color: #ef9b0c;
-            font-weight: 700;
-            letter-spacing: 1px;
-        }
-
-        .hero-section {
-            margin-bottom: 2.5rem;
-        }
-
-        .platfrom-terpercaya {
-            color: #f29c0c;
-            font-size: 14px;
-            font-weight: 700;
-            display: inline-block;
-            margin-bottom: 0.5rem;
-        }
-
-        .kirim-kargo-anda {
-            font-size: clamp(28px, 3.5vw, 42px);
-            line-height: 1.2;
-            margin-bottom: 1rem;
-        }
-
-        .kelola-pengiriman-kargo {
-            font-size: 14px;
-            color: rgba(255, 255, 255, 0.7);
-            line-height: 1.5;
-            max-width: 450px;
-        }
-
-        .features-container {
-            display: flex;
-            gap: 1rem;
-            flex-wrap: wrap;
-        }
-
-        .feature-card {
-            background-color: rgba(217, 217, 217, 0.1);
-            border: 1px solid rgba(0, 0, 0, 0.3);
-            border-radius: 10px;
-            padding: 1rem;
-            flex: 1;
-            min-width: 140px;
-            box-shadow: 5px 4px 10px rgba(0, 0, 0, 0.25);
-        }
-
-        .feature-title {
-            font-size: 14px;
-            margin-bottom: 0.5rem;
-            line-height: 1.3;
-        }
-
-        .feature-stat {
-            font-size: 12px;
-            color: rgba(255, 255, 255, 0.6);
-            font-weight: 500;
-        }
-
-        .login-panel {
-            flex: 1;
-            background-color: #fff;
-            color: #000;
-            display: flex;
             align-items: center;
-            justify-content: center;
-            height: 100%;
-            padding: 2rem;
+            padding: 48px 36px;
+            position: relative;
+            z-index: 2;
         }
 
-        .login-card {
+        .left-content {
             width: 100%;
-            max-width: 400px;
-            background-color: #fff;
-            border-radius: 15px;
-            padding: 2rem 2.5rem;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            max-width: 320px;
         }
 
-        .login-header {
-            text-align: center;
-            margin-bottom: 1.5rem;
+        .brand-logo-wrap {
+            margin-bottom: 42px;
+        }
+
+        .brand-logo {
+            height: 40px;
+            width: auto;
+            object-fit: contain;
+            display: block;
+        }
+
+        .login-heading-row {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 14px;
         }
 
         .selamat-datang-kembali {
-            font-size: 22px;
-            margin-bottom: 0.5rem;
+            font-size: 24px;
+            font-weight: 800;
+            color: #1e293b;
+            letter-spacing: -0.4px;
         }
 
         .masuk-ke-akun-desc {
-            font-size: 13px;
-            color: rgba(0, 0, 0, 0.5);
+            font-size: 12.5px;
+            color: #94a3b8;
+            font-weight: 500;
         }
 
+        /* Button Login Admin / Master Admin */
         .role-toggle {
-            display: flex;
-            background-color: #f0f0f0;
-            border-radius: 10px;
-            margin-bottom: 1.5rem;
-            overflow: hidden;
+            display: inline-flex;
+            width: 100%;
+            background-color: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 3px;
+            gap: 4px;
+            margin-bottom: 18px;
         }
 
         .role-btn {
             flex: 1;
-            padding: 0.7rem;
+            padding: 8px 10px;
             border: none;
-            background: none;
-            font-size: 13px;
-            font-weight: 700;
+            border-radius: 4px;
+            background-color: transparent;
+            color: #64748b;
+            font-size: 12.5px;
+            font-weight: 600;
             cursor: pointer;
-            transition: all 0.3s ease;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .role-btn:hover:not(.active) {
+            color: #1e293b;
         }
 
         .role-btn.active {
-            background-color: #008ce2;
-            color: #fff;
-            border-radius: 10px;
+            background-color: var(--dmk-navy);
+            color: #ffffff;
         }
 
         .form-group {
-            margin-bottom: 1.2rem;
+            margin-bottom: 12px;
         }
 
         .form-label {
             display: block;
-            font-size: 13px;
-            font-weight: 700;
-            margin-bottom: 0.5rem;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 6px;
         }
 
         .form-input {
             width: 100%;
-            padding: 0.8rem 1rem;
-            border: 1px solid rgba(0, 0, 0, 0.2);
-            border-radius: 10px;
-            font-size: 13px;
+            height: 44px;
+            padding: 10px 14px;
+            border: 1px solid var(--dmk-border);
+            border-radius: 4px;
+            background-color: #ffffff;
+            color: var(--dmk-text);
+            font-size: 13.5px;
             outline: none;
-            transition: border-color 0.3s;
+            transition: border-color 0.15s ease;
+        }
+
+        .form-input::placeholder {
+            color: #9ca3af;
         }
 
         .form-input:focus {
-            border-color: #008ce2;
+            border-color: var(--dmk-blue);
+        }
+
+        .password-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .password-wrapper .form-input {
+            padding-right: 40px;
+        }
+
+        .toggle-password-btn {
+            position: absolute;
+            right: 10px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: #9ca3af;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+        }
+
+        .toggle-password-btn:hover {
+            color: var(--dmk-navy);
         }
 
         .form-options {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 12px;
-            margin-bottom: 1.5rem;
-        }
-
-        .ingat-saya {
-            display: flex;
-            align-items: center;
-            gap: 0.4rem;
-            color: rgba(0, 0, 0, 0.6);
-        }
-
-        .right-options {
-            display: flex;
-            gap: 0.8rem;
-        }
-
-        .koneksi-aman {
-            color: rgba(0, 0, 0, 0.5);
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 10px;
+            margin-top: 4px;
+            margin-bottom: 20px;
         }
 
         .lupa-password {
-            color: #008ce2;
-            text-decoration: none;
-            font-weight: 500;
+            color: #9ca3af;
+            font-size: 12.5px;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+            transition: color 0.15s ease;
         }
 
-        .submit-btn {
-            width: 100%;
-            padding: 0.8rem;
-            background-color: #008ce2;
-            color: #fff;
-            border: none;
-            border-radius: 10px;
-            font-size: 15px;
-            font-weight: 700;
+        .lupa-password:hover {
+            color: var(--dmk-navy);
+        }
+
+        .ingat-saya {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 12.5px;
+            color: #64748b;
             cursor: pointer;
-            margin-bottom: 1.2rem;
-            transition: background-color 0.3s;
         }
 
-        .submit-btn:hover {
-            background-color: #007bb5;
+        .ingat-saya input[type="checkbox"] {
+            accent-color: var(--dmk-navy);
+            width: 14px;
+            height: 14px;
+            cursor: pointer;
         }
 
-        .toast-notification {
-    position: fixed;
-    top: 25px;
-    right: -100%;
-    background-color: #fee2e2;
-    color: #dc2626;
-    padding: 15px 25px;
-    border-radius: 10px;
-    box-shadow: 0 10px 30px rgba(220, 38, 38, 0.2);
-    font-size: 14px;
-    font-weight: 600;
-    z-index: 1000;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    transition: right 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-}
+        /* Tombol Login Compact Berwarna Biru */
+        .submit-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 132px;
+            padding: 11px 26px;
+            background-color: var(--dmk-blue);
+            color: #ffffff;
+            border: none;
+            border-radius: 5px;
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-bottom: 28px;
+            transition: background-color 0.15s ease;
+        }
 
-.toast-notification.show {
-    right: 25px;
-}
+        .submit-btn:hover:not(:disabled) {
+            background-color: var(--dmk-blue-hover);
+        }
 
-.spinner {
-    display: inline-block;
-    width: 18px;
-    height: 18px;
-    border: 3px solid rgba(255, 255, 255, 0.3);
-    border-radius: 50%;
-    border-top-color: #fff;
-    animation: spin 1s ease-in-out infinite;
-    margin-right: 8px;
-    vertical-align: middle;
-}
+        .submit-btn:disabled {
+            background-color: #94a3b8;
+            cursor: not-allowed;
+        }
 
-.password-wrapper {
-    position: relative;
-    display: flex;
-    align-items: center;
-}
-
-.password-wrapper .form-input {
-    padding-right: 40px;
-}
-
-.toggle-password-btn {
-    position: absolute;
-    right: 12px;
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: rgba(0, 0, 0, 0.4);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    transition: color 0.3s;
-}
-
-.toggle-password-btn:hover {
-    color: #008ce2;
-}
-
-@keyframes spin {
-    to { transform: rotate(360deg); }
-}
-
-.submit-btn:disabled {
-    background-color: #006b9b;
-    cursor: not-allowed;
-    opacity: 0.8;
-}
-
-        .halaman-ini-diperuntukkan {
-            font-size: 11px;
-            text-align: center;
-            color: rgba(0, 0, 0, 0.5);
+        /* Tulisan Biasa Pengingat Username & Password */
+        .password-hint-text {
+            margin-top: 7px;
+            font-size: 12px;
+            color: #64748b;
+            font-weight: 400;
             line-height: 1.4;
         }
 
-        @media screen and (max-width: 968px) {
-            body {
-                background: linear-gradient(155deg, #0d2642 0%, #102a45 55%, #0a1e36 100%);
-                overflow-y: auto;
-                min-height: 100vh;
+        /* 3 Baris Fitur dengan Ikon di Bawah Tombol Login */
+        .feature-checklist {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .feature-check-item {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            font-size: 12.5px;
+            color: #6b7280;
+            font-weight: 500;
+        }
+
+        .feature-check-item svg {
+            width: 18px;
+            height: 18px;
+            color: #6b7280;
+            flex-shrink: 0;
+        }
+
+        /* Tombol Call Center WhatsApp di Bagian Bawah */
+        .call-center-wrap {
+            margin-top: 24px;
+            padding-top: 18px;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        .call-center-caption {
+            font-size: 11.5px;
+            color: #64748b;
+            margin-bottom: 8px;
+            display: block;
+        }
+
+        .btn-call-center-wa {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            padding: 10px 14px;
+            background-color: #f8fafc;
+            color: #0f2942;
+            border: 1px solid #cbd5e1;
+            border-radius: 5px;
+            font-size: 12.5px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .btn-call-center-wa:hover {
+            background-color: #ecfdf5;
+            border-color: #16a34a;
+            color: #15803d;
+        }
+
+        .btn-call-center-wa svg {
+            width: 16px;
+            height: 16px;
+            color: #16a34a;
+            flex-shrink: 0;
+        }
+
+        /* Kolom Kanan (Solid Deep Navy + Ornamen Geometris Piksel) */
+        .right-panel {
+            background-color: var(--dmk-navy);
+            color: #ffffff;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 64px;
+            overflow: visible;
+        }
+
+        .hero-text-box {
+            max-width: 440px;
+            position: relative;
+            z-index: 3;
+        }
+
+        .hero-headline {
+            font-size: 44px;
+            font-weight: 800;
+            line-height: 1.18;
+            letter-spacing: -0.8px;
+            color: #ffffff;
+            margin-bottom: 24px;
+        }
+
+        .hero-description {
+            font-size: 15.5px;
+            line-height: 1.65;
+            color: #cbd5e1;
+            font-weight: 400;
+        }
+
+        /* Ornamen Piksel & Geometris Solid (Persis Konsep Gambar) */
+        .deco-seam-pixels {
+            position: absolute;
+            top: 18%;
+            left: -36px;
+            width: 72px;
+            height: 90px;
+            z-index: 4;
+            pointer-events: none;
+        }
+
+        .deco-seam-dot {
+            position: absolute;
+            bottom: 10%;
+            left: -44px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background-color: var(--dmk-navy);
+            z-index: 4;
+            pointer-events: none;
+        }
+
+        .deco-left-bottom-block {
+            position: absolute;
+            bottom: 0;
+            left: -145px;
+            width: 90px;
+            height: 75px;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .deco-top-center {
+            position: absolute;
+            top: 0;
+            left: 11%;
+            width: 72px;
+            height: 72px;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        .deco-top-right {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 140px;
+            height: 120px;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        .deco-bottom-right-plus {
+            position: absolute;
+            bottom: 13%;
+            right: 9%;
+            width: 36px;
+            height: 36px;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        .deco-bottom-block {
+            position: absolute;
+            bottom: 0;
+            right: 26%;
+            width: 96px;
+            height: 72px;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        .deco-float-top {
+            position: absolute;
+            top: -70px;
+            left: -70px;
+            width: 60px;
+            height: 60px;
+            pointer-events: none;
+        }
+
+        .deco-float-bottom {
+            position: absolute;
+            bottom: -95px;
+            left: -80px;
+            width: 80px;
+            height: 80px;
+            pointer-events: none;
+        }
+
+        .toast-notification {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            width: 100%;
+            background-color: var(--dmk-red);
+            border-bottom: 1px solid #991b1b;
+            color: #ffffff;
+            padding: 9px 18px;
+            border-radius: 0;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.12);
+            font-size: 12.5px;
+            font-weight: 600;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            transform: translateY(-100%);
+            transition: transform 0.3s ease;
+        }
+
+        .toast-notification.show {
+            transform: translateY(0);
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2.5px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 0.9s linear infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @media screen and (max-width: 960px) {
+            .split-layout {
+                grid-template-columns: 1fr;
             }
 
-            .login-master-admin {
-                flex-direction: column;
-                justify-content: center;
-                align-items: center;
-                min-height: 100vh;
-                padding: 16px 12px 24px;
-                gap: 12px;
+            .right-panel {
+                padding: 56px 28px;
+                overflow: hidden;
             }
 
-            .info-panel {
-                display: flex;
-                width: 100%;
-                max-width: 356px;
-                padding: 0;
-                margin-bottom: 2px;
-            }
-
-            .info-panel .hero-section,
-            .info-panel .features-container {
+            .deco-seam-pixels,
+            .deco-seam-dot,
+            .deco-left-bottom-block {
                 display: none;
             }
 
-            .brand-header {
-                margin-bottom: 0;
-                width: 100%;
-                justify-content: center;
-                text-align: center;
-                padding: 8px 12px;
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 11px;
+            .hero-headline {
+                font-size: 32px;
             }
+        }
 
-            .brand-text {
-                align-items: center;
-            }
-
-            .pt-name {
-                font-size: 13.5px;
-            }
-
-            .logistics-solutions {
-                font-size: 9px;
-                letter-spacing: 0.8px;
-            }
-
-            .login-panel {
-                width: 100%;
-                min-height: auto;
-                padding: 0;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-            }
-
-            .login-card {
-                max-width: 356px;
-                padding: 1.25rem 1.3rem;
-                border-radius: 14px;
-                box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35);
-            }
-
-            .login-header {
-                margin-bottom: 0.9rem;
-            }
-
-            .selamat-datang-kembali {
-                font-size: 17.5px;
-                margin-bottom: 0.2rem;
-            }
-
-            .masuk-ke-akun-desc {
-                font-size: 11.5px;
-            }
-
-            .role-toggle {
-                padding: 3px;
-                margin-bottom: 0.95rem;
-                border-radius: 9px;
-            }
-
-            .role-btn {
-                padding: 0.48rem;
-                font-size: 12px;
-                border-radius: 7px;
-            }
-
-            .form-group {
-                margin-bottom: 0.78rem;
-            }
-
-            .form-label {
-                font-size: 11.5px;
-                margin-bottom: 0.35rem;
-            }
-
-            .form-input {
-                padding: 0.62rem 0.82rem;
-                font-size: 12.5px;
-                border-radius: 9px;
-            }
-
-            .password-attempt-label {
-                padding: 6px 9px;
-                font-size: 10.5px;
-                flex-wrap: wrap;
-                gap: 5px;
-            }
-
-            .attempt-badge-pill {
-                font-size: 9.8px;
-                padding: 2px 7px;
-            }
-
-            .admin-blocked-box {
-                padding: 10px 12px;
-                margin-bottom: 0.85rem;
-                border-radius: 10px;
-            }
-
-            .admin-blocked-header {
-                font-size: 11.5px;
-            }
-
-            .admin-blocked-desc,
-            .admin-blocked-contact {
-                font-size: 10.8px;
-            }
-
-            .form-options {
-                margin-bottom: 1rem;
-                font-size: 11.5px;
-            }
-
-            .submit-btn {
-                padding: 0.7rem;
-                font-size: 13.5px;
-                border-radius: 9px;
-                margin-bottom: 0.85rem;
-            }
-
-            .halaman-ini-diperuntukkan {
-                font-size: 10.2px;
-                line-height: 1.35;
-            }
-
-            .toast-notification {
-                top: 12px;
-                left: 12px;
-                right: 12px !important;
-                padding: 11px 14px;
-                font-size: 12px;
-                border-radius: 10px;
-                transform: translateY(-130%);
-                transition: transform 0.35s ease;
-            }
-
-            .toast-notification.show {
-                transform: translateY(0);
-            }
-
-            .reset-modal-card {
-                max-width: 345px;
-                padding: 18px 18px;
-                border-radius: 13px;
-            }
-
-            .reset-modal-title {
-                font-size: 14.5px;
-            }
-
-            .reset-modal-desc {
-                font-size: 11.5px;
-                margin-bottom: 12px;
-            }
-
-            .reset-modal-textarea {
-                font-size: 12px;
-                padding: 8px 10px;
-                min-height: 64px;
-            }
-
-            .btn-batal-reset,
-            .btn-kirim-reset {
-                padding: 8px 13px;
-                font-size: 12px;
-                border-radius: 8px;
-            }
-
-            .login-auth-card {
-                max-width: 315px;
-                padding: 22px 20px;
-                border-radius: 14px;
-                gap: 10px;
-            }
-
-            .login-spinner-wrap {
-                width: 48px;
-                height: 48px;
-            }
-
-            .login-auth-title {
-                font-size: 14px;
-            }
-
-            .login-auth-subtitle {
-                font-size: 11.5px;
+        @media screen and (max-width: 640px) {
+            .left-panel {
+                padding: 36px 22px;
             }
         }
 
@@ -867,6 +863,22 @@
         }
         .admin-blocked-box.show {
             display: block;
+        }
+        .user-blocked-banner {
+            margin-bottom: 14px;
+            padding: 10px 12px;
+            border-radius: 6px;
+            background: #fef2f2;
+            border: 1px solid #fca5a5;
+            color: #b91c1c;
+            font-size: 12.5px;
+            font-weight: 600;
+            display: none;
+            align-items: center;
+            gap: 8px;
+        }
+        .user-blocked-banner.show {
+            display: flex;
         }
         .admin-blocked-header {
             display: flex;
@@ -944,10 +956,10 @@
             max-width: 420px;
             border-radius: 16px;
             padding: 24px 26px;
-            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.28);
+            box-shadow: 0 20px 45px rgba(9, 29, 58, 0.28);
             transform: translateY(15px) scale(0.97);
             transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-            border-top: 5px solid #008ce2;
+            border-top: 5px solid var(--dmk-blue);
         }
         .reset-modal-backdrop.show .reset-modal-card {
             transform: translateY(0) scale(1);
@@ -1025,7 +1037,7 @@
             padding: 10px 18px;
             border-radius: 10px;
             border: none;
-            background: #008ce2;
+            background: var(--dmk-blue);
             color: #fff;
             font-size: 13px;
             font-weight: 700;
@@ -1035,7 +1047,7 @@
             gap: 6px;
         }
         .btn-kirim-reset:hover {
-            background: #0077c2;
+            background: var(--dmk-blue-dark);
         }
         .reset-success-alert {
             display: none;
@@ -1094,8 +1106,8 @@
         .login-top-progress-bar {
             height: 100%;
             width: 0%;
-            background: linear-gradient(90deg, #38bdf8, #008ce2, #10b981);
-            box-shadow: 0 0 12px rgba(0, 140, 226, 0.85);
+            background-color: var(--dmk-blue);
+            box-shadow: 0 0 12px rgba(27, 100, 178, 0.85);
             transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
@@ -1103,7 +1115,7 @@
             background: #ffffff;
             color: #0f172a;
             border: 1px solid #e2e8f0;
-            border-top: 4px solid #008ce2;
+            border-top: 4px solid var(--dmk-blue);
             border-radius: 18px;
             padding: 30px 34px;
             max-width: 395px;
@@ -1210,45 +1222,17 @@
     </style>
 </head>
 <body>
-    <div class="login-master-admin">
+    <div class="split-layout">
+        <!-- Kolom Kiri (Form Login Putih) -->
+        <section class="left-panel">
+            <div class="left-content">
+                <div class="brand-logo-wrap">
+                    <img src="{{ asset('dmklogo.png') }}" alt="Logo DMK" class="brand-logo">
+                </div>
 
-        <div class="info-panel">
-            <div class="brand-header">
-                <div class="brand-text">
-                    <span class="pt-name">PT. Dian Mega Kurnia</span>
-                    <span class="logistics-solutions">LOGISTICS SOLUTIONS</span>
-                </div>
-            </div>
-
-            <div class="hero-section">
-                <div class="trust-badge">
-                    <span class="platfrom-terpercaya">Platform Terpercaya</span>
-                </div>
-                <h1 class="kirim-kargo-anda">Kirim Kargo Anda<br>Ke Seluruh Dunia</h1>
-                <p class="kelola-pengiriman-kargo">Kelola pengiriman kargo laut, udara, dan darat Anda<br>dalam satu platform. Cepat, aman, dan terpercaya.</p>
-            </div>
-
-            <div class="features-container">
-                <div class="feature-card">
-                    <h3 class="feature-title">Terpercaya<br>Keamanan Terjamin</h3>
-                    <p class="feature-stat">500+ Klien Aktif</p>
-                </div>
-                <div class="feature-card">
-                    <h3 class="feature-title">Cepat<br>Kiriman Tepat Waktu</h3>
-                    <p class="feature-stat">99.8% On-Time</p>
-                </div>
-                <div class="feature-card">
-                    <h3 class="feature-title">Global<br>Jangkauan 200+ negara</h3>
-                    <p class="feature-stat">4,9/5 Rating</p>
-                </div>
-            </div>
-        </div>
-
-        <div class="login-panel">
-            <div class="login-card">
-                <div class="login-header">
-                    <h2 class="selamat-datang-kembali">Selamat Datang Kembali</h2>
-                    <p class="masuk-ke-akun-desc">Masuk ke akun Anda untuk mengelola pengiriman kargo</p>
+                <div class="login-heading-row">
+                    <h1 class="selamat-datang-kembali">Log in</h1>
+                    <span class="masuk-ke-akun-desc">Sistem Inventaris</span>
                 </div>
 
                 <div class="role-toggle">
@@ -1267,8 +1251,7 @@
 
                     @if ($errors->any())
                         <div id="error-toast" class="toast-notification">
-
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <circle cx="12" cy="12" r="10"></circle>
                                 <line x1="12" y1="8" x2="12" y2="12"></line>
                                 <line x1="12" y1="16" x2="12.01" y2="16"></line>
@@ -1287,12 +1270,10 @@
                             }
                         }
                     @endphp
-                    @if (!$__userAksesAktif)
-                        <div style="margin-bottom: 14px; padding: 11px 14px; border-radius: 10px; background: #fef2f2; border: 1.5px solid #fca5a5; color: #b91c1c; font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>
-                            <span>Akses user diblokir oleh master admin</span>
-                        </div>
-                    @endif
+                    <div id="box-user-diblokir-master" class="user-blocked-banner {{ !$__userAksesAktif ? 'show' : '' }}">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="10"></circle><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line></svg>
+                        <span>Akses user diblokir oleh master admin</span>
+                    </div>
 
                     <div id="admin-blocked-box" class="admin-blocked-box">
                         <div class="admin-blocked-header">
@@ -1314,54 +1295,38 @@
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label">Email / Username</label>
-                        <input type="text" name="email" id="email-input" class="form-input" placeholder="nama@perusahaan.com atau username" value="{{ old('email') }}" maxlength="150" autocomplete="username" required>
+                        <input type="text" name="email" id="email-input" class="form-input" placeholder="Email atau username" value="{{ old('email') }}" maxlength="150" autocomplete="username" required>
                     </div>
 
                     <div class="form-group">
-                        <label class="form-label">Password</label>
                         <div class="password-wrapper">
-                            <input type="password" name="password" id="password-input" class="form-input" placeholder="••••••••" maxlength="100" autocomplete="current-password" required>
-
+                            <input type="password" name="password" id="password-input" class="form-input" placeholder="Password" maxlength="100" autocomplete="current-password" required>
                             <button type="button" class="toggle-password-btn" id="toggle-password" tabindex="-1">
-                                <svg id="eye-icon" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <svg id="eye-icon" viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                                     <circle cx="12" cy="12" r="3"></circle>
                                 </svg>
-                                <svg id="eye-off-icon" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+                                <svg id="eye-off-icon" viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
                                     <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
                                     <line x1="1" y1="1" x2="23" y2="23"></line>
                                 </svg>
                             </button>
                         </div>
 
-                        <div id="label-sisa-password-admin" class="password-attempt-label attempt-safe">
-                            <span id="teks-sisa-password" style="display:inline-flex; align-items:center; gap:5px;">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>
-                                <span>Sisa kesempatan memasukkan password: <strong>3 kali</strong></span>
-                            </span>
-                            <span id="badge-sisa-password" class="attempt-badge-pill">Sisa 3 / 3</span>
-                        </div>
+                        <p id="label-sisa-password-admin" class="password-hint-text">
+                            Pastikan ingat username dan password Anda
+                        </p>
                     </div>
 
                     <div class="form-options">
+                        <a href="javascript:void(0)" onclick="bukaModalLupaPassword()" class="lupa-password" id="btn-lupa-password">Lupa password akun Anda?</a>
                         <label class="ingat-saya">
                             <input type="checkbox" name="remember" id="remember-checkbox" value="1" {{ old('remember') ? 'checked' : '' }}> Ingat saya
                         </label>
-                        <div class="right-options">
-                            <a href="javascript:void(0)" onclick="bukaModalLupaPassword()" class="lupa-password" id="btn-lupa-password">Lupa password?</a>
-                        </div>
                     </div>
 
                     @if (config('services.turnstile.site_key'))
-                        <div id="turnstile-guard-box" style="margin-bottom: 14px; padding: 10px 12px; border: 1.5px solid #e2e8f0; border-radius: 10px; background: #f8fafc; transition: border-color .2s, box-shadow .2s;">
-                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 8px; gap: 8px;">
-                                <span style="display:inline-flex; align-items:center; gap:6px; font-size: 12px; font-weight: 700; color: #334155;">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-                                    <span>Verifikasi Anti-Bot Cloudflare</span>
-                                </span>
-                                <span id="turnstile-status-pill" style="font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #fef3c7; color: #b45309;">Memeriksa...</span>
-                            </div>
+                        <div id="turnstile-guard-box" style="margin-bottom: 16px;">
                             <div class="cf-turnstile"
                                  data-sitekey="{{ config('services.turnstile.site_key') }}"
                                  data-theme="light"
@@ -1376,15 +1341,131 @@
                     @endif
 
                     <button type="submit" class="submit-btn" id="btn-submit">
-                        <span id="btn-text">Masuk ke Akun</span>
+                        <span id="btn-text">Log in</span>
                     </button>
                 </form>
 
-                <p class="halaman-ini-diperuntukkan">
-                    Halaman ini diperuntukkan bagi Master Admin dengan hak akses penuh terhadap pengelolaan sistem inventaris.
-                </p>
+                <!-- 3 Poin Fitur di Bawah Tombol seperti Konsep Gambar -->
+                <div class="feature-checklist">
+                    <div class="feature-check-item">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="9"></circle>
+                            <polyline points="12 7 12 12 15 15"></polyline>
+                        </svg>
+                        <span>Pantau jadwal pajak &amp; KIR kendaraan</span>
+                    </div>
+                    <div class="feature-check-item">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                            <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                            <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                        </svg>
+                        <span>Kelola inventaris aset &amp; stok multi-cabang</span>
+                    </div>
+                    <div class="feature-check-item">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <path d="M9 12l2 2 4-4"></path>
+                        </svg>
+                        <span>Persetujuan pengajuan &amp; laporan terpusat</span>
+                    </div>
+                </div>
+
+                @php
+                    $__noWaCallCenter = preg_replace('/[^0-9]/', '', (string) env('CALL_CENTER_WA', '6281234567890'));
+                    if (str_starts_with($__noWaCallCenter, '0')) {
+                        $__noWaCallCenter = '62' . substr($__noWaCallCenter, 1);
+                    }
+                    $__pesanWaLaporan = rawurlencode('Halo Call Center Sistem Inventaris DMK, saya ingin melaporkan kendala/masalah pada web:');
+                    $__urlWaCallCenter = 'https://wa.me/' . ($__noWaCallCenter ?: '6281234567890') . '?text=' . $__pesanWaLaporan;
+                @endphp
+                <div class="call-center-wrap">
+                    <span class="call-center-caption">Mengalami kendala pada website?</span>
+                    <a href="{{ $__urlWaCallCenter }}" target="_blank" rel="noopener noreferrer" class="btn-call-center-wa" id="btn-call-center-wa">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+                        </svg>
+                        <span>Hubungi Call Center (WhatsApp)</span>
+                    </a>
+                </div>
             </div>
-        </div>
+        </section>
+
+        <!-- Kolom Kanan (Solid Deep Navy + Ornamen Piksel Geometris) -->
+        <section class="right-panel">
+            <!-- Piksel di Batas Tengah Kiri -->
+            <svg class="deco-seam-pixels" viewBox="0 0 72 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="0" y="0" width="18" height="18" fill="#0f2942"/>
+                <rect x="18" y="18" width="18" height="18" fill="#0f2942"/>
+                <rect x="0" y="36" width="36" height="18" fill="#0f2942"/>
+                <rect x="18" y="54" width="18" height="18" fill="#0f2942"/>
+            </svg>
+
+            <!-- Titik Bulat di Kiri Bawah Batas -->
+            <div class="deco-seam-dot"></div>
+
+            <!-- Blok Piksel Halus di Sudut Kiri Bawah Area Putih -->
+            <svg class="deco-left-bottom-block" viewBox="0 0 90 75" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="0" y="0" width="54" height="54" fill="#f1f5f9"/>
+                <rect x="54" y="54" width="36" height="21" fill="#0f2942"/>
+                <rect x="0" y="54" width="18" height="21" fill="#0f2942"/>
+            </svg>
+
+            <!-- Piksel Atas Tengah -->
+            <svg class="deco-top-center" viewBox="0 0 72 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="18" y="0" width="18" height="36" fill="#1b64b2"/>
+                <rect x="36" y="18" width="36" height="18" fill="#1b64b2"/>
+                <rect x="0" y="36" width="36" height="18" fill="#1b64b2"/>
+            </svg>
+
+            <!-- Piksel Sudut Kanan Atas -->
+            <svg class="deco-top-right" viewBox="0 0 140 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="0" y="32" width="28" height="28" fill="#38bdf8"/>
+                <rect x="84" y="0" width="28" height="84" fill="#38bdf8"/>
+                <rect x="56" y="28" width="84" height="28" fill="#38bdf8"/>
+                <rect x="24" y="92" width="8" height="18" fill="#ffffff"/>
+                <rect x="24" y="102" width="18" height="8" fill="#ffffff"/>
+            </svg>
+
+            <!-- Teks Utama di Tengah Kolom Kanan -->
+            <div class="hero-text-box">
+                <!-- Aksen Garis Diagonal & Diamond di Kiri Atas Judul -->
+                <svg class="deco-float-top" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="38" y="2" width="11" height="11" transform="rotate(45 38 2)" fill="#38bdf8"/>
+                    <rect x="36" y="24" width="34" height="8" transform="rotate(-45 12 48)" fill="#ffffff"/>
+                </svg>
+
+                <h2 class="hero-headline">
+                    Manajemen Aset<br>
+                    &amp; Inventaris<br>
+                    Operasional<br>
+                    Secara Terpadu
+                </h2>
+
+                <p class="hero-description">
+                    Sistem Inventaris PT. Dian Mega Kurnia membantu tim mendata, memantau, dan melacak aset cabang, stok barang, serta jadwal kendaraan agar tidak ada yang terlewat.
+                </p>
+
+                <!-- Aksen Bintang & Garis Diagonal di Kiri Bawah Deskripsi -->
+                <svg class="deco-float-bottom" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M46 6 L50 18 L62 22 L50 26 L46 38 L42 26 L30 22 L42 18 Z" fill="#ffffff"/>
+                    <rect x="8" y="42" width="52" height="9" transform="rotate(32 8 42)" fill="#38bdf8"/>
+                </svg>
+            </div>
+
+            <!-- Piksel Plus Putih di Kanan Bawah -->
+            <svg class="deco-bottom-right-plus" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="12" y="0" width="12" height="36" fill="#ffffff"/>
+                <rect x="0" y="12" width="36" height="12" fill="#ffffff"/>
+                <rect x="24" y="0" width="6" height="6" fill="#ffffff"/>
+            </svg>
+
+            <!-- Blok Piksel di Tepi Bawah -->
+            <svg class="deco-bottom-block" viewBox="0 0 96 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="16" y="0" width="64" height="56" fill="#1b64b2"/>
+                <rect x="0" y="56" width="96" height="16" fill="#1b64b2"/>
+            </svg>
+        </section>
     </div>
 
     <div id="login-auth-loader" class="login-auth-overlay" aria-live="polite" aria-busy="true">
@@ -1536,38 +1617,11 @@
             }
         }
 
-        function perbaruiLabelSisaKesempatan(isRoleAdmin, count, terblokir) {
+        function perbaruiLabelSisaKesempatan() {
             if (!labelSisaWrap) return;
-
-            if (!isRoleAdmin) {
-                labelSisaWrap.style.display = 'none';
-                return;
-            }
-
-            labelSisaWrap.style.display = 'flex';
-            const sisa = Math.max(0, MAX_ADMIN_ATTEMPTS - count);
-
-            const svgLockSm = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>`;
-            const svgKeySm = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>`;
-            const svgAlertSm = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>`;
-
-            if (terblokir || sisa <= 0) {
-                labelSisaWrap.className = 'password-attempt-label attempt-danger';
-                teksSisaEl.innerHTML = `${svgLockSm} <span>Kesempatan habis! Silakan hubungi <strong>Master Admin</strong>.</span>`;
-                badgeSisaEl.textContent = 'Sisa 0 / 3';
-            } else if (count === 0) {
-                labelSisaWrap.className = 'password-attempt-label attempt-safe';
-                teksSisaEl.innerHTML = `${svgKeySm} <span>Sisa kesempatan memasukkan password: <strong>${sisa} kali</strong></span>`;
-                badgeSisaEl.textContent = `Sisa ${sisa} / ${MAX_ADMIN_ATTEMPTS}`;
-            } else if (sisa === 1) {
-                labelSisaWrap.className = 'password-attempt-label attempt-danger';
-                teksSisaEl.innerHTML = `${svgAlertSm} <span>Kesempatan terakhir memasukkan password: <strong>tinggal 1 kali lagi!</strong></span>`;
-                badgeSisaEl.textContent = `Sisa 1 / ${MAX_ADMIN_ATTEMPTS}`;
-            } else {
-                labelSisaWrap.className = 'password-attempt-label attempt-warn';
-                teksSisaEl.innerHTML = `${svgAlertSm} <span>Sisa kesempatan memasukkan password: <strong>${sisa} kali lagi</strong></span>`;
-                badgeSisaEl.textContent = `Sisa ${sisa} / ${MAX_ADMIN_ATTEMPTS}`;
-            }
+            labelSisaWrap.style.display = 'block';
+            labelSisaWrap.className = 'password-hint-text';
+            labelSisaWrap.textContent = 'Pastikan ingat username dan password Anda';
         }
 
         function perbaruiTampilanFormBerdasarkanRole() {
@@ -1597,7 +1651,7 @@
                     passwordInput.disabled = false;
                     btnSubmit.disabled = false;
                     btnSubmit.classList.remove('blocked-btn');
-                    btnText.textContent = 'Masuk ke Akun';
+                    btnText.textContent = 'Log in';
                 }
             } else {
                 blockedBox.classList.remove('show');
@@ -1605,7 +1659,7 @@
                 passwordInput.disabled = false;
                 btnSubmit.disabled = false;
                 btnSubmit.classList.remove('blocked-btn');
-                btnText.textContent = 'Masuk ke Akun';
+                btnText.textContent = 'Log in';
             }
         }
 
@@ -1802,6 +1856,10 @@
                 });
                 if (initRes.ok) {
                     const initData = await initRes.json();
+                    if (initData && typeof initData.user_akses_aktif === 'boolean') {
+                        const boxUser = document.getElementById('box-user-diblokir-master');
+                        if (boxUser) boxUser.classList.toggle('show', !initData.user_akses_aktif);
+                    }
                     if (initData && initData.lock) {
                         syncLockStateFromServerObj(initData.lock);
                         perbaruiTampilanFormBerdasarkanRole();
@@ -1818,6 +1876,10 @@
                     });
                     if (res.ok) {
                         const data = await res.json();
+                        if (data && typeof data.user_akses_aktif === 'boolean') {
+                            const boxUser = document.getElementById('box-user-diblokir-master');
+                            if (boxUser) boxUser.classList.toggle('show', !data.user_akses_aktif);
+                        }
                         if (data && data.lock) {
                             const prevCount = getFailedCount();
                             const wasBlocked = isBlockedAdmin();
@@ -1960,8 +2022,6 @@
                 const tokenVal = tokenField ? (tokenField.value || '').trim() : '';
                 if (!tokenVal) {
                     e.preventDefault();
-                    turnstileBox.style.borderColor = '#ef4444';
-                    turnstileBox.style.boxShadow = '0 0 0 3px rgba(239, 68, 68, 0.14)';
                     const hint = document.getElementById('turnstile-error-hint');
                     if (hint) hint.style.display = 'block';
                     return false;
@@ -2015,48 +2075,13 @@
         });
 
         function onTurnstileSuccess() {
-            const box = document.getElementById('turnstile-guard-box');
-            const pill = document.getElementById('turnstile-status-pill');
             const hint = document.getElementById('turnstile-error-hint');
-            if (box) {
-                box.style.borderColor = '#86efac';
-                box.style.boxShadow = '0 0 0 3px rgba(34, 197, 94, 0.12)';
-            }
-            if (pill) {
-                pill.textContent = 'Terverifikasi ✓';
-                pill.style.background = '#dcfce7';
-                pill.style.color = '#15803d';
-            }
             if (hint) hint.style.display = 'none';
         }
 
-        function onTurnstileExpired() {
-            const box = document.getElementById('turnstile-guard-box');
-            const pill = document.getElementById('turnstile-status-pill');
-            if (box) {
-                box.style.borderColor = '#f59e0b';
-                box.style.boxShadow = 'none';
-            }
-            if (pill) {
-                pill.textContent = 'Kedaluwarsa - Ulangi';
-                pill.style.background = '#fef3c7';
-                pill.style.color = '#b45309';
-            }
-        }
+        function onTurnstileExpired() {}
 
-        function onTurnstileError() {
-            const box = document.getElementById('turnstile-guard-box');
-            const pill = document.getElementById('turnstile-status-pill');
-            if (box) {
-                box.style.borderColor = '#ef4444';
-                box.style.boxShadow = 'none';
-            }
-            if (pill) {
-                pill.textContent = 'Gagal Memuat';
-                pill.style.background = '#fee2e2';
-                pill.style.color = '#b91c1c';
-            }
-        }
+        function onTurnstileError() {}
     </script>
     @if (config('services.turnstile.site_key'))
         <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>

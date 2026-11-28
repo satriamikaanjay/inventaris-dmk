@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Developer Security Console — Inventaris DMK</title>
-    <link rel="icon" type="image/png" href="{{ asset('logo.png') }}">
+    <link rel="icon" type="image/png" href="{{ asset('dmklogo.png') }}">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
         body { min-height: 100vh; background: radial-gradient(circle at top right, #1e293b 0%, #0f172a 55%, #020617 100%); color: #e2e8f0; display: flex; align-items: center; justify-content: center; padding: 20px; }

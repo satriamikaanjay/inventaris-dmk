@@ -9,10 +9,13 @@ use Illuminate\Support\Facades\Schema;
 use App\Models\RiwayatAktivitas;
 use Symfony\Component\HttpFoundation\Response;
 
+// [KUIZ-MIDDLEWARE] Middleware otorisasi berbasis Role (RBAC) — dipanggil via alias 'role:master_admin' atau 'role:admin' di routes/web.php
 class RoleMiddleware
 {
+    // [KUIZ-MIDDLEWARE] Parameter variadik ...$roles menerima daftar role yang diizinkan dari definisi route
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
+        // [KUIZ-MIDDLEWARE] Tahap 1: Cek apakah user sudah login. Jika belum -> JSON 401 (AJAX/API) atau redirect ke halaman login
         if (!Auth::check()) {
             if ($request->expectsJson() || $request->ajax()) {
                 return response()->json([
@@ -26,6 +29,7 @@ class RoleMiddleware
             ]);
         }
 
+        // [KUIZ-MIDDLEWARE] Tahap 2: Normalisasi role user dari database & daftar role yang diizinkan di route (misal 'masteradmin' -> 'master_admin')
         $user = Auth::user();
         $userRole = strtolower(str_replace(' ', '_', trim((string) ($user->role ?? ''))));
         if ($userRole === 'masteradmin') {
@@ -45,10 +49,12 @@ class RoleMiddleware
             }
         }
 
+        // [KUIZ-MIDDLEWARE] Tahap 3: Lolos validasi! Teruskan request ke Controller berikutnya dengan return $next($request)
         if (empty($allowedRoles) || in_array($userRole, $allowedRoles, true)) {
             return $next($request);
         }
 
+        // [KUIZ-MIDDLEWARE] Tahap 4: Role tidak cocok -> Catat percobaan akses ilegal ke tabel riwayat_aktivitas, lalu blokir (403 JSON / redirect ke dashboard masing-masing)
         $this->catatPelanggaranAkses($request, $user);
 
         if ($request->expectsJson() || $request->ajax()) {
