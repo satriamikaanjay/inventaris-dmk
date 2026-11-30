@@ -38,14 +38,11 @@ class FormPengajuanActivity : AppCompatActivity() {
         val id: Int?,
         val namaCabang: String,
         val rooms: List<String>,
-        val isOriginBranch: Boolean
+        val isPlaceholder: Boolean = false,
+        val placeholderText: String = "-- Pilih Cabang Tujuan Baru --"
     ) {
         override fun toString(): String {
-            return if (isOriginBranch) {
-                "$namaCabang (Cabang Saat Ini)"
-            } else {
-                "Cabang $namaCabang (Antar Cabang)"
-            }
+            return if (isPlaceholder) placeholderText else "Cabang $namaCabang"
         }
     }
 
@@ -78,8 +75,12 @@ class FormPengajuanActivity : AppCompatActivity() {
     private var defaultSubmitBtnText: String = "Ajukan"
     private var isDropdownRoomSelected = false
 
-    private val branchOptions = mutableListOf<BranchOption>()
-    private var selectedBranchOption: BranchOption? = null
+    private var isPerpindahanRuangan = false
+    private var isPerpindahanCabang = false
+
+    private val targetBranchOptions = mutableListOf<BranchOption>()
+    private var selectedTargetBranch: BranchOption? = null
+    private var originCabangId: Int? = null
     private var originCabangName: String = "-"
     private var originRuanganName: String = "-"
 
@@ -135,15 +136,16 @@ class FormPengajuanActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_form_pengajuan)
 
-        val jenisPengajuan = intent.getStringExtra("JENIS_PENGAJUAN") ?: "Pengajuan Lainnya (Aset)"
-        val itemName       = intent.getStringExtra("ITEM_NAME")       ?: "Aset Inventaris"
-        val itemCode       = intent.getStringExtra("ITEM_CODE")       ?: "Kode: -"
-        val itemLocation   = intent.getStringExtra("ITEM_LOCATION")   ?: "-"
-        val itemCategory   = intent.getStringExtra("ITEM_CATEGORY")   ?: "Umum"
-        val itemCabang     = intent.getStringExtra("ITEM_CABANG")?.trim()?.ifBlank { "-" } ?: "-"
-        val itemRuangan    = intent.getStringExtra("ITEM_RUANGAN")?.trim()?.ifBlank { "-" } ?: "-"
-        val roomsInCabang  = intent.getStringArrayListExtra("ITEM_RUANGAN_CABANG") ?: arrayListOf()
-        val asetId         = intent.getIntExtra("ITEM_ASET_ID", 0).takeIf { it > 0 }
+        val jenisPengajuan  = intent.getStringExtra("JENIS_PENGAJUAN") ?: "Pengajuan Lainnya (Aset)"
+        val modePerpindahan = intent.getStringExtra("MODE_PERPINDAHAN") ?: ""
+        val itemName        = intent.getStringExtra("ITEM_NAME")       ?: "Aset Inventaris"
+        val itemCode        = intent.getStringExtra("ITEM_CODE")       ?: "Kode: -"
+        val itemLocation    = intent.getStringExtra("ITEM_LOCATION")   ?: "-"
+        val itemCategory    = intent.getStringExtra("ITEM_CATEGORY")   ?: "Umum"
+        val itemCabang      = intent.getStringExtra("ITEM_CABANG")?.trim()?.ifBlank { "-" } ?: "-"
+        val itemRuangan     = intent.getStringExtra("ITEM_RUANGAN")?.trim()?.ifBlank { "-" } ?: "-"
+        val roomsInCabang   = intent.getStringArrayListExtra("ITEM_RUANGAN_CABANG") ?: arrayListOf()
+        val asetId          = intent.getIntExtra("ITEM_ASET_ID", 0).takeIf { it > 0 }
 
         originCabangName = itemCabang
         originRuanganName = itemRuangan
@@ -151,11 +153,22 @@ class FormPengajuanActivity : AppCompatActivity() {
         val userId   = intent.getIntExtra("USER_ID", 0)
         val userName = intent.getStringExtra("USER_NAME") ?: "Pengguna"
 
-        val isPerpindahan = jenisPengajuan.contains("Perpindahan", ignoreCase = true)
+        isPerpindahanCabang = modePerpindahan.equals("CABANG", ignoreCase = true) ||
+            jenisPengajuan.contains("Antar Cabang", ignoreCase = true)
+        isPerpindahanRuangan = !isPerpindahanCabang && (
+            modePerpindahan.equals("RUANGAN", ignoreCase = true) ||
+            jenisPengajuan.contains("Perpindahan", ignoreCase = true)
+        )
+        val isAnyPerpindahan = isPerpindahanRuangan || isPerpindahanCabang
         val rawCode = itemCode.removePrefix("Kode:").trim()
 
         // Tampilkan informasi di Header & Card Ringkasan
-        findViewById<TextView>(R.id.tvHeaderTitle)?.text = "Form $jenisPengajuan"
+        val headerLabel = if (jenisPengajuan.startsWith("Form ", ignoreCase = true)) {
+            jenisPengajuan
+        } else {
+            "Form $jenisPengajuan"
+        }
+        findViewById<TextView>(R.id.tvHeaderTitle)?.text = headerLabel
         findViewById<TextView>(R.id.tvBadgeJenisPengajuan)?.text = jenisPengajuan.uppercase(Locale.getDefault())
         findViewById<TextView>(R.id.tvFormAssetName)?.text = itemName
         findViewById<TextView>(R.id.tvFormAssetCode)?.text = itemCode
@@ -164,9 +177,13 @@ class FormPengajuanActivity : AppCompatActivity() {
         val etNamaPengaju = findViewById<EditText>(R.id.etNamaPengaju)
         etNamaPengaju?.setText(userName)
 
-        // 2. Pengaturan Seksi Perpindahan (Satu Cabang & Antar Cabang)
+        // 2. Pengaturan Seksi Perpindahan (Terpisah: Antar Ruangan vs Antar Cabang)
         val layoutPerpindahan = findViewById<LinearLayout>(R.id.layoutPerpindahanRuangan)
+        val layoutCabangTujuanSection = findViewById<LinearLayout>(R.id.layoutCabangTujuanSection)
         val tvCabangPerpindahan = findViewById<TextView>(R.id.tvCabangPerpindahan)
+        val tvLabelCabangTujuan = findViewById<TextView>(R.id.tvLabelCabangTujuan)
+        val tvLabelRuanganBaru = findViewById<TextView>(R.id.tvLabelRuanganBaru)
+        val tvLabelRuanganManual = findViewById<TextView>(R.id.tvLabelRuanganManual)
         val etRuanganLama = findViewById<EditText>(R.id.etRuanganLama)
         val spinnerCabangTujuan = findViewById<Spinner>(R.id.spinnerCabangTujuan)
         val spinnerRuanganBaru = findViewById<Spinner>(R.id.spinnerRuanganBaru)
@@ -181,29 +198,61 @@ class FormPengajuanActivity : AppCompatActivity() {
         tvInfoCabangTujuan = findViewById(R.id.tvInfoCabangTujuan)
         tvInfoRuanganCabang = findViewById(R.id.tvInfoRuanganCabang)
 
-        val showLockedWhileSubmittingToast = View.OnClickListener {
+        overlayLockCabangTujuan?.setOnClickListener {
             Toast.makeText(this, "Tidak dapat mengubah saat mengirim", Toast.LENGTH_SHORT).show()
         }
-        overlayLockCabangTujuan?.setOnClickListener(showLockedWhileSubmittingToast)
-        overlayLockRuanganBaru?.setOnClickListener(showLockedWhileSubmittingToast)
 
-        overlayLockRuanganManual?.setOnClickListener {
+        overlayLockRuanganBaru?.setOnClickListener {
             val msg = if (isSubmitting) {
                 "Tidak dapat mengubah saat mengirim"
             } else {
-                "Sudah memilih ruangan dari dropdown. Kembalikan dropdown ke baris paling atas untuk mengetik manual."
+                "Silakan pilih Cabang Tujuan Baru terlebih dahulu"
             }
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
 
-        if (isPerpindahan) {
+        overlayLockRuanganManual?.setOnClickListener {
+            val msg = when {
+                isSubmitting ->
+                    "Tidak dapat mengubah saat mengirim"
+                isPerpindahanCabang && (selectedTargetBranch == null || selectedTargetBranch?.isPlaceholder == true) ->
+                    "Silakan pilih Cabang Tujuan Baru terlebih dahulu"
+                else ->
+                    "Sudah memilih ruangan dari dropdown. Kembalikan dropdown ke baris paling atas untuk mengetik manual."
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
+
+        if (isAnyPerpindahan) {
             layoutPerpindahan?.visibility = View.VISIBLE
-            tvCabangPerpindahan?.text = "Cabang Asal: $itemCabang"
             etRuanganLama?.setText(itemRuangan)
 
-            setupInitialBranchOptions(itemCabang, roomsInCabang)
-            bindBranchSpinner()
-            fetchBranchesFromServer(itemCabang, roomsInCabang)
+            if (isPerpindahanRuangan) {
+                // MODE 1: Khusus Perpindahan Antar Ruangan (Satu Cabang)
+                layoutCabangTujuanSection?.visibility = View.GONE
+                tvCabangPerpindahan?.text = "Cabang: $itemCabang"
+                tvLabelRuanganBaru?.text = if (itemCabang != "-") {
+                    "Ruangan Tujuan Baru (Di Cabang $itemCabang)"
+                } else {
+                    "Ruangan Tujuan Baru"
+                }
+                tvLabelRuanganManual?.text = "Atau Ketik Nama Ruangan Baru (Manual)"
+
+                val initialOriginRooms = collectOriginRoomsFromCache(itemCabang, roomsInCabang)
+                bindSameBranchRoomSpinner(initialOriginRooms)
+                fetchBranchesForRoomMode(itemCabang, roomsInCabang)
+            } else {
+                // MODE 2: Khusus Perpindahan Antar Cabang (Wajib Beda Cabang)
+                layoutCabangTujuanSection?.visibility = View.VISIBLE
+                tvCabangPerpindahan?.text = "Cabang Asal: $itemCabang"
+                tvLabelCabangTujuan?.text = "Cabang Tujuan Baru (Wajib Pilih Cabang Lain)"
+                tvLabelRuanganBaru?.text = "Ruangan / Lokasi di Cabang Tujuan (Opsional)"
+                tvLabelRuanganManual?.text = "Atau Ketik Ruangan di Cabang Tujuan (Opsional)"
+
+                setupInitialTargetBranchOptions(itemCabang)
+                bindTargetBranchSpinner()
+                fetchBranchesForCrossBranchMode(itemCabang)
+            }
 
             spinnerRuanganBaru?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -276,22 +325,20 @@ class FormPengajuanActivity : AppCompatActivity() {
         // 6. Tombol Ajukan
         val btnSubmit = findViewById<Button>(R.id.btnSubmitPengajuan)
         btnSubmitRef = btnSubmit
-        val shortJenis = jenisPengajuan.removePrefix("Pengajuan ").trim()
-        defaultSubmitBtnText = "Ajukan $shortJenis"
+        defaultSubmitBtnText = when {
+            isPerpindahanRuangan -> "Ajukan Pindah Ruangan"
+            isPerpindahanCabang  -> "Ajukan Pindah Cabang"
+            else                 -> "Ajukan ${jenisPengajuan.removePrefix("Pengajuan ").trim()}"
+        }
         btnSubmit?.text = defaultSubmitBtnText
 
         btnSubmit?.setOnClickListener {
             var cabangTujuanName = itemCabang
-            var cabangTujuanId: Int? = null
+            var cabangTujuanId: Int? = originCabangId
             var ruanganTujuanSelected: String? = null
 
-            if (isPerpindahan) {
-                val chosenBranch = selectedBranchOption
-                cabangTujuanName = chosenBranch?.namaCabang?.takeIf { it.isNotBlank() } ?: itemCabang
-                cabangTujuanId = chosenBranch?.id
-                val isAntarCabang = chosenBranch != null && !chosenBranch.isOriginBranch &&
-                    !cabangTujuanName.equals(itemCabang, ignoreCase = true)
-
+            if (isPerpindahanRuangan) {
+                // Validasi khusus Perpindahan Antar Ruangan (Satu Cabang)
                 val pos = spinnerRuanganBaru?.selectedItemPosition ?: 0
                 val manualInput = etRuanganBaruManual?.text?.toString()?.trim() ?: ""
 
@@ -299,29 +346,48 @@ class FormPengajuanActivity : AppCompatActivity() {
                     ruanganTujuanSelected = spinnerRuanganBaru?.selectedItem?.toString()?.trim()
                 } else if (manualInput.isNotEmpty()) {
                     ruanganTujuanSelected = manualInput
-                } else if (isAntarCabang) {
-                    // Jika pindah antar cabang dan cabang tujuan belum punya daftar ruangan spesifik,
-                    // otomatis gunakan label Kantor Cabang tujuan agar langsung valid di server.
-                    ruanganTujuanSelected = "Kantor Cabang $cabangTujuanName"
                 } else {
                     etRuanganBaruManual?.error = "Ketik nama ruangan baru atau pilih dari dropdown"
                     etRuanganBaruManual?.requestFocus()
                     Toast.makeText(
                         this,
-                        "Silakan pilih Ruangan Baru dari dropdown atau ketik manual nama ruangan baru (atau pilih Cabang lain untuk pindah antar cabang)!",
+                        "Silakan pilih Ruangan Tujuan Baru dari dropdown atau ketik manual nama ruangan baru!",
                         Toast.LENGTH_LONG
                     ).show()
                     return@setOnClickListener
                 }
 
-                // Tolak ruangan yang sama HANYA jika masih di cabang yang sama
-                if (!isAntarCabang && itemRuangan != "-" && ruanganTujuanSelected.equals(itemRuangan, ignoreCase = true)) {
+                if (itemRuangan != "-" && ruanganTujuanSelected.equals(itemRuangan, ignoreCase = true)) {
                     Toast.makeText(
                         this,
-                        "Ruangan baru tidak boleh sama dengan ruangan lama ($itemRuangan) pada cabang yang sama!",
+                        "Ruangan baru tidak boleh sama dengan ruangan lama ($itemRuangan)!",
                         Toast.LENGTH_LONG
                     ).show()
                     return@setOnClickListener
+                }
+            } else if (isPerpindahanCabang) {
+                // Validasi khusus Perpindahan Antar Cabang (Wajib Pilih Cabang Lain)
+                val chosenBranch = selectedTargetBranch
+                if (chosenBranch == null || chosenBranch.isPlaceholder || chosenBranch.namaCabang.isBlank()) {
+                    Toast.makeText(
+                        this,
+                        "Silakan pilih Cabang Tujuan Baru terlebih dahulu!",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    spinnerCabangTujuan?.performClick()
+                    return@setOnClickListener
+                }
+
+                cabangTujuanName = chosenBranch.namaCabang
+                cabangTujuanId = chosenBranch.id
+
+                val posRoom = spinnerRuanganBaru?.selectedItemPosition ?: 0
+                val manualRoom = etRuanganBaruManual?.text?.toString()?.trim() ?: ""
+
+                ruanganTujuanSelected = when {
+                    posRoom > 0 -> spinnerRuanganBaru?.selectedItem?.toString()?.trim()
+                    manualRoom.isNotEmpty() -> manualRoom
+                    else -> "Kantor Cabang $cabangTujuanName"
                 }
             }
 
@@ -347,195 +413,282 @@ class FormPengajuanActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupInitialBranchOptions(originCabang: String, originRooms: List<String>) {
-        branchOptions.clear()
+    private fun collectOriginRoomsFromCache(originCabang: String, passedRooms: List<String>): List<String> {
+        val originKey = originCabang.lowercase(Locale.ROOT)
+        val roomSet = linkedSetOf<String>()
+        passedRooms.map { it.trim() }.filter { it.isNotEmpty() && it != "-" }.forEach { roomSet.add(it) }
 
-        val cachedByBranch = LinkedHashMap<String, Pair<Int?, MutableSet<String>>>()
+        for (asset in ScanActivity.cachedInventory) {
+            val cName = asset.cabang?.trim() ?: continue
+            if (cName.lowercase(Locale.ROOT) == originKey) {
+                if (originCabangId == null && asset.cabangId != null) {
+                    originCabangId = asset.cabangId
+                }
+                asset.ruangan?.trim()?.takeIf { it.isNotEmpty() && it != "-" }?.let { roomSet.add(it) }
+                asset.ruanganCabang?.forEach { r ->
+                    r.trim().takeIf { it.isNotEmpty() && it != "-" }?.let { roomSet.add(it) }
+                }
+            }
+        }
+        return roomSet.toList()
+    }
+
+    private fun bindSameBranchRoomSpinner(allRoomsInOrigin: List<String>) {
+        val prevSelected = if (isDropdownRoomSelected) {
+            spinnerRuanganBaruRef?.selectedItem?.toString()?.trim()
+        } else {
+            null
+        }
+
+        val candidateRooms = allRoomsInOrigin
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != "-" && !it.equals(originRuanganName, ignoreCase = true) }
+            .distinct()
+
+        val header = if (candidateRooms.isNotEmpty()) {
+            "-- Pilih Ruangan Tujuan Baru --"
+        } else {
+            "-- Tidak ada ruangan lain (Ketik Manual) --"
+        }
+
+        val items = mutableListOf(header).apply { addAll(candidateRooms) }
+        val adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            items
+        ).also {
+            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        spinnerRuanganBaruRef?.adapter = adapter
+
+        if (!prevSelected.isNullOrBlank()) {
+            val idx = items.indexOfFirst { it.equals(prevSelected, ignoreCase = true) }
+            if (idx > 0) {
+                spinnerRuanganBaruRef?.setSelection(idx)
+                isDropdownRoomSelected = true
+            } else {
+                isDropdownRoomSelected = false
+            }
+        } else {
+            isDropdownRoomSelected = false
+        }
+        overlayLockRuanganBaru?.visibility = if (isSubmitting) View.VISIBLE else View.GONE
+        updateRoomInputLockState()
+    }
+
+    private fun fetchBranchesForRoomMode(originCabang: String, passedRooms: List<String>) {
+        val call = ApiClient.instance.getBranches()
+        currentBranchesCall = call
+        call.enqueue(object : Callback<BranchListResponse> {
+            override fun onResponse(call: Call<BranchListResponse>, response: Response<BranchListResponse>) {
+                if (isFinishing || isDestroyed) return
+                val serverBranches = response.body()?.data ?: return
+                val matchedOrigin = serverBranches.firstOrNull {
+                    it.namaCabang?.trim().equals(originCabang, ignoreCase = true)
+                } ?: return
+
+                originCabangId = matchedOrigin.id
+                val mergedRooms = linkedSetOf<String>().apply {
+                    collectOriginRoomsFromCache(originCabang, passedRooms).forEach { add(it) }
+                    matchedOrigin.ruangan?.map { it.trim() }?.filter { it.isNotEmpty() && it != "-" }?.forEach { add(it) }
+                }.toList()
+
+                bindSameBranchRoomSpinner(mergedRooms)
+            }
+
+            override fun onFailure(call: Call<BranchListResponse>, t: Throwable) {}
+        })
+    }
+
+    private fun setupInitialTargetBranchOptions(originCabang: String) {
+        targetBranchOptions.clear()
+        val originKey = originCabang.lowercase(Locale.ROOT)
+
+        val cachedByBranch = LinkedHashMap<String, Triple<Int?, String, MutableSet<String>>>()
         for (asset in ScanActivity.cachedInventory) {
             val cName = asset.cabang?.trim()?.takeIf { it.isNotEmpty() && it != "-" } ?: continue
             val key = cName.lowercase(Locale.ROOT)
-            val entry = cachedByBranch.getOrPut(key) { Pair(asset.cabangId, linkedSetOf()) }
-            val currentId = entry.first ?: asset.cabangId
-            val roomSet = entry.second
+            if (key == originKey) continue
+
+            val existing = cachedByBranch[key]
+            val id = existing?.first ?: asset.cabangId
+            val displayName = existing?.second ?: cName
+            val roomSet = existing?.third ?: linkedSetOf()
             asset.ruangan?.trim()?.takeIf { it.isNotEmpty() && it != "-" }?.let { roomSet.add(it) }
             asset.ruanganCabang?.forEach { r ->
                 r.trim().takeIf { it.isNotEmpty() && it != "-" }?.let { roomSet.add(it) }
             }
-            cachedByBranch[key] = Pair(currentId, roomSet)
+            cachedByBranch[key] = Triple(id, displayName, roomSet)
         }
 
-        val originKey = originCabang.lowercase(Locale.ROOT)
-        val cachedOrigin = cachedByBranch[originKey]
-        val mergedOriginRooms = linkedSetOf<String>().apply {
-            originRooms.map { it.trim() }.filter { it.isNotEmpty() && it != "-" }.forEach { add(it) }
-            cachedOrigin?.second?.forEach { add(it) }
-        }.toList()
-
-        val originDisplay = if (originCabang == "-") "Cabang Saat Ini" else originCabang
-        branchOptions.add(
+        val placeholderLabel = if (cachedByBranch.isEmpty()) {
+            "-- Memuat daftar cabang tujuan... --"
+        } else {
+            "-- Pilih Cabang Tujuan Baru --"
+        }
+        targetBranchOptions.add(
             BranchOption(
-                id = cachedOrigin?.first,
-                namaCabang = originDisplay,
-                rooms = mergedOriginRooms,
-                isOriginBranch = true
+                id = null,
+                namaCabang = "",
+                rooms = emptyList(),
+                isPlaceholder = true,
+                placeholderText = placeholderLabel
             )
         )
 
-        for ((key, pair) in cachedByBranch) {
-            if (key == originKey) continue
-            val sampleName = ScanActivity.cachedInventory
-                .firstOrNull { it.cabang?.trim()?.lowercase(Locale.ROOT) == key }
-                ?.cabang?.trim() ?: continue
-            branchOptions.add(
-                BranchOption(
-                    id = pair.first,
-                    namaCabang = sampleName,
-                    rooms = pair.second.toList(),
-                    isOriginBranch = false
+        cachedByBranch.values
+            .sortedBy { it.second.lowercase(Locale.ROOT) }
+            .forEach { (id, name, rooms) ->
+                targetBranchOptions.add(
+                    BranchOption(
+                        id = id,
+                        namaCabang = name,
+                        rooms = rooms.toList(),
+                        isPlaceholder = false
+                    )
                 )
-            )
-        }
+            }
 
-        selectedBranchOption = branchOptions.firstOrNull()
+        selectedTargetBranch = targetBranchOptions.firstOrNull()
     }
 
-    private fun fetchBranchesFromServer(originCabang: String, originRooms: List<String>) {
+    private fun fetchBranchesForCrossBranchMode(originCabang: String) {
         val call = ApiClient.instance.getBranches()
         currentBranchesCall = call
         call.enqueue(object : Callback<BranchListResponse> {
-            override fun onResponse(
-                call: Call<BranchListResponse>,
-                response: Response<BranchListResponse>
-            ) {
+            override fun onResponse(call: Call<BranchListResponse>, response: Response<BranchListResponse>) {
                 if (isFinishing || isDestroyed) return
                 val serverBranches = response.body()?.data ?: return
-                if (serverBranches.isEmpty()) return
-
-                val previouslySelectedName = selectedBranchOption?.namaCabang
                 val originKey = originCabang.lowercase(Locale.ROOT)
+                val prevSelectedName = selectedTargetBranch
+                    ?.takeIf { !it.isPlaceholder }
+                    ?.namaCabang
 
-                val matchedOrigin = serverBranches.firstOrNull {
-                    it.namaCabang?.trim()?.lowercase(Locale.ROOT) == originKey
-                }
-
-                val mergedOriginRooms = linkedSetOf<String>().apply {
-                    originRooms.map { it.trim() }.filter { it.isNotEmpty() && it != "-" }.forEach { add(it) }
-                    matchedOrigin?.ruangan?.map { it.trim() }?.filter { it.isNotEmpty() && it != "-" }?.forEach { add(it) }
-                }.toList()
-
-                val newOptions = mutableListOf<BranchOption>()
-                newOptions.add(
-                    BranchOption(
-                        id = matchedOrigin?.id,
-                        namaCabang = matchedOrigin?.namaCabang?.trim()?.ifBlank { originCabang } ?: originCabang,
-                        rooms = mergedOriginRooms,
-                        isOriginBranch = true
-                    )
-                )
-
-                serverBranches
+                val otherBranches = serverBranches
                     .filter {
                         val n = it.namaCabang?.trim()
                         !n.isNullOrBlank() && n != "-" && n.lowercase(Locale.ROOT) != originKey
                     }
                     .sortedBy { it.namaCabang?.lowercase(Locale.ROOT) ?: "" }
-                    .forEach { b ->
-                        val cleanRooms = b.ruangan
-                            ?.map { it.trim() }
-                            ?.filter { it.isNotEmpty() && it != "-" }
-                            ?.distinct()
-                            ?: emptyList()
-                        newOptions.add(
-                            BranchOption(
-                                id = b.id,
-                                namaCabang = b.namaCabang!!.trim(),
-                                rooms = cleanRooms,
-                                isOriginBranch = false
-                            )
-                        )
-                    }
 
-                branchOptions.clear()
-                branchOptions.addAll(newOptions)
-                bindBranchSpinner(preserveBranchName = previouslySelectedName)
+                val newOptions = mutableListOf<BranchOption>()
+                newOptions.add(
+                    BranchOption(
+                        id = null,
+                        namaCabang = "",
+                        rooms = emptyList(),
+                        isPlaceholder = true,
+                        placeholderText = if (otherBranches.isNotEmpty()) {
+                            "-- Pilih Cabang Tujuan Baru --"
+                        } else {
+                            "-- Belum ada cabang lain terdaftar --"
+                        }
+                    )
+                )
+
+                otherBranches.forEach { b ->
+                    val cleanRooms = b.ruangan
+                        ?.map { it.trim() }
+                        ?.filter { it.isNotEmpty() && it != "-" }
+                        ?.distinct()
+                        ?: emptyList()
+                    newOptions.add(
+                        BranchOption(
+                            id = b.id,
+                            namaCabang = b.namaCabang!!.trim(),
+                            rooms = cleanRooms,
+                            isPlaceholder = false
+                        )
+                    )
+                }
+
+                targetBranchOptions.clear()
+                targetBranchOptions.addAll(newOptions)
+                bindTargetBranchSpinner(preserveBranchName = prevSelectedName)
             }
 
             override fun onFailure(call: Call<BranchListResponse>, t: Throwable) {
-                // Tetap gunakan daftar cabang dari cache jika koneksi lambat
+                if (isFinishing || isDestroyed) return
+                if (targetBranchOptions.size <= 1) {
+                    tvInfoCabangTujuan?.text = "⚠ Gagal memuat daftar cabang dari server. Periksa koneksi internet Anda."
+                    tvInfoCabangTujuan?.setTextColor(Color.parseColor("#C62828"))
+                }
             }
         })
     }
 
-    private fun bindBranchSpinner(preserveBranchName: String? = null) {
+    private fun bindTargetBranchSpinner(preserveBranchName: String? = null) {
         val spinner = spinnerCabangTujuanRef ?: return
         val adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_item,
-            branchOptions.toList()
+            targetBranchOptions.toList()
         ).also {
             it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
         spinner.adapter = adapter
 
         val targetIndex = if (!preserveBranchName.isNullOrBlank()) {
-            branchOptions.indexOfFirst {
-                it.namaCabang.equals(preserveBranchName, ignoreCase = true)
-            }.takeIf { it >= 0 } ?: 0
+            targetBranchOptions.indexOfFirst {
+                !it.isPlaceholder && it.namaCabang.equals(preserveBranchName, ignoreCase = true)
+            }.takeIf { it > 0 } ?: 0
         } else {
             0
         }
 
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                val chosen = branchOptions.getOrNull(position) ?: branchOptions.firstOrNull() ?: return
-                val changedBranch = selectedBranchOption?.namaCabang != chosen.namaCabang
-                selectedBranchOption = chosen
-                updateBranchSubtitleAndRooms(chosen, resetManualIfChanged = changedBranch)
+                val chosen = targetBranchOptions.getOrNull(position) ?: targetBranchOptions.firstOrNull() ?: return
+                val changedBranch = selectedTargetBranch?.namaCabang != chosen.namaCabang
+                selectedTargetBranch = chosen
+                updateCrossBranchRooms(chosen, resetManualIfChanged = changedBranch)
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
         spinner.setSelection(targetIndex)
-        branchOptions.getOrNull(targetIndex)?.let {
-            selectedBranchOption = it
-            updateBranchSubtitleAndRooms(it, resetManualIfChanged = false)
+        targetBranchOptions.getOrNull(targetIndex)?.let {
+            selectedTargetBranch = it
+            updateCrossBranchRooms(it, resetManualIfChanged = false)
         }
     }
 
-    private fun updateBranchSubtitleAndRooms(branch: BranchOption, resetManualIfChanged: Boolean) {
-        if (branch.isOriginBranch) {
-            tvInfoCabangTujuan?.text = "*Pilih cabang lain di atas jika ingin mengajukan perpindahan antar cabang"
-            tvInfoCabangTujuan?.setTextColor(Color.parseColor("#64748B"))
-        } else {
-            tvInfoCabangTujuan?.text = "✓ Perpindahan Antar Cabang: $originCabangName ➔ Cabang ${branch.namaCabang}"
-            tvInfoCabangTujuan?.setTextColor(Color.parseColor("#047857"))
-        }
-
+    private fun updateCrossBranchRooms(branch: BranchOption, resetManualIfChanged: Boolean) {
         if (resetManualIfChanged) {
             etRuanganBaruManualRef?.error = null
         }
 
-        val candidateRooms = mutableListOf<String>()
-        if (branch.isOriginBranch) {
-            branch.rooms
-                .filter { !it.equals(originRuanganName, ignoreCase = true) }
-                .forEach { candidateRooms.add(it) }
-        } else {
-            candidateRooms.addAll(branch.rooms)
-            val defaultBranchOffice = "Kantor Cabang ${branch.namaCabang}"
-            if (candidateRooms.none { it.equals(defaultBranchOffice, ignoreCase = true) }) {
-                candidateRooms.add(defaultBranchOffice)
+        if (branch.isPlaceholder) {
+            tvInfoCabangTujuan?.text = "*Pilih kantor cabang tujuan tempat aset akan dipindahkan"
+            tvInfoCabangTujuan?.setTextColor(Color.parseColor("#64748B"))
+
+            val waitAdapter = ArrayAdapter(
+                this,
+                android.R.layout.simple_spinner_item,
+                listOf("-- Pilih Cabang Tujuan terlebih dahulu --")
+            ).also {
+                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
+            spinnerRuanganBaruRef?.adapter = waitAdapter
+            spinnerRuanganBaruRef?.isEnabled = false
+            overlayLockRuanganBaru?.visibility = View.VISIBLE
+            isDropdownRoomSelected = false
+            updateRoomInputLockState()
+            return
         }
 
-        val headerLabel = when {
-            !branch.isOriginBranch -> "-- Pilih Ruangan di Cabang ${branch.namaCabang} (Opsional) --"
-            candidateRooms.isNotEmpty() -> "-- Pilih Ruangan Tujuan Baru --"
-            else -> "-- Tidak ada ruangan lain (Ketik Manual) --"
+        tvInfoCabangTujuan?.text = "✓ Mutasi Antar Cabang: $originCabangName ➔ Cabang ${branch.namaCabang}"
+        tvInfoCabangTujuan?.setTextColor(Color.parseColor("#047857"))
+
+        val candidateRooms = mutableListOf<String>()
+        candidateRooms.addAll(branch.rooms)
+        val defaultBranchOffice = "Kantor Cabang ${branch.namaCabang}"
+        if (candidateRooms.none { it.equals(defaultBranchOffice, ignoreCase = true) }) {
+            candidateRooms.add(defaultBranchOffice)
         }
 
-        val spinnerItems = mutableListOf(headerLabel).apply {
+        val spinnerItems = mutableListOf("-- Pilih Ruangan di Cabang ${branch.namaCabang} (Opsional) --").apply {
             addAll(candidateRooms)
         }
 
@@ -547,6 +700,8 @@ class FormPengajuanActivity : AppCompatActivity() {
             it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
         spinnerRuanganBaruRef?.adapter = roomAdapter
+        spinnerRuanganBaruRef?.isEnabled = !isSubmitting
+        overlayLockRuanganBaru?.visibility = if (isSubmitting) View.VISIBLE else View.GONE
         isDropdownRoomSelected = false
         updateRoomInputLockState()
     }
@@ -632,21 +787,24 @@ class FormPengajuanActivity : AppCompatActivity() {
     ) {
         val jenisApi = when {
             jenisLabel.contains("Peleburan", ignoreCase = true)   -> "peleburan"
-            jenisLabel.contains("Perpindahan", ignoreCase = true) -> "perpindahan"
+            isPerpindahanRuangan || isPerpindahanCabang ||
+                jenisLabel.contains("Perpindahan", ignoreCase = true) -> "perpindahan"
             jenisLabel.contains("Servis", ignoreCase = true)      -> "servis"
             else                                                  -> "lainnya_aset"
         }
 
-        val isAntarCabang = jenisApi == "perpindahan" &&
+        val isAntarCabang = isPerpindahanCabang || (
+            jenisApi == "perpindahan" &&
             cabangAsal != "-" && cabangTujuan != "-" &&
             !cabangAsal.equals(cabangTujuan, ignoreCase = true)
+        )
 
         val combinedKeterangan = buildString {
             if (jenisApi == "perpindahan") {
                 if (isAntarCabang) {
-                    append("Pindah Antar Cabang dari Cabang $cabangAsal (Ruang $ruanganAsal) ke Cabang $cabangTujuan ($ruanganTujuan)")
+                    append("[Perpindahan Antar Cabang] Mutasi dari Cabang $cabangAsal (Ruang $ruanganAsal) ke Cabang $cabangTujuan ($ruanganTujuan)")
                 } else {
-                    append("Pindah dari Ruang $ruanganAsal ke Ruang $ruanganTujuan (Cabang $cabangAsal)")
+                    append("[Perpindahan Antar Ruangan] Pindah dari Ruang $ruanganAsal ke Ruang $ruanganTujuan (Cabang $cabangAsal)")
                 }
             }
             if (!deskripsi.isNullOrBlank()) {
@@ -703,7 +861,7 @@ class FormPengajuanActivity : AppCompatActivity() {
 
                     PengajuanLocalStore.saveSubmission(
                         context = this@FormPengajuanActivity,
-                        serverItem = body?.data,
+                        serverItem = body.data,
                         userId = userId,
                         userName = userName,
                         kodeAset = kodeAset,
@@ -748,8 +906,8 @@ class FormPengajuanActivity : AppCompatActivity() {
 
     private fun updateRoomInputLockState() {
         val etManual = etRuanganBaruManualRef ?: return
-        val chosenBranch = selectedBranchOption
-        val isAntarCabang = chosenBranch != null && !chosenBranch.isOriginBranch
+        val chosenBranch = selectedTargetBranch
+        val waitingForBranch = isPerpindahanCabang && (chosenBranch == null || chosenBranch.isPlaceholder)
 
         if (isSubmitting) {
             etManual.isEnabled = false
@@ -757,6 +915,18 @@ class FormPengajuanActivity : AppCompatActivity() {
             etManual.isFocusableInTouchMode = false
             etManual.alpha = 0.55f
             overlayLockRuanganManual?.visibility = View.VISIBLE
+            return
+        }
+
+        if (waitingForBranch) {
+            etManual.isEnabled = false
+            etManual.isFocusable = false
+            etManual.isFocusableInTouchMode = false
+            etManual.alpha = 0.55f
+            etManual.hint = "Pilih Cabang Tujuan terlebih dahulu"
+            overlayLockRuanganManual?.visibility = View.VISIBLE
+            tvInfoRuanganCabang?.text = "*Pilih Cabang Tujuan Baru di atas terlebih dahulu"
+            tvInfoRuanganCabang?.setTextColor(Color.parseColor("#64748B"))
             return
         }
 
@@ -779,8 +949,8 @@ class FormPengajuanActivity : AppCompatActivity() {
             etManual.isFocusable = true
             etManual.isFocusableInTouchMode = true
             etManual.alpha = 1.0f
-            etManual.hint = if (isAntarCabang) {
-                "Ketik ruangan di Cabang ${chosenBranch?.namaCabang ?: ""} (opsional)"
+            etManual.hint = if (isPerpindahanCabang && chosenBranch != null) {
+                "Ketik ruangan di Cabang ${chosenBranch.namaCabang} (opsional)"
             } else {
                 "Ketik ruangan baru jika belum ada di daftar"
             }
@@ -789,8 +959,8 @@ class FormPengajuanActivity : AppCompatActivity() {
             if (manualTxt.isNotEmpty()) {
                 tvInfoRuanganCabang?.text = "✓ Menggunakan ruangan tujuan (input manual): \"$manualTxt\""
                 tvInfoRuanganCabang?.setTextColor(Color.parseColor("#2E7D32"))
-            } else if (isAntarCabang) {
-                tvInfoRuanganCabang?.text = "*Jika dikosongkan, otomatis tercatat menuju \"Kantor Cabang ${chosenBranch?.namaCabang}\""
+            } else if (isPerpindahanCabang && chosenBranch != null) {
+                tvInfoRuanganCabang?.text = "*Jika dikosongkan, otomatis tercatat menuju \"Kantor Cabang ${chosenBranch.namaCabang}\""
                 tvInfoRuanganCabang?.setTextColor(Color.parseColor("#047857"))
             } else {
                 tvInfoRuanganCabang?.text = "*Pilih ruangan dari dropdown atau ketik manual nama ruangan baru jika belum tersedia"
@@ -804,9 +974,12 @@ class FormPengajuanActivity : AppCompatActivity() {
         btnSubmitRef?.isEnabled = !submitting
         btnSubmitRef?.text = if (submitting) "Mengirim..." else defaultSubmitBtnText
         overlayLockCabangTujuan?.visibility = if (submitting) View.VISIBLE else View.GONE
-        overlayLockRuanganBaru?.visibility = if (submitting) View.VISIBLE else View.GONE
+
+        val waitingForBranch = isPerpindahanCabang &&
+            (selectedTargetBranch == null || selectedTargetBranch?.isPlaceholder == true)
+        overlayLockRuanganBaru?.visibility = if (submitting || waitingForBranch) View.VISIBLE else View.GONE
         spinnerCabangTujuanRef?.isEnabled = !submitting
-        spinnerRuanganBaruRef?.isEnabled = !submitting
+        spinnerRuanganBaruRef?.isEnabled = !submitting && !waitingForBranch
         etDeskripsiRef?.isEnabled = !submitting
         btnPilihFile.isEnabled = !submitting
         btnHapusFile.isEnabled = !submitting

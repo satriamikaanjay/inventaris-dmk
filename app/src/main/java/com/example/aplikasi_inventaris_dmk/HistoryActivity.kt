@@ -309,12 +309,21 @@ class HistoryActivity : AppCompatActivity() {
         }
         inner.addView(divider)
 
-        // Jenis pengajuan
-        val rawJenis = item.jenisPengajuan?.lowercase( java.util.Locale.ROOT ) ?: ""
-        val jenisDisplay = when (rawJenis) {
-            "permintaan" -> "Pengajuan Permintaan (Data Stok)"
-            "lainnya_stok", "stok_lainnya" -> "Pengajuan Lainnya (Data Stok)"
-            "lainnya_aset" -> "Pengajuan Lainnya (Data Aset)"
+        // Jenis pengajuan (bedakan Perpindahan Antar Ruangan vs Perpindahan Antar Cabang)
+        val rawJenis = item.jenisPengajuan?.lowercase(java.util.Locale.ROOT) ?: ""
+        val cAsalCheck = item.cabangAsal?.takeIf { it.isNotBlank() && it != "-" }
+        val cTujuanCheck = item.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" }
+        val isPerpindahanAntarCabang = rawJenis == "perpindahan" && (
+            (cAsalCheck != null && cTujuanCheck != null && !cAsalCheck.equals(cTujuanCheck, ignoreCase = true)) ||
+            (item.keterangan?.contains("Antar Cabang", ignoreCase = true) == true)
+        )
+
+        val jenisDisplay = when {
+            rawJenis == "permintaan" -> "Pengajuan Permintaan (Data Stok)"
+            rawJenis == "lainnya_stok" || rawJenis == "stok_lainnya" -> "Pengajuan Lainnya (Data Stok)"
+            rawJenis == "lainnya_aset" -> "Pengajuan Lainnya (Data Aset)"
+            rawJenis == "perpindahan" && isPerpindahanAntarCabang -> "Perpindahan Antar Cabang"
+            rawJenis == "perpindahan" -> "Perpindahan Antar Ruangan"
             else -> {
                 val cap = item.jenisPengajuan?.replaceFirstChar { it.uppercase() } ?: "-"
                 "Pengajuan $cap"
@@ -349,16 +358,15 @@ class HistoryActivity : AppCompatActivity() {
             inner.addView(tvJumlahStok)
         }
 
-        // Jika Perpindahan: tampilkan Cabang & Ruangan Lama -> Tujuan (mendukung satu cabang maupun antar cabang)
-        if (item.jenisPengajuan.equals("perpindahan", ignoreCase = true)) {
+        // Jika Perpindahan: tampilkan info terpisah untuk Antar Cabang vs Antar Ruangan
+        if (rawJenis == "perpindahan") {
             val rLama = item.ruanganAsal?.takeIf { it.isNotBlank() } ?: "-"
             val rBaru = item.ruanganTujuan?.takeIf { it.isNotBlank() } ?: "-"
             val cLama = item.cabangAsal?.takeIf { it.isNotBlank() } ?: "-"
             val cBaru = item.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" } ?: cLama
-            val isAntarCabang = cLama != "-" && cBaru != "-" && !cLama.equals(cBaru, ignoreCase = true)
 
-            val infoMutasi = if (isAntarCabang) {
-                "Mutasi Antar Cabang:\n$cLama ($rLama)  ➔  $cBaru ($rBaru)"
+            val infoMutasi = if (isPerpindahanAntarCabang) {
+                "Cabang Asal: $cLama ($rLama)\nCabang Tujuan: $cBaru ($rBaru)"
             } else {
                 "Cabang: $cLama\nRuangan Lama: $rLama  ➔  Ruangan Baru: $rBaru"
             }

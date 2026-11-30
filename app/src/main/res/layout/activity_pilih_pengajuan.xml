@@ -132,7 +132,7 @@
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
-            <!-- Opsi 1: Pengajuan Perpindahan -->
+            <!-- Opsi 1: Perpindahan Antar Ruangan -->
             <androidx.cardview.widget.CardView
                 android:id="@+id/cardOpsiPerpindahan"
                 android:layout_width="match_parent"
@@ -170,7 +170,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Pengajuan Perpindahan"
+                            android:text="Perpindahan Antar Ruangan"
                             android:textColor="#0F172A"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -179,7 +179,69 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Ajukan mutasi pindah ruangan atau pindah antar cabang"
+                            android:text="Ajukan pindah ruangan di dalam cabang yang sama"
+                            android:textColor="#64748B"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="›"
+                        android:textColor="#1C4E8F"
+                        android:textSize="24sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </androidx.cardview.widget.CardView>
+
+            <!-- Opsi 2: Perpindahan Antar Cabang -->
+            <androidx.cardview.widget.CardView
+                android:id="@+id/cardOpsiPerpindahanCabang"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="14dp"
+                app:cardElevation="2dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="@drawable/bg_badge_teal"
+                        android:gravity="center"
+                        android:text="🏢"
+                        android:textSize="20sp" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Perpindahan Antar Cabang"
+                            android:textColor="#0F172A"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="Ajukan mutasi aset pindah ke kantor cabang lain"
                             android:textColor="#64748B"
                             android:textSize="12sp" />
                     </LinearLayout>

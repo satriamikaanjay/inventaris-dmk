@@ -73,11 +73,14 @@ class PilihPengajuanActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnKembaliPilih)?.setOnClickListener { finish() }
 
         // Fungsi untuk menampilkan popup konfirmasi sebelum masuk ke halaman Form Pengajuan
-        val confirmAndOpenForm: (String) -> Unit = { namaPengajuan ->
-            val confirmMessage = if (namaPengajuan.contains("Perpindahan", ignoreCase = true) && itemCabang != "-") {
-                "Apakah Anda yakin ingin memilih $namaPengajuan untuk aset \"$itemName\" (Cabang: $itemCabang)?"
-            } else {
-                "Apakah Anda yakin ingin memilih $namaPengajuan untuk aset \"$itemName\"?"
+        val confirmAndOpenForm: (String, String?) -> Unit = { namaPengajuan, modePerpindahan ->
+            val confirmMessage = when {
+                modePerpindahan == "RUANGAN" && itemCabang != "-" ->
+                    "Apakah Anda yakin ingin mengajukan Perpindahan Antar Ruangan untuk aset \"$itemName\" di Cabang $itemCabang?"
+                modePerpindahan == "CABANG" && itemCabang != "-" ->
+                    "Apakah Anda yakin ingin mengajukan Perpindahan Antar Cabang untuk aset \"$itemName\" dari Cabang $itemCabang ke cabang lain?"
+                else ->
+                    "Apakah Anda yakin ingin memilih $namaPengajuan untuk aset \"$itemName\"?"
             }
 
             AlertDialog.Builder(this)
@@ -86,6 +89,9 @@ class PilihPengajuanActivity : AppCompatActivity() {
                 .setPositiveButton("Iya") { _, _ ->
                     val formIntent = Intent(this, FormPengajuanActivity::class.java).apply {
                         putExtra("JENIS_PENGAJUAN", namaPengajuan)
+                        if (modePerpindahan != null) {
+                            putExtra("MODE_PERPINDAHAN", modePerpindahan)
+                        }
                         putExtra("ITEM_NAME", itemName)
                         putExtra("ITEM_CODE", itemCode)
                         putExtra("ITEM_STATUS", itemStatus)
@@ -106,19 +112,26 @@ class PilihPengajuanActivity : AppCompatActivity() {
                 .show()
         }
 
-        // Hanya 4 Opsi Pengajuan khusus Inventory (Data Aset): Perpindahan, Peleburan, Servis, Lainnya (Aset)
-        // Pengajuan Peminjaman / Permintaan hanya tersedia melalui menu Data Stok
+        // Opsi Pengajuan khusus Inventory (Data Aset):
+        // 1. Perpindahan Antar Ruangan
+        // 2. Perpindahan Antar Cabang
+        // 3. Pengajuan Peleburan
+        // 4. Pengajuan Servis
+        // 5. Pengajuan Lainnya (Aset)
         findViewById<CardView>(R.id.cardOpsiPerpindahan)?.setOnClickListener {
-            confirmAndOpenForm("Pengajuan Perpindahan")
+            confirmAndOpenForm("Perpindahan Antar Ruangan", "RUANGAN")
+        }
+        findViewById<CardView>(R.id.cardOpsiPerpindahanCabang)?.setOnClickListener {
+            confirmAndOpenForm("Perpindahan Antar Cabang", "CABANG")
         }
         findViewById<CardView>(R.id.cardOpsiPeleburan)?.setOnClickListener {
-            confirmAndOpenForm("Pengajuan Peleburan")
+            confirmAndOpenForm("Pengajuan Peleburan", null)
         }
         findViewById<CardView>(R.id.cardOpsiServis)?.setOnClickListener {
-            confirmAndOpenForm("Pengajuan Servis")
+            confirmAndOpenForm("Pengajuan Servis", null)
         }
         findViewById<CardView>(R.id.cardOpsiLainnyaAset)?.setOnClickListener {
-            confirmAndOpenForm("Pengajuan Lainnya (Aset)")
+            confirmAndOpenForm("Pengajuan Lainnya (Aset)", null)
         }
     }
 

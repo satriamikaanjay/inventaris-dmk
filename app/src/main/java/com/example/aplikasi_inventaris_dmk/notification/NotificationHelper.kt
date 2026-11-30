@@ -128,23 +128,35 @@ object NotificationHelper {
                 rawStatus.equals("Diterima", ignoreCase = true)
         val isRejected = rawStatus.equals("Ditolak", ignoreCase = true)
 
-        val jenisLabel = item.jenisPengajuan?.replaceFirstChar { it.uppercase() } ?: "Aset"
+        val cAsal = item.cabangAsal?.takeIf { it.isNotBlank() && it != "-" }
+        val cTujuan = item.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" }
+        val isAntarCabang = item.jenisPengajuan.equals("perpindahan", ignoreCase = true) && (
+            (cAsal != null && cTujuan != null && !cAsal.equals(cTujuan, ignoreCase = true)) ||
+            (item.keterangan?.contains("Antar Cabang", ignoreCase = true) == true)
+        )
+
+        val jenisNotifTitle = when {
+            item.jenisPengajuan.equals("perpindahan", ignoreCase = true) && isAntarCabang ->
+                "Perpindahan Antar Cabang"
+            item.jenisPengajuan.equals("perpindahan", ignoreCase = true) ->
+                "Perpindahan Antar Ruangan"
+            else ->
+                "Pengajuan ${item.jenisPengajuan?.replaceFirstChar { it.uppercase() } ?: "Aset"}"
+        }
         val namaAset = item.namaAset ?: "Aset Inventaris"
         val nomor = item.nomorPengajuan ?: item.kodeAset ?: "-"
 
         val title = when {
-            isApproved -> "✅ Pengajuan $jenisLabel Diterima (ACC)"
-            isRejected -> "❌ Pengajuan $jenisLabel Ditolak"
-            else       -> "🔔 Pembaruan Status Pengajuan $jenisLabel"
+            isApproved -> "✅ $jenisNotifTitle Diterima (ACC)"
+            isRejected -> "❌ $jenisNotifTitle Ditolak"
+            else       -> "🔔 Pembaruan Status $jenisNotifTitle"
         }
 
         val perpindahanInfo = if (item.jenisPengajuan.equals("perpindahan", ignoreCase = true) &&
             !item.ruanganTujuan.isNullOrBlank() && item.ruanganTujuan != "-"
         ) {
-            val cAsal = item.cabangAsal?.takeIf { it.isNotBlank() && it != "-" }
-            val cTujuan = item.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" }
-            if (cAsal != null && cTujuan != null && !cAsal.equals(cTujuan, ignoreCase = true)) {
-                "\nMutasi Antar Cabang: $cAsal (${item.ruanganAsal ?: "-"}) ➔ $cTujuan (${item.ruanganTujuan})"
+            if (isAntarCabang) {
+                "\nCabang: ${cAsal ?: "-"} (${item.ruanganAsal ?: "-"}) ➔ ${cTujuan ?: "-"} (${item.ruanganTujuan})"
             } else {
                 "\nRuangan: ${item.ruanganAsal ?: "-"} ➔ ${item.ruanganTujuan}"
             }

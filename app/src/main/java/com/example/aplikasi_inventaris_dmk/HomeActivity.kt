@@ -507,15 +507,29 @@ class HomeActivity : AppCompatActivity() {
                     else -> "Menunggu"
                 }
 
+                val cAsalLatest = latest.cabangAsal?.takeIf { it.isNotBlank() && it != "-" }
+                val cTujuanLatest = latest.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" }
+                val isLatestAntarCabang = latest.jenisPengajuan.equals("perpindahan", ignoreCase = true) && (
+                    (cAsalLatest != null && cTujuanLatest != null && !cAsalLatest.equals(cTujuanLatest, ignoreCase = true)) ||
+                    (latest.keterangan?.contains("Antar Cabang", ignoreCase = true) == true)
+                )
+
+                val judulJenisLatest = when {
+                    latest.jenisPengajuan.equals("perpindahan", ignoreCase = true) && isLatestAntarCabang ->
+                        "Perpindahan Antar Cabang"
+                    latest.jenisPengajuan.equals("perpindahan", ignoreCase = true) ->
+                        "Perpindahan Antar Ruangan"
+                    else ->
+                        "Pengajuan $jenis"
+                }
+
                 findViewById<TextView>(R.id.tvNotifTitle)?.text =
-                    "Pengajuan $jenis — Status: $stDisplay"
+                    "$judulJenisLatest — Status: $stDisplay"
 
                 val perpindahanInfo = if (latest.jenisPengajuan.equals("perpindahan", ignoreCase = true) &&
                     !latest.ruanganTujuan.isNullOrBlank() && latest.ruanganTujuan != "-") {
-                    val cAsal = latest.cabangAsal?.takeIf { it.isNotBlank() && it != "-" }
-                    val cTujuan = latest.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" }
-                    if (cAsal != null && cTujuan != null && !cAsal.equals(cTujuan, ignoreCase = true)) {
-                        " ($cAsal → $cTujuan: ${latest.ruanganTujuan})"
+                    if (isLatestAntarCabang) {
+                        " (${cAsalLatest ?: "-"} → ${cTujuanLatest ?: "-"}: ${latest.ruanganTujuan})"
                     } else {
                         " (${latest.ruanganAsal ?: "-"} → ${latest.ruanganTujuan})"
                     }
@@ -552,16 +566,28 @@ class HomeActivity : AppCompatActivity() {
                 st.startsWith("DITOLAK")  -> "❌"
                 else                      -> "⏳"
             }
+            val cAsal = item.cabangAsal?.takeIf { it.isNotBlank() && it != "-" }
+            val cTujuan = item.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" }
+            val isAntarCabang = item.jenisPengajuan.equals("perpindahan", ignoreCase = true) && (
+                (cAsal != null && cTujuan != null && !cAsal.equals(cTujuan, ignoreCase = true)) ||
+                (item.keterangan?.contains("Antar Cabang", ignoreCase = true) == true)
+            )
+            val labelPengajuan = when {
+                item.jenisPengajuan.equals("perpindahan", ignoreCase = true) && isAntarCabang ->
+                    "Perpindahan Antar Cabang"
+                item.jenisPengajuan.equals("perpindahan", ignoreCase = true) ->
+                    "Perpindahan Antar Ruangan"
+                else ->
+                    "Pengajuan $jenis"
+            }
             val ruangStr = if (item.jenisPengajuan.equals("perpindahan", ignoreCase = true) && !item.ruanganTujuan.isNullOrBlank()) {
-                val cAsal = item.cabangAsal?.takeIf { it.isNotBlank() && it != "-" }
-                val cTujuan = item.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" }
-                if (cAsal != null && cTujuan != null && !cAsal.equals(cTujuan, ignoreCase = true)) {
-                    "\n   Mutasi: $cAsal (${item.ruanganAsal ?: "-"}) → $cTujuan (${item.ruanganTujuan})"
+                if (isAntarCabang) {
+                    "\n   Cabang: ${cAsal ?: "-"} (${item.ruanganAsal ?: "-"}) → ${cTujuan ?: "-"} (${item.ruanganTujuan})"
                 } else {
-                    "\n   Ruang: ${item.ruanganAsal ?: "-"} → ${item.ruanganTujuan}"
+                    "\n   Ruangan: ${item.ruanganAsal ?: "-"} → ${item.ruanganTujuan}"
                 }
             } else ""
-            "$icon [$st] Pengajuan $jenis\n   Aset: ${item.namaAset ?: "-"} (${item.kodeAset ?: "-"})$ruangStr"
+            "$icon [$st] $labelPengajuan\n   Aset: ${item.namaAset ?: "-"} (${item.kodeAset ?: "-"})$ruangStr"
         }
 
         AlertDialog.Builder(this)
