@@ -84,19 +84,28 @@ class DataStokActivity : AppCompatActivity() {
                 )
             } catch (_: Exception) {}
 
-            val mime = contentResolver.getType(uri) ?: "*/*"
-            val (rawName, sizeStr) = resolveFileMeta(uri)
-            val resolvedName = ensureExtension(rawName, mime)
-            val base64Data = readFileAsBase64(uri) ?: return@registerForActivityResult
-
-            val attachment = SelectedAttachment(
-                uri = uri,
-                fileName = resolvedName,
-                fileSizeStr = sizeStr,
-                mimeType = mime,
-                base64Data = base64Data
-            )
-            onFilePickedForDialog?.invoke(attachment)
+            val prepResult = com.example.aplikasi_inventaris_dmk.network.AttachmentHelper.prepareAttachment(this, uri)
+            prepResult.onFailure { err ->
+                Toast.makeText(
+                    this,
+                    "❌ ${err.message ?: "Gagal memproses file lampiran"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }.onSuccess { prepared ->
+                val sizeLabel = if (prepared.wasCompressed) {
+                    "${prepared.fileSizeStr} (dikompresi dari ${prepared.originalSizeStr})"
+                } else {
+                    prepared.fileSizeStr
+                }
+                val attachment = SelectedAttachment(
+                    uri = prepared.uri,
+                    fileName = prepared.fileName,
+                    fileSizeStr = sizeLabel,
+                    mimeType = prepared.mimeType,
+                    base64Data = prepared.base64Data
+                )
+                onFilePickedForDialog?.invoke(attachment)
+            }
         }
     }
 
@@ -1517,8 +1526,17 @@ class DataStokActivity : AppCompatActivity() {
 
         if (mime.startsWith("image/")) {
             try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { s ->
+                    BitmapFactory.decodeStream(s, null, bounds)
+                }
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1280) {
+                    sample *= 2
+                }
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
                 contentResolver.openInputStream(uri)?.use { stream ->
-                    val bitmap = BitmapFactory.decodeStream(stream)
+                    val bitmap = BitmapFactory.decodeStream(stream, null, opts)
                     if (bitmap != null) {
                         val iv = ImageView(this).apply {
                             setImageBitmap(bitmap)
@@ -1556,71 +1574,5 @@ class DataStokActivity : AppCompatActivity() {
                 Toast.LENGTH_LONG
             ).show()
         }
-    }
-
-    private fun ensureExtension(name: String, mime: String): String {
-        val currentExt = name.substringAfterLast('.', "")
-        if (name.contains('.') && currentExt.isNotBlank() && currentExt.length <= 6) {
-            return name
-        }
-        val inferred = when (mime.lowercase(Locale.ROOT)) {
-            "image/jpeg", "image/jpg" -> "jpg"
-            "image/png" -> "png"
-            "application/pdf" -> "pdf"
-            "application/msword" -> "doc"
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
-            "application/vnd.ms-excel" -> "xls"
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
-            else -> MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase(Locale.ROOT)
-        }
-        return if (!inferred.isNullOrBlank()) "$name.$inferred" else name
-    }
-
-    private fun readFileAsBase64(uri: Uri): String? {
-        return try {
-            contentResolver.openInputStream(uri)?.use { input ->
-                val bytes = input.readBytes()
-                if (bytes.size > 10 * 1024 * 1024) {
-                    Toast.makeText(this, "Ukuran file terlalu besar (Maks 10 MB)", Toast.LENGTH_SHORT).show()
-                    null
-                } else {
-                    Base64.encodeToString(bytes, Base64.NO_WRAP)
-                }
-            }
-        } catch (_: Exception) {
-            Toast.makeText(this, "Gagal membaca file yang dipilih", Toast.LENGTH_SHORT).show()
-            null
-        }
-    }
-
-    private fun resolveFileMeta(uri: Uri): Pair<String, String> {
-        var displayName = "file_lampiran"
-        var sizeBytes: Long = -1L
-
-        try {
-            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (nameIndex >= 0) {
-                        val name = cursor.getString(nameIndex)
-                        if (!name.isNullOrBlank()) displayName = name
-                    }
-                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
-                        sizeBytes = cursor.getLong(sizeIndex)
-                    }
-                }
-            }
-        } catch (_: Exception) {
-            uri.lastPathSegment?.let { displayName = it }
-        }
-
-        val sizeFormatted = when {
-            sizeBytes < 0 -> "Ukuran tidak diketahui"
-            sizeBytes < 1024 -> "$sizeBytes B"
-            sizeBytes < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", sizeBytes / 1024.0)
-            else -> String.format(Locale.US, "%.2f MB", sizeBytes / (1024.0 * 1024.0))
-        }
-        return Pair(displayName, sizeFormatted)
     }
 }

@@ -141,7 +141,13 @@ object NotificationHelper {
         val perpindahanInfo = if (item.jenisPengajuan.equals("perpindahan", ignoreCase = true) &&
             !item.ruanganTujuan.isNullOrBlank() && item.ruanganTujuan != "-"
         ) {
-            "\nRuangan: ${item.ruanganAsal ?: "-"} ➔ ${item.ruanganTujuan}"
+            val cAsal = item.cabangAsal?.takeIf { it.isNotBlank() && it != "-" }
+            val cTujuan = item.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" }
+            if (cAsal != null && cTujuan != null && !cAsal.equals(cTujuan, ignoreCase = true)) {
+                "\nMutasi Antar Cabang: $cAsal (${item.ruanganAsal ?: "-"}) ➔ $cTujuan (${item.ruanganTujuan})"
+            } else {
+                "\nRuangan: ${item.ruanganAsal ?: "-"} ➔ ${item.ruanganTujuan}"
+            }
         } else {
             ""
         }

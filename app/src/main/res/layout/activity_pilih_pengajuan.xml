@@ -179,7 +179,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Ajukan mutasi atau perpindahan lokasi/ruangan aset"
+                            android:text="Ajukan mutasi pindah ruangan atau pindah antar cabang"
                             android:textColor="#64748B"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -365,7 +365,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Ajukan keperluan lainnya khusus untuk aset inventaris ini"
+                            android:text="Keperluan lain aset ini (upgrade, aksesoris, dll) di luar mutasi, servis &amp; peleburan"
                             android:textColor="#64748B"
                             android:textSize="12sp" />
                     </LinearLayout>

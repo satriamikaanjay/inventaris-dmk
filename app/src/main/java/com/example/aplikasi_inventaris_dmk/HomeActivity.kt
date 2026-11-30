@@ -512,7 +512,13 @@ class HomeActivity : AppCompatActivity() {
 
                 val perpindahanInfo = if (latest.jenisPengajuan.equals("perpindahan", ignoreCase = true) &&
                     !latest.ruanganTujuan.isNullOrBlank() && latest.ruanganTujuan != "-") {
-                    " (${latest.ruanganAsal ?: "-"} → ${latest.ruanganTujuan})"
+                    val cAsal = latest.cabangAsal?.takeIf { it.isNotBlank() && it != "-" }
+                    val cTujuan = latest.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" }
+                    if (cAsal != null && cTujuan != null && !cAsal.equals(cTujuan, ignoreCase = true)) {
+                        " ($cAsal → $cTujuan: ${latest.ruanganTujuan})"
+                    } else {
+                        " (${latest.ruanganAsal ?: "-"} → ${latest.ruanganTujuan})"
+                    }
                 } else ""
 
                 findViewById<TextView>(R.id.tvNotifMessage)?.text = when (stDisplay) {
@@ -547,7 +553,13 @@ class HomeActivity : AppCompatActivity() {
                 else                      -> "⏳"
             }
             val ruangStr = if (item.jenisPengajuan.equals("perpindahan", ignoreCase = true) && !item.ruanganTujuan.isNullOrBlank()) {
-                "\n   Ruang: ${item.ruanganAsal ?: "-"} → ${item.ruanganTujuan}"
+                val cAsal = item.cabangAsal?.takeIf { it.isNotBlank() && it != "-" }
+                val cTujuan = item.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" }
+                if (cAsal != null && cTujuan != null && !cAsal.equals(cTujuan, ignoreCase = true)) {
+                    "\n   Mutasi: $cAsal (${item.ruanganAsal ?: "-"}) → $cTujuan (${item.ruanganTujuan})"
+                } else {
+                    "\n   Ruang: ${item.ruanganAsal ?: "-"} → ${item.ruanganTujuan}"
+                }
             } else ""
             "$icon [$st] Pengajuan $jenis\n   Aset: ${item.namaAset ?: "-"} (${item.kodeAset ?: "-"})$ruangStr"
         }

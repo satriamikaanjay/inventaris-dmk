@@ -92,6 +92,7 @@ data class PengajuanRequest(
     @SerializedName("lokasi") val lokasi: String?,
     @SerializedName("cabang_asal") val cabangAsal: String? = null,
     @SerializedName("ruangan_asal") val ruanganAsal: String? = null,
+    @SerializedName("cabang_tujuan_id") val cabangTujuanId: Int? = null,
     @SerializedName("cabang_tujuan") val cabangTujuan: String? = null,
     @SerializedName("ruangan_tujuan") val ruanganTujuan: String? = null,
     @SerializedName("jenis") val jenis: String,

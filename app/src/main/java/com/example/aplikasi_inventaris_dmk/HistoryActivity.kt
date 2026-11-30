@@ -349,13 +349,22 @@ class HistoryActivity : AppCompatActivity() {
             inner.addView(tvJumlahStok)
         }
 
-        // Jika Perpindahan: tampilkan Ruangan Lama & Ruangan Baru
+        // Jika Perpindahan: tampilkan Cabang & Ruangan Lama -> Tujuan (mendukung satu cabang maupun antar cabang)
         if (item.jenisPengajuan.equals("perpindahan", ignoreCase = true)) {
             val rLama = item.ruanganAsal?.takeIf { it.isNotBlank() } ?: "-"
             val rBaru = item.ruanganTujuan?.takeIf { it.isNotBlank() } ?: "-"
-            val cab = item.cabangAsal?.takeIf { it.isNotBlank() } ?: "-"
+            val cLama = item.cabangAsal?.takeIf { it.isNotBlank() } ?: "-"
+            val cBaru = item.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" } ?: cLama
+            val isAntarCabang = cLama != "-" && cBaru != "-" && !cLama.equals(cBaru, ignoreCase = true)
+
+            val infoMutasi = if (isAntarCabang) {
+                "Mutasi Antar Cabang:\n$cLama ($rLama)  ➔  $cBaru ($rBaru)"
+            } else {
+                "Cabang: $cLama\nRuangan Lama: $rLama  ➔  Ruangan Baru: $rBaru"
+            }
+
             val tvPerpindahan = TextView(ctx).apply {
-                text = "Cabang: $cab\nRuangan Lama: $rLama  ➔  Ruangan Baru: $rBaru"
+                text = infoMutasi
                 textSize = 11.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.parseColor("#0F172A"))
