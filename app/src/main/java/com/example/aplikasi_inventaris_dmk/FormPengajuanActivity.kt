@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -24,6 +25,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.example.aplikasi_inventaris_dmk.network.ApiClient
 import com.example.aplikasi_inventaris_dmk.network.AttachmentHelper
 import com.example.aplikasi_inventaris_dmk.network.BranchListResponse
+import com.example.aplikasi_inventaris_dmk.network.InventoryListResponse
 import com.example.aplikasi_inventaris_dmk.network.PengajuanLocalStore
 import com.example.aplikasi_inventaris_dmk.network.PengajuanRequest
 import com.example.aplikasi_inventaris_dmk.network.PengajuanSubmitResponse
@@ -334,7 +336,7 @@ class FormPengajuanActivity : AppCompatActivity() {
 
         btnSubmit?.setOnClickListener {
             var cabangTujuanName = itemCabang
-            var cabangTujuanId: Int? = originCabangId
+            var cabangTujuanId: Int? = originCabangId?.takeIf { it > 0 }
             var ruanganTujuanSelected: String? = null
 
             if (isPerpindahanRuangan) {
@@ -379,7 +381,7 @@ class FormPengajuanActivity : AppCompatActivity() {
                 }
 
                 cabangTujuanName = chosenBranch.namaCabang
-                cabangTujuanId = chosenBranch.id
+                cabangTujuanId = chosenBranch.id?.takeIf { it > 0 }
 
                 val posRoom = spinnerRuanganBaru?.selectedItemPosition ?: 0
                 val manualRoom = etRuanganBaruManual?.text?.toString()?.trim() ?: ""
@@ -433,6 +435,35 @@ class FormPengajuanActivity : AppCompatActivity() {
         return roomSet.toList()
     }
 
+    private fun <T> createReadableSpinnerAdapter(items: List<T>): ArrayAdapter<T> {
+        return object : ArrayAdapter<T>(this, android.R.layout.simple_spinner_item, items) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getView(position, convertView, parent)
+                if (view is TextView) {
+                    view.setTextColor(
+                        if (position == 0) Color.parseColor("#64748B") else Color.parseColor("#0F172A")
+                    )
+                    view.textSize = 14f
+                    view.setPadding(6, 12, 6, 12)
+                }
+                return view
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getDropDownView(position, convertView, parent)
+                if (view is TextView) {
+                    view.setTextColor(
+                        if (position == 0) Color.parseColor("#64748B") else Color.parseColor("#0F172A")
+                    )
+                    view.setBackgroundColor(Color.WHITE)
+                    view.textSize = 14f
+                    view.setPadding(28, 22, 28, 22)
+                }
+                return view
+            }
+        }
+    }
+
     private fun bindSameBranchRoomSpinner(allRoomsInOrigin: List<String>) {
         val prevSelected = if (isDropdownRoomSelected) {
             spinnerRuanganBaruRef?.selectedItem?.toString()?.trim()
@@ -452,14 +483,7 @@ class FormPengajuanActivity : AppCompatActivity() {
         }
 
         val items = mutableListOf(header).apply { addAll(candidateRooms) }
-        val adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
-            items
-        ).also {
-            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
-        spinnerRuanganBaruRef?.adapter = adapter
+        spinnerRuanganBaruRef?.adapter = createReadableSpinnerAdapter(items)
 
         if (!prevSelected.isNullOrBlank()) {
             val idx = items.indexOfFirst { it.equals(prevSelected, ignoreCase = true) }
@@ -487,7 +511,7 @@ class FormPengajuanActivity : AppCompatActivity() {
                     it.namaCabang?.trim().equals(originCabang, ignoreCase = true)
                 } ?: return
 
-                originCabangId = matchedOrigin.id
+                originCabangId = matchedOrigin.id.takeIf { it > 0 }
                 val mergedRooms = linkedSetOf<String>().apply {
                     collectOriginRoomsFromCache(originCabang, passedRooms).forEach { add(it) }
                     matchedOrigin.ruangan?.map { it.trim() }?.filter { it.isNotEmpty() && it != "-" }?.forEach { add(it) }
@@ -511,7 +535,7 @@ class FormPengajuanActivity : AppCompatActivity() {
             if (key == originKey) continue
 
             val existing = cachedByBranch[key]
-            val id = existing?.first ?: asset.cabangId
+            val id = existing?.first ?: asset.cabangId?.takeIf { it > 0 }
             val displayName = existing?.second ?: cName
             val roomSet = existing?.third ?: linkedSetOf()
             asset.ruangan?.trim()?.takeIf { it.isNotEmpty() && it != "-" }?.let { roomSet.add(it) }
@@ -558,11 +582,20 @@ class FormPengajuanActivity : AppCompatActivity() {
         call.enqueue(object : Callback<BranchListResponse> {
             override fun onResponse(call: Call<BranchListResponse>, response: Response<BranchListResponse>) {
                 if (isFinishing || isDestroyed) return
-                val serverBranches = response.body()?.data ?: return
+                val serverBranches = response.body()?.data
+                if (serverBranches.isNullOrEmpty()) {
+                    fallbackLoadBranchesFromInventory(originCabang)
+                    return
+                }
                 val originKey = originCabang.lowercase(Locale.ROOT)
                 val prevSelectedName = selectedTargetBranch
                     ?.takeIf { !it.isPlaceholder }
                     ?.namaCabang
+                val prevSelectedRoom = if (isDropdownRoomSelected) {
+                    spinnerRuanganBaruRef?.selectedItem?.toString()?.trim()
+                } else {
+                    null
+                }
 
                 val otherBranches = serverBranches
                     .filter {
@@ -594,7 +627,7 @@ class FormPengajuanActivity : AppCompatActivity() {
                         ?: emptyList()
                     newOptions.add(
                         BranchOption(
-                            id = b.id,
+                            id = b.id.takeIf { it > 0 },
                             namaCabang = b.namaCabang!!.trim(),
                             rooms = cleanRooms,
                             isPlaceholder = false
@@ -602,31 +635,80 @@ class FormPengajuanActivity : AppCompatActivity() {
                     )
                 }
 
+                val oldNames = targetBranchOptions.filter { !it.isPlaceholder }.map { it.namaCabang.lowercase(Locale.ROOT) }
+                val newNames = newOptions.filter { !it.isPlaceholder }.map { it.namaCabang.lowercase(Locale.ROOT) }
+
                 targetBranchOptions.clear()
                 targetBranchOptions.addAll(newOptions)
-                bindTargetBranchSpinner(preserveBranchName = prevSelectedName)
+
+                // Jika daftar cabang tidak berubah dan user sudah memilih cabang valid,
+                // perbarui data branch secara senyap tanpa mereset Spinner (mencegah dropdown tertutup tiba-tiba).
+                if (!prevSelectedName.isNullOrBlank() && oldNames == newNames) {
+                    val refreshedBranch = targetBranchOptions.firstOrNull {
+                        !it.isPlaceholder && it.namaCabang.equals(prevSelectedName, ignoreCase = true)
+                    }
+                    if (refreshedBranch != null) {
+                        selectedTargetBranch = refreshedBranch
+                        return
+                    }
+                }
+
+                bindTargetBranchSpinner(
+                    preserveBranchName = prevSelectedName,
+                    preserveRoomName = prevSelectedRoom
+                )
             }
 
             override fun onFailure(call: Call<BranchListResponse>, t: Throwable) {
                 if (isFinishing || isDestroyed) return
-                if (targetBranchOptions.size <= 1) {
-                    tvInfoCabangTujuan?.text = "⚠ Gagal memuat daftar cabang dari server. Periksa koneksi internet Anda."
-                    tvInfoCabangTujuan?.setTextColor(Color.parseColor("#C62828"))
-                }
+                fallbackLoadBranchesFromInventory(originCabang)
             }
         })
     }
 
-    private fun bindTargetBranchSpinner(preserveBranchName: String? = null) {
-        val spinner = spinnerCabangTujuanRef ?: return
-        val adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
-            targetBranchOptions.toList()
-        ).also {
-            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+    private fun fallbackLoadBranchesFromInventory(originCabang: String) {
+        if (targetBranchOptions.size > 1) return
+        ApiClient.instance.getInventory().enqueue(object : Callback<InventoryListResponse> {
+            override fun onResponse(call: Call<InventoryListResponse>, response: Response<InventoryListResponse>) {
+                if (isFinishing || isDestroyed) return
+                val list = response.body()?.data
+                if (response.isSuccessful && !list.isNullOrEmpty()) {
+                    ScanActivity.cachedInventory = list
+                    setupInitialTargetBranchOptions(originCabang)
+                    if (targetBranchOptions.size > 1) {
+                        bindTargetBranchSpinner()
+                        return
+                    }
+                }
+                showBranchLoadError(originCabang)
+            }
+
+            override fun onFailure(call: Call<InventoryListResponse>, t: Throwable) {
+                if (isFinishing || isDestroyed) return
+                showBranchLoadError(originCabang)
+            }
+        })
+    }
+
+    private fun showBranchLoadError(originCabang: String) {
+        if (targetBranchOptions.size <= 1) {
+            tvInfoCabangTujuan?.text = "⚠ Gagal memuat daftar cabang. Ketuk di sini untuk muat ulang."
+            tvInfoCabangTujuan?.setTextColor(Color.parseColor("#C62828"))
+            tvInfoCabangTujuan?.setOnClickListener {
+                tvInfoCabangTujuan?.text = "Memuat ulang daftar cabang tujuan..."
+                tvInfoCabangTujuan?.setTextColor(Color.parseColor("#1C4E8F"))
+                fetchBranchesForCrossBranchMode(originCabang)
+            }
         }
-        spinner.adapter = adapter
+    }
+
+    private fun bindTargetBranchSpinner(
+        preserveBranchName: String? = null,
+        preserveRoomName: String? = null
+    ) {
+        val spinner = spinnerCabangTujuanRef ?: return
+        spinner.onItemSelectedListener = null
+        spinner.adapter = createReadableSpinnerAdapter(targetBranchOptions.toList())
 
         val targetIndex = if (!preserveBranchName.isNullOrBlank()) {
             targetBranchOptions.indexOfFirst {
@@ -636,25 +718,38 @@ class FormPengajuanActivity : AppCompatActivity() {
             0
         }
 
+        spinner.setSelection(targetIndex, false)
+        targetBranchOptions.getOrNull(targetIndex)?.let {
+            selectedTargetBranch = it
+            updateCrossBranchRooms(
+                branch = it,
+                resetManualIfChanged = false,
+                preserveRoomName = preserveRoomName
+            )
+        }
+
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val chosen = targetBranchOptions.getOrNull(position) ?: targetBranchOptions.firstOrNull() ?: return
-                val changedBranch = selectedTargetBranch?.namaCabang != chosen.namaCabang
+                val sameBranch = selectedTargetBranch?.isPlaceholder == chosen.isPlaceholder &&
+                    selectedTargetBranch?.namaCabang.equals(chosen.namaCabang, ignoreCase = true)
+                if (sameBranch && spinnerRuanganBaruRef?.adapter != null) {
+                    selectedTargetBranch = chosen
+                    return
+                }
                 selectedTargetBranch = chosen
-                updateCrossBranchRooms(chosen, resetManualIfChanged = changedBranch)
+                updateCrossBranchRooms(chosen, resetManualIfChanged = !sameBranch)
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
-
-        spinner.setSelection(targetIndex)
-        targetBranchOptions.getOrNull(targetIndex)?.let {
-            selectedTargetBranch = it
-            updateCrossBranchRooms(it, resetManualIfChanged = false)
-        }
     }
 
-    private fun updateCrossBranchRooms(branch: BranchOption, resetManualIfChanged: Boolean) {
+    private fun updateCrossBranchRooms(
+        branch: BranchOption,
+        resetManualIfChanged: Boolean,
+        preserveRoomName: String? = null
+    ) {
         if (resetManualIfChanged) {
             etRuanganBaruManualRef?.error = null
         }
@@ -663,14 +758,9 @@ class FormPengajuanActivity : AppCompatActivity() {
             tvInfoCabangTujuan?.text = "*Pilih kantor cabang tujuan tempat aset akan dipindahkan"
             tvInfoCabangTujuan?.setTextColor(Color.parseColor("#64748B"))
 
-            val waitAdapter = ArrayAdapter(
-                this,
-                android.R.layout.simple_spinner_item,
+            spinnerRuanganBaruRef?.adapter = createReadableSpinnerAdapter(
                 listOf("-- Pilih Cabang Tujuan terlebih dahulu --")
-            ).also {
-                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
-            spinnerRuanganBaruRef?.adapter = waitAdapter
+            )
             spinnerRuanganBaruRef?.isEnabled = false
             overlayLockRuanganBaru?.visibility = View.VISIBLE
             isDropdownRoomSelected = false
@@ -680,6 +770,7 @@ class FormPengajuanActivity : AppCompatActivity() {
 
         tvInfoCabangTujuan?.text = "✓ Mutasi Antar Cabang: $originCabangName ➔ Cabang ${branch.namaCabang}"
         tvInfoCabangTujuan?.setTextColor(Color.parseColor("#047857"))
+        tvInfoCabangTujuan?.setOnClickListener(null)
 
         val candidateRooms = mutableListOf<String>()
         candidateRooms.addAll(branch.rooms)
@@ -692,17 +783,21 @@ class FormPengajuanActivity : AppCompatActivity() {
             addAll(candidateRooms)
         }
 
-        val roomAdapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
-            spinnerItems
-        ).also {
-            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
-        spinnerRuanganBaruRef?.adapter = roomAdapter
+        spinnerRuanganBaruRef?.adapter = createReadableSpinnerAdapter(spinnerItems)
         spinnerRuanganBaruRef?.isEnabled = !isSubmitting
         overlayLockRuanganBaru?.visibility = if (isSubmitting) View.VISIBLE else View.GONE
-        isDropdownRoomSelected = false
+
+        if (!preserveRoomName.isNullOrBlank()) {
+            val roomIdx = spinnerItems.indexOfFirst { it.equals(preserveRoomName, ignoreCase = true) }
+            if (roomIdx > 0) {
+                spinnerRuanganBaruRef?.setSelection(roomIdx, false)
+                isDropdownRoomSelected = true
+            } else {
+                isDropdownRoomSelected = false
+            }
+        } else {
+            isDropdownRoomSelected = false
+        }
         updateRoomInputLockState()
     }
 

@@ -210,11 +210,11 @@ class DetailActivity : AppCompatActivity() {
             }
         }
 
-        // Warna Badge Tipe Aset (Selaras aturan web: Aset Berjalan vs Aset Tidak Berjalan / Aset Tidak Dipakai)
+        // Warna Badge Tipe Aset (Selaras aturan web: Aset Berjalan vs Aset Tidak Berjalan / Aset Tidak Terpakai)
         val tvTipe = findViewById<TextView>(R.id.tvTipeAsetBadge)
         val tipeUpper = statusBerjalan.uppercase()
         when {
-            tipeUpper.contains("TIDAK BERJALAN") || tipeUpper.contains("TIDAK DIPAKAI") -> {
+            tipeUpper.contains("TIDAK BERJALAN") || tipeUpper.contains("TIDAK TERPAKAI") || tipeUpper.contains("TIDAK DIPAKAI") -> {
                 tvTipe?.setBackgroundResource(R.drawable.bg_badge_orange)
                 tvTipe?.setTextColor(Color.parseColor("#E65100"))
             }
