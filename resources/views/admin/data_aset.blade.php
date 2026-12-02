@@ -954,7 +954,11 @@
                                 </div>
                                 <div class="form-group">
                                     <label>Pilih Nama Aset Master <span style="color: var(--danger-color); font-weight: bold; font-size: 14px;">*</span></label>
-                                    <select id="pilih_aset" name="item_id" required onchange="kalkulasiUrutanOtomatis(); updateAutoGenerate()">
+                                    <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+                                        <input type="text" id="search_pilih_aset" placeholder="Cari nama aset atau kode..." autocomplete="off" oninput="filterAsetByKategori(true)" style="flex:1;padding:7px 11px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;">
+                                        <span id="info_search_pilih_aset" style="font-size:11px;color:var(--text-muted);white-space:nowrap;"></span>
+                                    </div>
+                                    <select id="pilih_aset" name="item_id" required onchange="kalkulasiUrutanOtomatis(); updateAutoGenerate(); sinkronkanPilihanTipeAset('tambah', null, true);">
                                         <option value="">-- Pilih Nama Aset --</option>
                                         @foreach($items as $item)
                                         @php
@@ -979,7 +983,7 @@
                                 </div>
                                 <div class="form-group">
                                     <label>Ruangan / Penempatan Ruangan <span style="color: var(--primary-color); font-weight: 700; font-size: 11px;">(Pilih atau ketik ruangan; kosongkan / isi '-' jika tanpa ruangan)</span></label>
-                                    <input type="text" id="input_ruangan_tambah" name="Ruangan" list="daftar_ruangan_aset" placeholder="Contoh: R. Direktur, Lt 1, Gudang, Lobby (Kosongkan jika tanpa ruangan)" autocomplete="off">
+                                    <input type="text" id="input_ruangan_tambah" name="Ruangan" list="daftar_ruangan_aset" placeholder="Contoh: R. Direktur, Lt 1, Gudang, Lobby (Kosongkan jika tanpa ruangan)" autocomplete="off" oninput="sinkronkanPilihanTipeAset('tambah', null, true)">
                                 </div>
                             </div>
                         </div>
@@ -1027,7 +1031,7 @@
                             <div class="grid-2">
                                 <div class="form-group">
                                     <label>Lokasi Spesifik Saat Ini <span style="color: var(--text-muted); font-size: 11px;">(Opsional)</span></label>
-                                    <input type="text" name="lokasi_saat_ini" placeholder="Contoh: Meja Sudut Kiri">
+                                    <input type="text" id="input_lokasi_tambah" name="lokasi_saat_ini" placeholder="Contoh: Meja Sudut Kiri" oninput="sinkronkanPilihanTipeAset('tambah', null, true)">
                                 </div>
                                 <div class="form-group"><label>Nama Penanggung Jawab <span style="color: var(--text-muted); font-size: 11px;">(Opsional)</span></label><input type="text" name="penanggung_jawab" placeholder="Nama Staff/Divisi"></div>
                             </div>
@@ -1042,10 +1046,9 @@
                                 </div>
                                 <div class="form-group"><label>Tipe Aset <span style="color: var(--danger-color); font-weight: bold; font-size: 14px;">*</span></label>
                                     <select id="tambah_status_berjalan" name="status_berjalan" required>
-                                        <option value="">-- Pilih Status Aset dahulu --</option>
-                                        <option value="Aset Berjalan">Aset Berjalan</option>
-                                        <option value="Aset Tidak Berjalan">Aset Tidak Berjalan</option>
-                                        <option value="Aset Tidak Dipakai">Aset Tidak Dipakai</option>
+                                        <option value="Aset Tidak Berjalan" selected>Aset Tidak Berjalan</option>
+                                        <option value="Aset Tidak Terpakai">Aset Tidak Terpakai</option>
+                                        <option value="Aset Berjalan">Aset Berjalan (Khusus Mobil)</option>
                                     </select>
                                     <span id="hint_tambah_tipe_aset" style="font-size: 11px; color: var(--text-muted);"></span>
                                 </div>
@@ -1160,7 +1163,11 @@
                                     </select>
                                 </div>
                                 <div class="form-group"><label>Nama Aset Master <span style="color: var(--danger-color); font-weight: bold; font-size: 14px;">*</span></label>
-                                    <select id="edit_item" name="item_id" required>
+                                    <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+                                        <input type="text" id="search_edit_item" placeholder="Cari nama aset..." autocomplete="off" oninput="filterEditItemOptions()" style="flex:1;padding:7px 11px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;">
+                                        <span id="info_search_edit_item" style="font-size:11px;color:var(--text-muted);white-space:nowrap;"></span>
+                                    </div>
+                                    <select id="edit_item" name="item_id" required onchange="sinkronkanPilihanTipeAset('edit', null, true)">
                                         @foreach($items as $item) <option value="{{ $item->id }}">{{ $item->nama_aset }}</option> @endforeach
                                     </select>
                                 </div>
@@ -1177,7 +1184,7 @@
                                 </div>
                                 <div class="form-group">
                                     <label>Ruangan <span style="color: var(--primary-color); font-weight: 700; font-size: 11px;">(Isi ruangan atau '-' jika tanpa ruangan)</span></label>
-                                    <input type="text" id="edit_ruangan" name="Ruangan" list="daftar_ruangan_aset" placeholder="Contoh: R. Direktur, Lt 1 (Isi '-' jika tanpa ruangan)" autocomplete="off">
+                                    <input type="text" id="edit_ruangan" name="Ruangan" list="daftar_ruangan_aset" placeholder="Contoh: R. Direktur, Lt 1 (Isi '-' jika tanpa ruangan)" autocomplete="off" oninput="sinkronkanPilihanTipeAset('edit', null, true)">
                                 </div>
                             </div>
                         </div>
@@ -1203,7 +1210,7 @@
                                 <div class="step-title">Operasional & Status</div>
                             </div>
                             <div class="grid-2">
-                                <div class="form-group"><label>Lokasi Spesifik Saat Ini <span style="color: var(--text-muted); font-size: 11px;">(Opsional)</span></label><input type="text" id="edit_lokasi_spesifik" name="lokasi_saat_ini"></div>
+                                <div class="form-group"><label>Lokasi Spesifik Saat Ini <span style="color: var(--text-muted); font-size: 11px;">(Opsional)</span></label><input type="text" id="edit_lokasi_spesifik" name="lokasi_saat_ini" oninput="sinkronkanPilihanTipeAset('edit', null, true)"></div>
                                 <div class="form-group"><label>Penanggung Jawab <span style="color: var(--text-muted); font-size: 11px;">(Opsional)</span></label><input type="text" id="edit_pj" name="penanggung_jawab"></div>
                                 <div class="form-group"><label>Status Aset Umum <span style="color: var(--danger-color); font-weight: bold; font-size: 14px;">*</span></label>
                                     <select id="edit_status_aset" name="status_aset" required onchange="sinkronkanPilihanTipeAset('edit')">
@@ -1212,9 +1219,9 @@
                                 </div>
                                 <div class="form-group"><label>Tipe Aset <span style="color: var(--danger-color); font-weight: bold; font-size: 14px;">*</span></label>
                                     <select id="edit_status_berjalan" name="status_berjalan" required>
-                                        <option value="Aset Berjalan">Aset Berjalan</option>
                                         <option value="Aset Tidak Berjalan">Aset Tidak Berjalan</option>
-                                        <option value="Aset Tidak Dipakai">Aset Tidak Dipakai</option>
+                                        <option value="Aset Tidak Terpakai">Aset Tidak Terpakai</option>
+                                        <option value="Aset Berjalan">Aset Berjalan (Khusus Mobil)</option>
                                     </select>
                                     <span id="hint_edit_tipe_aset" style="font-size: 11px; color: var(--text-muted);"></span>
                                 </div>
@@ -1398,7 +1405,7 @@
                         <option value="Semua" {{ request('filter_tipe') == 'Semua' ? 'selected' : '' }}>Tampilkan Semua</option>
                         <option value="Aset Berjalan" {{ request('filter_tipe') == 'Aset Berjalan' ? 'selected' : '' }}>Aset Berjalan</option>
                         <option value="Aset Tidak Berjalan" {{ request('filter_tipe') == 'Aset Tidak Berjalan' ? 'selected' : '' }}>Aset Tidak Berjalan</option>
-                        <option value="Aset Tidak Dipakai" {{ request('filter_tipe') == 'Aset Tidak Dipakai' ? 'selected' : '' }}>Aset Tidak Dipakai</option>
+                        <option value="Aset Tidak Terpakai" {{ in_array(strtolower((string) request('filter_tipe')), ['aset tidak terpakai', 'aset tidak dipakai'], true) ? 'selected' : '' }}>Aset Tidak Terpakai</option>
                         <option value="Tidak Ada" {{ request('filter_tipe') == 'Tidak Ada' ? 'selected' : '' }}>Tidak Ada</option>
                     </select>
                 </div>
@@ -1615,30 +1622,39 @@
             const lower = String(val || '').trim().toLowerCase();
             if (lower === 'aset berjalan') return 'Aset Berjalan';
             if (lower === 'aset tidak berjalan') return 'Aset Tidak Berjalan';
-            if (lower === 'aset tidak dipakai') return 'Aset Tidak Dipakai';
+            if (lower === 'aset tidak dipakai' || lower === 'aset tidak terpakai') return 'Aset Tidak Terpakai';
             return '';
         }
 
-        function sinkronkanPilihanTipeAset(mode, nilaiPreferensi = null) {
-            const statusEl = document.getElementById(mode === 'edit' ? 'edit_status_aset' : 'tambah_status_aset');
+        function sinkronkanPilihanTipeAset(mode, nilaiPreferensi = null, forceAuto = false) {
+            const itemEl = document.getElementById(mode === 'edit' ? 'edit_item' : 'pilih_aset');
+            const ruanganEl = document.getElementById(mode === 'edit' ? 'edit_ruangan' : 'input_ruangan_tambah');
+            const lokasiEl = document.getElementById(mode === 'edit' ? 'edit_lokasi_spesifik' : 'input_lokasi_tambah');
             const tipeEl = document.getElementById(mode === 'edit' ? 'edit_status_berjalan' : 'tambah_status_berjalan');
             const hintEl = document.getElementById(mode === 'edit' ? 'hint_edit_tipe_aset' : 'hint_tambah_tipe_aset');
-            if (!statusEl || !tipeEl) return;
+            if (!tipeEl) return;
 
-            const statusLower = String(statusEl.value || '').trim().toLowerCase();
-            let allowed = [];
-            let pesanHint = '';
+            const selectedOptText = (itemEl && itemEl.selectedIndex >= 0 && itemEl.options[itemEl.selectedIndex])
+                ? String(itemEl.options[itemEl.selectedIndex].text || '')
+                : '';
+            const isMobil = selectedOptText.toLowerCase().includes('mobil');
+            const ruanganLower = String(ruanganEl ? ruanganEl.value : '').trim().toLowerCase();
+            const lokasiLower = String(lokasiEl ? lokasiEl.value : '').trim().toLowerCase();
+            const isGudang = ruanganLower.includes('gudang') || lokasiLower.includes('gudang');
 
-            if (statusLower === '') {
-                allowed = [''];
-                pesanHint = 'Pilih Status Aset Umum terlebih dahulu.';
-            } else if (statusLower === 'baik') {
-                allowed = ['Aset Berjalan'];
-                pesanHint = 'Status Baik hanya boleh menggunakan Aset Berjalan.';
-            } else {
-                allowed = ['Aset Tidak Berjalan', 'Aset Tidak Dipakai'];
-                pesanHint = 'Status selain Baik bisa memilih Aset Tidak Berjalan atau Aset Tidak Dipakai.';
-            }
+            const allowed = isMobil
+                ? ['Aset Berjalan', 'Aset Tidak Berjalan', 'Aset Tidak Terpakai']
+                : ['Aset Tidak Berjalan', 'Aset Tidak Terpakai'];
+
+            const autoVal = isGudang
+                ? 'Aset Tidak Terpakai'
+                : (isMobil ? 'Aset Berjalan' : 'Aset Tidak Berjalan');
+
+            const pesanHint = isGudang
+                ? 'Lokasi Gudang: otomatis disarankan Aset Tidak Terpakai.'
+                : (isMobil
+                    ? 'Aset Mobil dapat menggunakan Aset Berjalan, Aset Tidak Berjalan, atau Aset Tidak Terpakai.'
+                    : 'Aset non-mobil menggunakan Aset Tidak Berjalan, atau Aset Tidak Terpakai jika di Gudang.');
 
             Array.from(tipeEl.options).forEach(opt => {
                 const cocok = allowed.includes(opt.value);
@@ -1646,13 +1662,11 @@
                 opt.hidden = !cocok;
             });
 
-            const kandidat = normalisasiNilaiTipeAset(nilaiPreferensi !== null ? nilaiPreferensi : tipeEl.value);
-            if (statusLower === '') {
-                tipeEl.value = '';
-            } else if (allowed.includes(kandidat)) {
-                tipeEl.value = kandidat;
+            if (forceAuto) {
+                tipeEl.value = autoVal;
             } else {
-                tipeEl.value = allowed[0];
+                const kandidat = normalisasiNilaiTipeAset(nilaiPreferensi !== null ? nilaiPreferensi : tipeEl.value);
+                tipeEl.value = allowed.includes(kandidat) ? kandidat : autoVal;
             }
 
             if (hintEl) {
@@ -1669,10 +1683,13 @@
             if (typeof resetFotoBarangTambah === 'function') {
                 resetFotoBarangTambah();
             }
+            const searchTambah = document.getElementById('search_pilih_aset');
+            if (searchTambah) searchTambah.value = '';
+            if (typeof filterAsetByKategori === 'function') filterAsetByKategori(false);
             document.getElementById('sidebarTambahAset').classList.add('show');
             kalkulasiUrutanOtomatis();
             updateAutoGenerate();
-            sinkronkanPilihanTipeAset('tambah');
+            sinkronkanPilihanTipeAset('tambah', null, true);
         }
 
         function closeSidebarTambah() {
@@ -1699,8 +1716,12 @@
             currentAsetData = data;
             let id = data.aset_id || data.id;
 
-            document.getElementById('form-edit-fisik').action = `/admin/data-aset/${id}`;
-            document.getElementById('form-delete-fisik').action = `/admin/data-aset/${id}`;
+            document.getElementById('form-edit-fisik').action = `{{ url('/admin/data-aset') }}/${id}`;
+document.getElementById('form-delete-fisik').action = `{{ url('/admin/data-aset') }}/${id}`;
+
+            const searchEdit = document.getElementById('search_edit_item');
+            if (searchEdit) searchEdit.value = '';
+            if (typeof filterEditItemOptions === 'function') filterEditItemOptions(data.item_id);
 
             document.getElementById('edit_kode_aset').value = data.kode_aset || '';
             document.getElementById('edit_nomor_seri').value = '';
@@ -1708,8 +1729,9 @@
             setSelectDenganCadangan('edit_item', data.item_id, data.item && data.item.nama_aset);
             setSelectDenganCadangan('edit_cabang', data.cabang_id, data.cabang && data.cabang.nama_cabang);
             document.getElementById('edit_ruangan').value = data.Ruangan || '';
+            document.getElementById('edit_lokasi_spesifik').value = data.lokasi_saat_ini || '';
             setSelectDenganCadangan('edit_status_aset', data.status_aset || 'Baik', data.status_aset);
-            sinkronkanPilihanTipeAset('edit', data.status_berjalan);
+            sinkronkanPilihanTipeAset('edit', data.status_berjalan, false);
             document.getElementById('edit_merk').value = data.merk || '';
             document.getElementById('edit_unit').value = data.unit || 1;
             document.getElementById('edit_tgl_pengadaan').value = data.tanggal_pengadaan || '';
@@ -1771,7 +1793,7 @@
                         }
 
                         let previewElement = isImage
-                            ? `<img src="/admin/view-lampiran/${encodeURIComponent(filename)}" style="width: 100%; height: 75px; object-fit: cover; border-radius: 6px; margin-bottom: 6px; border: 1px solid #e2e8f0;">`
+                           ? `<img src="{{ url('/admin/view-lampiran') }}/${encodeURIComponent(filename)}" style="width: 100%; height: 75px; object-fit: cover; border-radius: 6px; margin-bottom: 6px; border: 1px solid #e2e8f0;">`
                             : `<div style="width: 100%; height: 75px; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; display: flex; align-items: center; justify-content: center; margin-bottom: 6px; font-weight: 800; color: #64748b; font-size: 16px;">${ext.toUpperCase()}</div>`;
 
                         let elementId = `lampiran-card-${index}`;
@@ -1791,8 +1813,8 @@
                                 </div>
 
                                 <div style="display: flex; gap: 4px; width: 100%;">
-                                    <a href="/admin/view-lampiran/${encodeURIComponent(filename)}" target="_blank" style="flex: 1; background: var(--primary-color); color: #fff; padding: 5px 0; border-radius: 4px; font-size: 11px; text-decoration: none; font-weight: 600; text-align: center;">Lihat</a>
-                                    <a href="/admin/download-lampiran/${encodeURIComponent(filename)}" style="flex: 1; background: var(--secondary-color); color: #fff; padding: 5px 0; border-radius: 4px; font-size: 11px; text-decoration: none; font-weight: 600; text-align: center;">Unduh</a>
+                                    <a href="{{ url('/admin/view-lampiran') }}/${encodeURIComponent(filename)}" target="_blank" style="flex: 1; background: var(--primary-color); color: #fff; padding: 5px 0; border-radius: 4px; font-size: 11px; text-decoration: none; font-weight: 600; text-align: center;">Lihat</a>
+<a href="{{ url('/admin/download-lampiran') }}/${encodeURIComponent(filename)}" style="flex: 1; background: var(--secondary-color); color: #fff; padding: 5px 0; border-radius: 4px; font-size: 11px; text-decoration: none; font-weight: 600; text-align: center;">Unduh</a>
                                 </div>
                             </div>
                         `;
@@ -2019,15 +2041,82 @@
             });
         }
 
-        function filterAsetByKategori() {
+        let EDIT_ASET_OPTIONS = null;
+
+        function ensureEditAsetOptionsCached() {
+            if (EDIT_ASET_OPTIONS !== null) return;
+            const selEdit = document.getElementById('edit_item');
+            EDIT_ASET_OPTIONS = [];
+            if (!selEdit) return;
+            selEdit.querySelectorAll('option').forEach(option => {
+                if (option.hasAttribute('data-sementara')) return;
+                EDIT_ASET_OPTIONS.push({
+                    value: String(option.value),
+                    text: option.textContent
+                });
+            });
+        }
+
+        function filterEditItemOptions(preferredVal = null) {
+            ensureEditAsetOptionsCached();
+            const selEdit = document.getElementById('edit_item');
+            if (!selEdit) return;
+            const searchEl = document.getElementById('search_edit_item');
+            const infoEl = document.getElementById('info_search_edit_item');
+            const kw = String(searchEl ? searchEl.value : '').trim().toLowerCase();
+            const currentVal = preferredVal !== null && preferredVal !== undefined
+                ? String(preferredVal)
+                : String(selEdit.value || '');
+
+            const filtered = EDIT_ASET_OPTIONS.filter(item =>
+                kw === '' || item.text.toLowerCase().includes(kw)
+            );
+
+            selEdit.innerHTML = '';
+            if (filtered.length === 0) {
+                const optKosong = document.createElement('option');
+                optKosong.value = '';
+                optKosong.textContent = '-- Tidak ada nama aset cocok --';
+                selEdit.appendChild(optKosong);
+            } else {
+                filtered.forEach(item => {
+                    const opt = document.createElement('option');
+                    opt.value = item.value;
+                    opt.textContent = item.text;
+                    selEdit.appendChild(opt);
+                });
+            }
+
+            if (currentVal && Array.from(selEdit.options).some(o => String(o.value) === currentVal)) {
+                selEdit.value = currentVal;
+            } else if (filtered.length > 0 && kw !== '') {
+                selEdit.value = filtered[0].value;
+                sinkronkanPilihanTipeAset('edit', null, true);
+            }
+
+            if (infoEl) {
+                infoEl.textContent = kw !== '' ? (filtered.length + ' hasil') : '';
+            }
+        }
+
+        function filterAsetByKategori(preserveSelection = false) {
             ensureMasterAsetOptionsCached();
-            let selectedKatId = String(document.getElementById('pilih_kategori').value || '');
+            let selectedKatId = String(document.getElementById('pilih_kategori')?.value || '');
             let selectAset = document.getElementById('pilih_aset');
             if (!selectAset) return;
 
+            const prevVal = preserveSelection ? String(selectAset.value || '') : '';
+            const searchEl = document.getElementById('search_pilih_aset');
+            const infoEl = document.getElementById('info_search_pilih_aset');
+            const kw = String(searchEl ? searchEl.value : '').trim().toLowerCase();
+
             selectAset.innerHTML = '<option value="">-- Pilih Nama Aset --</option>';
 
-            let filtered = MASTER_ASET_OPTIONS.filter(item => selectedKatId === "" || item.kategori === selectedKatId);
+            let filtered = MASTER_ASET_OPTIONS.filter(item => {
+                const katCocok = selectedKatId === '' || item.kategori === selectedKatId;
+                const kwCocok = kw === '' || item.text.toLowerCase().includes(kw);
+                return katCocok && kwCocok;
+            });
             filtered.sort((a, b) => a.urutan - b.urutan);
 
             filtered.forEach(item => {
@@ -2040,7 +2129,20 @@
                 selectAset.appendChild(opt);
             });
 
-            selectAset.value = "";
+            if (prevVal !== '' && filtered.some(i => String(i.value) === prevVal)) {
+                selectAset.value = prevVal;
+            } else if (kw !== '' && filtered.length === 1) {
+                selectAset.value = filtered[0].value;
+                kalkulasiUrutanOtomatis();
+                updateAutoGenerate();
+                sinkronkanPilihanTipeAset('tambah', null, true);
+            } else {
+                selectAset.value = '';
+            }
+
+            if (infoEl) {
+                infoEl.textContent = kw !== '' ? (filtered.length + ' hasil') : '';
+            }
         }
 
         function filterTabelBerjalan() {
@@ -2226,7 +2328,7 @@
 
         async function muatUkuranLampiranOtomatis(filename, ukuranElemId, tglElemId, perluUpdateTgl) {
             try {
-                const res = await fetch('/admin/view-lampiran/' + encodeURIComponent(filename), {
+                const res = await fetch("{{ url('/admin/view-lampiran') }}/" + encodeURIComponent(filename), {
                     method: 'GET',
                     headers: { 'X-Requested-With': 'XMLHttpRequest' }
                 });
@@ -2535,11 +2637,9 @@
                 }
             });
             MASTER_ASET_OPTIONS = null;
-            if (typeof filterAsetByKategori === 'function' && (document.getElementById('pilih_kategori')?.value || '') !== '') {
-                const prevItemVal = document.getElementById('pilih_aset')?.value || '';
-                filterAsetByKategori();
-                const selAset = document.getElementById('pilih_aset');
-                if (selAset && Array.from(selAset.options).some(o => o.value === prevItemVal)) selAset.value = prevItemVal;
+            EDIT_ASET_OPTIONS = null;
+            if (typeof filterAsetByKategori === 'function' && ((document.getElementById('pilih_kategori')?.value || '') !== '' || (document.getElementById('search_pilih_aset')?.value || '') !== '')) {
+                filterAsetByKategori(true);
             }
             if (typeof kalkulasiUrutanOtomatis === 'function') kalkulasiUrutanOtomatis();
             if (typeof updateAutoGenerate === 'function') updateAutoGenerate();
@@ -2575,6 +2675,6 @@
     </script>
     @include('layouts.data_aset_bulk_select_js')
     @include('layouts.data_aset_export_excel_modal')
-    @include('layouts.data_aset_foto_barang_popup', ['fotoPrefix' => '/admin'])
+    @include('layouts.data_aset_foto_barang_popup', ['fotoPrefix' => url('/admin')])
 </body>
 </html>

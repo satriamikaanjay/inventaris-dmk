@@ -14,6 +14,16 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
         }
 
+        $appUrl = rtrim((string) config('app.url', ''), '/');
+        if ($appUrl !== '') {
+            $appPath = rtrim((string) (parse_url($appUrl, PHP_URL_PATH) ?? ''), '/');
+            if ($this->app->runningInConsole()) {
+                URL::forceRootUrl($appUrl);
+            } elseif ($appPath !== '') {
+                URL::forceRootUrl(request()->getSchemeAndHttpHost() . $appPath);
+            }
+        }
+
         Paginator::useTailwind();
     }
 }

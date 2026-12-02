@@ -9,8 +9,8 @@
         ? \App\Http\Controllers\PembayaranKendaraanController::hitungRingkasanJatuhTempo()
         : ['total_kendaraan_urgent' => 0, 'total_item_urgent' => 0, 'total_lewat' => 0, 'total_segera' => 0, 'contoh' => []];
     $__urlTargetKendDue = $__isMasterTopbarKend
-        ? (\Illuminate\Support\Facades\Route::has('pembayaran_kendaraan.index') ? route('pembayaran_kendaraan.index', ['filter_urgent' => 1], false) : '/masteradmin/pembayaran-kendaraan?filter_urgent=1')
-        : (\Illuminate\Support\Facades\Route::has('admin.pembayaran_kendaraan.index') ? route('admin.pembayaran_kendaraan.index', ['filter_urgent' => 1], false) : '/admin/pembayaran-kendaraan?filter_urgent=1');
+        ? (\Illuminate\Support\Facades\Route::has('pembayaran_kendaraan.index') ? route('pembayaran_kendaraan.index', ['filter_urgent' => 1]) : url('/masteradmin/pembayaran-kendaraan?filter_urgent=1'))
+        : (\Illuminate\Support\Facades\Route::has('admin.pembayaran_kendaraan.index') ? route('admin.pembayaran_kendaraan.index', ['filter_urgent' => 1]) : url('/admin/pembayaran-kendaraan?filter_urgent=1'));
 @endphp
 @if(\Illuminate\Support\Facades\Auth::check() && $__bolehLihatTopbarKend)
 <style>

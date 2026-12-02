@@ -91,39 +91,12 @@ class SecurityShieldMiddleware
     public function handle(Request $request, Closure $next, string $stage = 'all'): Response
     {
         $clientIp = (string) ($request->ip() ?: '0.0.0.0');
-        $isDevConsole = $request->is('dev-console*');
 
-        // [KUIZ-MIDDLEWARE] TAHAP EDGE: Cek IP Ban (429), Anti-DoS burst (>150 req/10 detik), blokir scanner (sqlmap/nikto), & Path Traversal (.env, ../)
+        // [KUIZ-MIDDLEWARE] TAHAP EDGE: Blokir scanner (sqlmap/nikto) & Path Traversal (.env, ../) — Ban IP & Burst dinonaktifkan
         if ($stage === 'edge' || $stage === 'all') {
-            $banKey = 'sec_ban_ip|' . $clientIp;
-            if (!$isDevConsole && Cache::has($banKey)) {
-                return $this->applySecurityHeaders($this->buildBanResponse($request), $request);
-            }
-
-            if (!$isDevConsole && !$this->isAutomaticPollingRequest($request)) {
-                $burstLimit = 150;
-                $windowBucket = (int) floor(time() / 10);
-                $burstKey = 'sec_burst_ip|' . $clientIp . '|' . $windowBucket;
-                $hits = (int) Cache::get($burstKey, 0) + 1;
-                Cache::put($burstKey, $hits, now()->addSeconds(15));
-                if ($hits > $burstLimit) {
-                    $alasanBurst = 'DoS/DDoS burst (' . $hits . ' req/10 dtk)';
-                    Cache::put($banKey, 1, now()->addMinutes(15));
-                    $this->catatBlokirIp($request, $clientIp, $alasanBurst, 'blocked', 3);
-                    $this->catatAncamanKeamanan($request, 'Memblokir IP ' . $clientIp . ' selama 15 menit karena ' . $alasanBurst);
-
-                    $burstResponse = $this->isApiOrAjax($request)
-                        ? response()->json(['success' => false, 'message' => 'Terlalu banyak permintaan (Anti-DoS aktif). IP Anda ditahan sementara.'], 429)
-                        : response('Terlalu banyak permintaan (Anti-DoS aktif). IP Anda ditahan sementara.', 429);
-
-                    return $this->applySecurityHeaders($burstResponse, $request);
-                }
-            }
-
             $userAgent = strtolower((string) $request->userAgent());
             foreach (self::BLOCKED_USER_AGENTS as $scanner) {
                 if ($userAgent !== '' && str_contains($userAgent, $scanner)) {
-                    $this->recordSecurityStrike($request, $clientIp, 'Automated security scanner (' . $scanner . ')');
                     $this->catatAncamanKeamanan($request, 'Memblokir akses dari automated security scanner (' . $scanner . ')');
                     $uaResponse = $this->isApiOrAjax($request)
                         ? response()->json(['success' => false, 'message' => 'Akses Ditolak oleh Sistem Keamanan Perusahaan.'], 403)
@@ -137,7 +110,6 @@ class SecurityShieldMiddleware
             $decodedUri = rawurldecode($rawUri);
             foreach (self::BLOCKED_URI_PATTERNS as $uriPattern) {
                 if (preg_match($uriPattern, $rawUri) || preg_match($uriPattern, $decodedUri)) {
-                    $this->recordSecurityStrike($request, $clientIp, 'Path Traversal / Probe URL (' . substr($decodedUri, 0, 60) . ')');
                     $this->catatAncamanKeamanan($request, 'Memblokir percobaan Path Traversal / Probe File Sensitif pada URL: ' . substr($decodedUri, 0, 100));
                     $uriResponse = $this->isApiOrAjax($request)
                         ? response()->json(['success' => false, 'message' => 'Akses Ditolak: Permintaan mengandung pola URL terlarang.'], 403)

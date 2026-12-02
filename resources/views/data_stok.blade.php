@@ -718,7 +718,7 @@
                     const fotoPath = (data.foto_barang && data.foto_barang !== 'null') ? String(data.foto_barang).trim() : '';
                     if (fotoPath) {
                         const cleanFile = fotoPath.split('/').pop();
-                        const prefix = window.FOTO_BARANG_ROUTE_PREFIX || '/masteradmin';
+                        const prefix = window.FOTO_BARANG_ROUTE_PREFIX || "{{ url($isMasterAdmin ? '/masteradmin' : '/admin') }}";
                         const viewUrl = prefix + '/view-foto-barang/' + encodeURIComponent(cleanFile);
                         const dlUrl = prefix + '/download-foto-barang/' + encodeURIComponent(cleanFile);
                         const safeUrl = viewUrl.replace(/'/g, "\\'");
@@ -1035,7 +1035,7 @@
             }
         })();
     </script>
-    @include('layouts.data_aset_foto_barang_popup', ['fotoPrefix' => $isMasterAdmin ? '/masteradmin' : '/admin'])
+    @include('layouts.data_aset_foto_barang_popup', ['fotoPrefix' => url($isMasterAdmin ? '/masteradmin' : '/admin')])
 </body>
 
 </html>

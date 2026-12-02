@@ -327,7 +327,7 @@ class PembayaranKendaraanController extends Controller
             'kir_status'                      => $stKir,
             'status_ringkas'                  => $statusRingkas,
             'ada_isi'                         => (bool) ($p1Last || $p1Next || $p5Last || $p5Next || $kirLast || $kirNext),
-            'simpan_url'                      => route($simpanRoute, ['asetId' => $aset->aset_id], false),
+            'simpan_url'                      => route($simpanRoute, ['asetId' => $aset->aset_id]),
             'updated_at'                      => $bayar?->updated_at ? $bayar->updated_at->format('d/m/Y H:i') : '',
         ];
     }
@@ -528,9 +528,9 @@ class PembayaranKendaraanController extends Controller
         }
 
         $cabangs = Cabang::orderBy('nama_cabang')->get(['id', 'nama_cabang']);
-        $pollUrl = route($isMasterAdmin ? 'pembayaran_kendaraan.index' : 'admin.pembayaran_kendaraan.index', [], false);
-        $exportExcelUrl = route($isMasterAdmin ? 'pembayaran_kendaraan.export.excel' : 'admin.pembayaran_kendaraan.export.excel', [], false);
-        $exportPdfUrl = route($isMasterAdmin ? 'pembayaran_kendaraan.export.pdf' : 'admin.pembayaran_kendaraan.export.pdf', [], false);
+        $pollUrl = route($isMasterAdmin ? 'pembayaran_kendaraan.index' : 'admin.pembayaran_kendaraan.index');
+$exportExcelUrl = route($isMasterAdmin ? 'pembayaran_kendaraan.export.excel' : 'admin.pembayaran_kendaraan.export.excel');
+$exportPdfUrl = route($isMasterAdmin ? 'pembayaran_kendaraan.export.pdf' : 'admin.pembayaran_kendaraan.export.pdf');
 
         return view('pembayaran_kendaraan', [
             'isMasterAdmin'  => $isMasterAdmin,
@@ -914,7 +914,7 @@ class PembayaranKendaraanController extends Controller
             'labelFilter'   => $labelFilter,
             'pencetak'      => $pencetak,
             'waktuCetak'    => now()->format('d/m/Y H:i') . ' WIB',
-            'kembaliUrl'    => route($isMasterAdmin ? 'pembayaran_kendaraan.index' : 'admin.pembayaran_kendaraan.index', ['tab' => 'laporan'], false),
+            'kembaliUrl'    => route($isMasterAdmin ? 'pembayaran_kendaraan.index' : 'admin.pembayaran_kendaraan.index', ['tab' => 'laporan']),
         ]);
     }
 }

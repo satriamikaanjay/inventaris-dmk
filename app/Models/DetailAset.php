@@ -12,8 +12,8 @@ class DetailAset extends Model
     use HasFactory;
 
     protected $table = 'detail_aset';
-    
-    protected $primaryKey = 'aset_id'; 
+
+    protected $primaryKey = 'aset_id';
 
     public static bool $autoSinkronUnit = true;
 
@@ -31,7 +31,7 @@ class DetailAset extends Model
     ];
 
     protected $fillable = [
-        'item_id', 
+        'item_id',
         'kode_aset',
         'kategori_id',
         'cabang_id',
@@ -339,14 +339,17 @@ class DetailAset extends Model
 
         $tipeTrim = trim((string) ($filterTipe ?? ''));
         if ($tipeTrim !== '' && strcasecmp($tipeTrim, 'Semua') !== 0) {
-            if (strcasecmp($tipeTrim, 'Tidak Ada') === 0) {
+            $tipeLower = mb_strtolower($tipeTrim, 'UTF-8');
+            if ($tipeLower === 'tidak ada') {
                 $query->where(function ($q) {
                     $q->whereNull('status_berjalan')
                       ->orWhere('status_berjalan', '')
                       ->orWhere('status_berjalan', 'Tidak Ada');
                 });
+            } elseif (in_array($tipeLower, ['aset tidak terpakai', 'aset tidak dipakai'], true)) {
+                $query->whereRaw('LOWER(TRIM(status_berjalan)) IN (?, ?)', ['aset tidak terpakai', 'aset tidak dipakai']);
             } else {
-                $query->whereRaw('LOWER(TRIM(status_berjalan)) = ?', [mb_strtolower($tipeTrim, 'UTF-8')]);
+                $query->whereRaw('LOWER(TRIM(status_berjalan)) = ?', [$tipeLower]);
             }
         }
 
@@ -420,17 +423,55 @@ class DetailAset extends Model
     }
 
     /**
-     * Daftar Tipe Aset (status_berjalan) yang diizinkan berdasarkan Status Aset Umum.
+     * Mengecek apakah nama aset merupakan kendaraan mobil (satu-satunya aset yang boleh "Aset Berjalan").
+     */
+    public static function apakahAsetMobil(?string $namaAset): bool
+    {
+        $norm = mb_strtolower(trim((string) $namaAset), 'UTF-8');
+        return $norm !== '' && str_contains($norm, 'mobil');
+    }
+
+    /**
+     * Mengecek apakah ruangan atau lokasi spesifik aset berada di Gudang.
+     */
+    public static function apakahDiGudang(?string $ruangan, ?string $lokasiSaatIni = null): bool
+    {
+        $rNorm = mb_strtolower(trim((string) $ruangan), 'UTF-8');
+        $lNorm = mb_strtolower(trim((string) $lokasiSaatIni), 'UTF-8');
+        return ($rNorm !== '' && str_contains($rNorm, 'gudang'))
+            || ($lNorm !== '' && str_contains($lNorm, 'gudang'));
+    }
+
+    /**
+     * Menentukan Tipe Aset (status_berjalan) otomatis sesuai aturan bisnis:
+     * - Aset di Gudang => "Aset Tidak Terpakai"
+     * - Aset Mobil (tidak di Gudang) => "Aset Berjalan"
+     * - Aset lainnya => "Aset Tidak Berjalan"
+     */
+    public static function tentukanTipeAsetOtomatis(?string $namaAset, ?string $ruangan = null, ?string $lokasiSaatIni = null): string
+    {
+        if (self::apakahDiGudang($ruangan, $lokasiSaatIni)) {
+            return 'Aset Tidak Terpakai';
+        }
+        if (self::apakahAsetMobil($namaAset)) {
+            return 'Aset Berjalan';
+        }
+        return 'Aset Tidak Berjalan';
+    }
+
+    /**
+     * Daftar Tipe Aset (status_berjalan) yang diizinkan berdasarkan jenis aset (Mobil vs Non-Mobil).
+     * "Aset Berjalan" hanya diizinkan untuk aset Mobil.
      *
      * @return array<int, string>
      */
-    public static function tipeAsetDiizinkan(?string $statusAset): array
+    public static function tipeAsetDiizinkan(?string $namaAset = null, ?string $ruangan = null, ?string $lokasiSaatIni = null): array
     {
-        if (mb_strtolower(trim((string) $statusAset), 'UTF-8') === 'baik') {
-            return ['Aset Berjalan'];
+        if (self::apakahAsetMobil($namaAset)) {
+            return ['Aset Berjalan', 'Aset Tidak Berjalan', 'Aset Tidak Terpakai'];
         }
 
-        return ['Aset Tidak Berjalan', 'Aset Tidak Dipakai'];
+        return ['Aset Tidak Berjalan', 'Aset Tidak Terpakai'];
     }
 
     /**
@@ -443,25 +484,37 @@ class DetailAset extends Model
         return match ($norm) {
             'aset berjalan'       => 'Aset Berjalan',
             'aset tidak berjalan' => 'Aset Tidak Berjalan',
-            'aset tidak dipakai'  => 'Aset Tidak Dipakai',
+            'aset tidak dipakai',
+            'aset tidak terpakai' => 'Aset Tidak Terpakai',
             default               => trim((string) $statusBerjalan),
         };
     }
 
     /**
-     * Memvalidasi atau menyelaraskan Tipe Aset agar konsisten dengan Status Aset Umum.
-     * Status "Baik" hanya boleh "Aset Berjalan"; status selain "Baik" hanya boleh "Aset Tidak Berjalan" atau "Aset Tidak Dipakai".
+     * Memvalidasi atau menyelaraskan Tipe Aset sesuai aturan:
+     * - Aset di Gudang => default "Aset Tidak Terpakai"
+     * - Aset Mobil => boleh "Aset Berjalan", "Aset Tidak Berjalan", atau "Aset Tidak Terpakai" (default "Aset Berjalan")
+     * - Aset lainnya => hanya boleh "Aset Tidak Berjalan" atau "Aset Tidak Terpakai" (default "Aset Tidak Berjalan")
      */
-    public static function validasiAtauSelaraskanTipeAset(?string $statusAset, ?string $statusBerjalan, bool $paksaSelaras = false): ?string
-    {
-        $diizinkan = self::tipeAsetDiizinkan($statusAset);
+    public static function validasiAtauSelaraskanTipeAset(
+        ?string $namaAset,
+        ?string $statusBerjalan,
+        bool $paksaSelaras = false,
+        ?string $ruangan = null,
+        ?string $lokasiSaatIni = null
+    ): ?string {
+        $diizinkan = self::tipeAsetDiizinkan($namaAset, $ruangan, $lokasiSaatIni);
         $nilaiNorm = self::normalisasiTipeAset($statusBerjalan);
+
+        if ($nilaiNorm === '') {
+            return self::tentukanTipeAsetOtomatis($namaAset, $ruangan, $lokasiSaatIni);
+        }
 
         if (in_array($nilaiNorm, $diizinkan, true)) {
             return $nilaiNorm;
         }
 
-        return $paksaSelaras ? $diizinkan[0] : null;
+        return $paksaSelaras ? self::tentukanTipeAsetOtomatis($namaAset, $ruangan, $lokasiSaatIni) : null;
     }
 
     /**

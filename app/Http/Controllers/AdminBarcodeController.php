@@ -18,7 +18,7 @@ class AdminBarcodeController extends Controller
         }
 
         $query = AdminDetailAset::with(['item', 'kategori', 'cabang'])->orderBy('aset_id', 'desc');
-        
+
         if ($request->filled('search')) {
             $rawSearch = trim((string) $request->search);
             $words = preg_split('/\s+/', $rawSearch, -1, PREG_SPLIT_NO_EMPTY) ?: [$rawSearch];
@@ -60,14 +60,17 @@ class AdminBarcodeController extends Controller
         }
 
         if ($request->filled('filter_tipe') && $request->filter_tipe !== 'Semua') {
-            if ($request->filter_tipe === 'Tidak Ada') {
+            $tipeLower = mb_strtolower(trim((string) $request->filter_tipe), 'UTF-8');
+            if ($tipeLower === 'tidak ada') {
                 $query->where(function ($q) {
                     $q->whereNull('status_berjalan')
                       ->orWhere('status_berjalan', '')
                       ->orWhere('status_berjalan', 'Tidak Ada');
                 });
+            } elseif (in_array($tipeLower, ['aset tidak terpakai', 'aset tidak dipakai'], true)) {
+                $query->whereRaw('LOWER(TRIM(status_berjalan)) IN (?, ?)', ['aset tidak terpakai', 'aset tidak dipakai']);
             } else {
-                $query->where('status_berjalan', $request->filter_tipe);
+                $query->whereRaw('LOWER(TRIM(status_berjalan)) = ?', [$tipeLower]);
             }
         }
 

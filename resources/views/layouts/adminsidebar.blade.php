@@ -662,6 +662,8 @@
         $modulHalamanAktif = 'pembayaran_kendaraan';
     } elseif (str_contains($currentUriPath, 'kategori-aset') || str_contains($currentUriPath, 'kategori_aset') || request()->routeIs('kategori_aset.*', 'admin.kategori_aset.*', 'admin.kategori.*')) {
         $modulHalamanAktif = 'kategori_aset';
+    } elseif (str_contains($currentUriPath, 'laporan-data-stok') || str_contains($currentUriPath, 'laporan_data_stok') || request()->routeIs('laporan_stok.*', 'admin.laporan_stok.*')) {
+        $modulHalamanAktif = 'laporan_data_stok';
     } elseif (str_contains($currentUriPath, 'data-stok') || str_contains($currentUriPath, 'data_stok') || request()->routeIs('stok.*', 'admin.stok.*')) {
         $modulHalamanAktif = 'data_stok';
     } elseif (str_contains($currentUriPath, 'data-aset') || str_contains($currentUriPath, 'data_aset') || request()->routeIs('aset.index', 'admin.aset.index', 'detailaset.*', 'admin.detailaset.*')) {
@@ -674,8 +676,6 @@
         $modulHalamanAktif = 'jabatan';
     } elseif (str_contains($currentUriPath, 'master-lokasi') || str_contains($currentUriPath, 'lokasi') || request()->routeIs('lokasi.*')) {
         $modulHalamanAktif = 'lokasi';
-    } elseif (str_contains($currentUriPath, 'laporan-data-stok') || str_contains($currentUriPath, 'laporan_data_stok') || request()->routeIs('laporan_stok.*', 'admin.laporan_stok.*')) {
-        $modulHalamanAktif = 'laporan_data_stok';
     } elseif (str_contains($currentUriPath, 'laporan') || request()->routeIs('laporan.*', 'admin.laporan.*')) {
         $modulHalamanAktif = 'laporan';
     } elseif (str_contains($currentUriPath, 'riwayat') || request()->routeIs('riwayat_aktivitas.*', 'admin.riwayat_aktivitas.*')) {

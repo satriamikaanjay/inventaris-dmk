@@ -1061,7 +1061,7 @@
 
     <input type="hidden" id="json-jenis-aktif-pengajuan" value="{{ json_encode($jenisAktif) }}">
     <input type="hidden" id="json-data-awal-pengajuan" value="{{ json_encode($semuaItemFormatted) }}">
-    <input type="hidden" id="json-url-poll-pengajuan" value="{{ json_encode(route('masteradmin.pengajuan.index', [], false)) }}">
+    <input type="hidden" id="json-url-poll-pengajuan" value="{{ json_encode(route('masteradmin.pengajuan.index')) }}">
 
     <script>
         const NAMA_KATEGORI_PENGAJUAN = {
@@ -1166,7 +1166,9 @@
         }
 
         function buatBarisTabelHtml(item) {
-            const isMenunggu = String(item.status || '').toLowerCase() === 'menunggu';
+            const stRowLower = String(item.status || '').toLowerCase();
+            const isMenunggu = stRowLower === 'menunggu';
+            const isDisetujui = stRowLower === 'disetujui';
             const rowClass = isMenunggu ? 'baris-data-pengajuan row-menunggu-highlight' : 'baris-data-pengajuan';
             const divisiHtml = (item.divisi && item.divisi !== '-')
                 ? '\x3cdiv style="font-size: 11.5px; color: #64748b;"\x3e' + escHtml(item.divisi) + '\x3c/div\x3e'
@@ -1177,6 +1179,9 @@
                 tombolCepatHtml =
                     '\x3cbutton type="button" class="btn-aksi-sm btn-terima-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Disetujui\', this)"\x3e✓ Terima\x3c/button\x3e' +
                     '\x3cbutton type="button" class="btn-aksi-sm btn-tolak-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Ditolak\', this)"\x3e✕ Tolak\x3c/button\x3e';
+            } else if (isDisetujui && item.jenis === 'servis') {
+                tombolCepatHtml =
+                    '\x3cbutton type="button" class="btn-aksi-sm" style="background:#2563eb;color:#fff;border:none;" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Selesai\', this)"\x3e✓ Selesai\x3c/button\x3e';
             }
 
             return (
@@ -1424,7 +1429,7 @@
                 feedbackEl.textContent = '';
             }
 
-            const targetUrl = item.harga_url || ('/masteradmin/pengajuan/' + encodeURIComponent(item.id) + '/harga');
+            const targetUrl = item.harga_url || ("{{ url('/masteradmin/pengajuan') }}/" + encodeURIComponent(item.id) + '/harga');
 
             try {
                 const res = await fetch(targetUrl, {
@@ -1554,9 +1559,29 @@
                     '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eMetode & Estimasi Nilai\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.metode_peleburan || '-') + ' (' + escHtml(item.nilai_estimasi_fmt) + ')\x3c/div\x3e\x3c/div\x3e' +
                     '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eNo. Berita Acara\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.no_berita_acara || '-') + '\x3c/div\x3e\x3c/div\x3e';
             } else if (item.jenis === 'servis') {
-                infoTambahanHtml =
-                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eTeknisi & Estimasi Biaya\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.teknisi || '-') + ' (' + escHtml(item.nilai_estimasi_fmt) + ')\x3c/div\x3e\x3c/div\x3e' +
-                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eTarget Selesai / Servis Berikutnya\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.tanggal_selesai_fmt || '-') + '\x3c/div\x3e\x3c/div\x3e';
+                const stServisLower = String(item.status || 'Menunggu').toLowerCase();
+                if (stServisLower === 'menunggu' || stServisLower === 'disetujui') {
+                    const teknisiVal = (item.teknisi && item.teknisi !== '-') ? item.teknisi : '';
+                    const biayaVal = (item.nilai_estimasi && Number(item.nilai_estimasi) > 0) ? String(Math.round(Number(item.nilai_estimasi))) : '';
+                    const tglBerikutVal = (item.tanggal_selesai && item.tanggal_selesai !== '-') ? item.tanggal_selesai : '';
+                    infoTambahanHtml =
+                        '\x3cdiv class="detail-field-box" style="border-left: 3px solid #f59e0b;"\x3e' +
+                            '\x3cdiv class="detail-field-label"\x3eNama Teknisi &amp; Biaya Servis (Rp)\x3c/div\x3e' +
+                            '\x3cdiv style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;"\x3e' +
+                                '\x3cinput type="text" id="input-servis-teknisi-modal" data-id="' + escHtml(item.id) + '" value="' + escHtml(teknisiVal) + '" placeholder="Nama Teknisi / Vendor Servis" style="flex:1;min-width:130px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;font-family:inherit;"\x3e' +
+                                '\x3cinput type="number" id="input-servis-biaya-modal" data-id="' + escHtml(item.id) + '" value="' + escHtml(biayaVal) + '" min="0" placeholder="Biaya (Rp)" style="width:135px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;font-family:inherit;"\x3e' +
+                            '\x3c/div\x3e' +
+                        '\x3c/div\x3e' +
+                        '\x3cdiv class="detail-field-box" style="border-left: 3px solid #2563eb;"\x3e' +
+                            '\x3cdiv class="detail-field-label"\x3eJadwal Servis Berikutnya (Opsional)\x3c/div\x3e' +
+                            '\x3cinput type="date" id="input-servis-tanggal-modal" data-id="' + escHtml(item.id) + '" value="' + escHtml(tglBerikutVal) + '" style="width:100%;margin-top:6px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;font-family:inherit;"\x3e' +
+                            '\x3cdiv style="font-size:11px;color:#64748b;margin-top:5px;"\x3eACC otomatis ubah status aset ke \x3cstrong\x3ePerbaikan\x3c/strong\x3e; Tandai Selesai kembalikan ke \x3cstrong\x3eBaik\x3c/strong\x3e.\x3c/div\x3e' +
+                        '\x3c/div\x3e';
+                } else {
+                    infoTambahanHtml =
+                        '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eTeknisi & Estimasi Biaya\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.teknisi || '-') + ' (' + escHtml(item.nilai_estimasi_fmt) + ')\x3c/div\x3e\x3c/div\x3e' +
+                        '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eTarget Selesai / Servis Berikutnya\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.tanggal_selesai_fmt || '-') + '\x3c/div\x3e\x3c/div\x3e';
+                }
             }
 
             const isStokModal = (item.jenis === 'permintaan' || item.jenis === 'lainnya_stok');
@@ -1628,6 +1653,22 @@
             };
             if (hargaInput && String(hargaInput.dataset.id || '') === String(idAjuan)) {
                 payloadVerifikasi.nilai_estimasi = parseAngkaHargaInput(hargaInput.value);
+            }
+            if (item.jenis === 'servis') {
+                const teknisiInput = document.getElementById('input-servis-teknisi-modal');
+                const biayaInput = document.getElementById('input-servis-biaya-modal');
+                const tglServisInput = document.getElementById('input-servis-tanggal-modal');
+                if (teknisiInput && String(teknisiInput.dataset.id || '') === String(idAjuan) && teknisiInput.value.trim() !== '') {
+                    payloadVerifikasi.teknisi = teknisiInput.value.trim();
+                }
+                if (biayaInput && String(biayaInput.dataset.id || '') === String(idAjuan) && biayaInput.value.trim() !== '') {
+                    const biayaNum = parseAngkaHargaInput(biayaInput.value);
+                    payloadVerifikasi.biaya_servis = biayaNum;
+                    payloadVerifikasi.nilai_estimasi = biayaNum;
+                }
+                if (tglServisInput && String(tglServisInput.dataset.id || '') === String(idAjuan) && tglServisInput.value.trim() !== '') {
+                    payloadVerifikasi.tanggal_selesai = tglServisInput.value.trim();
+                }
             }
 
             const teksAwal = btnEl ? btnEl.textContent : '';

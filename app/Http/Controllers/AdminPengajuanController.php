@@ -182,6 +182,12 @@ class AdminPengajuanController extends Controller
                     if (!Schema::hasColumn('pengajuan_asets', 'lampiran')) {
                         $table->string('lampiran', 255)->nullable()->after('keterangan');
                     }
+                    if (!Schema::hasColumn('pengajuan_asets', 'cabang_tujuan_id')) {
+                        $table->unsignedBigInteger('cabang_tujuan_id')->nullable()->after('ruangan_asal');
+                    }
+                    if (!Schema::hasColumn('pengajuan_asets', 'cabang_tujuan')) {
+                        $table->string('cabang_tujuan', 120)->nullable()->after('cabang_tujuan_id');
+                    }
                     if (!Schema::hasColumn('pengajuan_asets', 'lampiran_nama')) {
                         $table->string('lampiran_nama', 255)->nullable()->after('lampiran');
                     }
@@ -203,8 +209,8 @@ class AdminPengajuanController extends Controller
     public static function formatRowUntukWeb(object $r): array
     {
         $lampiranFile = !empty($r->lampiran) ? (string) $r->lampiran : '';
-        $lampiranUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['filename' => $lampiranFile], false) : '';
-        $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['filename' => $lampiranFile, 'download' => 1], false) : '';
+        $lampiranUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['filename' => $lampiranFile]) : '';
+$lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['filename' => $lampiranFile, 'download' => 1]) : '';
         $tglFormatted = '-';
         if (!empty($r->tanggal_pengajuan)) {
             try {
@@ -268,8 +274,8 @@ class AdminPengajuanController extends Controller
             'catatan_admin'         => (string) ($r->catatan_admin ?? ''),
             'sumber'                => (string) ($r->sumber ?? 'User Mobile'),
             'status'                => $statusNorm,
-            'status_url'            => route('pengajuan.status', $r->id, false),
-            'harga_url'             => route('pengajuan.harga', $r->id, false),
+            'status_url'            => route('pengajuan.status', $r->id),
+            'harga_url'             => route('pengajuan.harga', $r->id),
         ];
     }
 
@@ -425,25 +431,67 @@ class AdminPengajuanController extends Controller
             }
         }
 
+        if ($normJenisRow === 'servis' && ($isMasterAdmin || in_array($statusSebelum, ['menunggu', 'disetujui'], true))) {
+            if ($request->has('teknisi')) {
+                $teknisiInput = trim((string) $request->input('teknisi', ''));
+                if ($teknisiInput !== '') {
+                    $dataUpdate['teknisi'] = $teknisiInput;
+                }
+            }
+            if ($request->has('biaya_servis') || $request->has('nilai_estimasi')) {
+                $rawBiaya = $request->has('biaya_servis') ? $request->input('biaya_servis') : $request->input('nilai_estimasi');
+                if ($rawBiaya !== null && trim((string) $rawBiaya) !== '') {
+                    $parsedBiaya = self::parseNominalHarga($rawBiaya);
+                    if ($parsedBiaya !== null) {
+                        $dataUpdate['nilai_estimasi'] = $parsedBiaya;
+                    }
+                }
+            }
+            if ($request->has('tanggal_selesai') || $request->has('servis_berikutnya')) {
+                $rawTglSelesai = $request->has('tanggal_selesai')
+                    ? trim((string) $request->input('tanggal_selesai', ''))
+                    : trim((string) $request->input('servis_berikutnya', ''));
+                if ($rawTglSelesai !== '') {
+                    $dataUpdate['tanggal_selesai'] = $rawTglSelesai;
+                }
+            }
+        }
+
         DB::table('pengajuan_asets')->where('id', $id)->update($dataUpdate);
 
         if (in_array($statusBaru, ['Disetujui', 'Selesai'], true) && !empty($row->aset_id)) {
-            $aset = DetailAset::find($row->aset_id);
+            $aset = DetailAset::with('item')->find($row->aset_id);
             if ($aset) {
                 $jenis = strtolower((string) $row->jenis);
                 $tglAksi = $row->tanggal_pengajuan ?: date('Y-m-d');
+                $namaItemAset = $aset->item ? $aset->item->nama_aset : ($row->nama_aset ?? null);
 
                 if ($jenis === 'perpindahan') {
-                    $updateAset = [
-                        'Ruangan'        => DetailAset::normalisasiRuangan($row->ruangan_tujuan),
-                        'riwayat_mutasi' => 'Mutasi dari ' . ($row->cabang_asal ?: '-') . ' (' . ($row->ruangan_asal ?: '-') . ') ke ' . ($row->cabang_tujuan ?: '-') . ' (' . ($row->ruangan_tujuan ?: '-') . ') [' . $row->nomor_pengajuan . ']',
-                        'tanggal_mutasi' => $tglAksi,
-                    ];
-                    if (!empty($row->cabang_tujuan_id)) {
-                        $updateAset['cabang_id'] = $row->cabang_tujuan_id;
+                    $targetCabangObj = null;
+                    if (!empty($row->cabang_tujuan_id) && (int) $row->cabang_tujuan_id > 0) {
+                        $targetCabangObj = Cabang::find((int) $row->cabang_tujuan_id);
                     }
-                    if (!empty($row->cabang_tujuan) && $row->cabang_tujuan !== '-') {
-                        $updateAset['lokasi_saat_ini'] = $row->cabang_tujuan;
+                    $cabangTujuanTeks = trim((string) ($row->cabang_tujuan ?? ''));
+                    if (!$targetCabangObj && $cabangTujuanTeks !== '' && $cabangTujuanTeks !== '-') {
+                        $targetCabangObj = Cabang::whereRaw('LOWER(TRIM(nama_cabang)) = ?', [mb_strtolower($cabangTujuanTeks, 'UTF-8')])->first();
+                    }
+
+                    $ruanganBaru = DetailAset::normalisasiRuangan($row->ruangan_tujuan);
+                    $namaCabangTujuanFinal = $targetCabangObj
+                        ? $targetCabangObj->nama_cabang
+                        : ($cabangTujuanTeks !== '' && $cabangTujuanTeks !== '-' ? $cabangTujuanTeks : ($aset->lokasi_saat_ini ?: '-'));
+
+                    $updateAset = [
+                        'Ruangan'         => $ruanganBaru,
+                        'riwayat_mutasi'  => 'Mutasi dari ' . ($row->cabang_asal ?: '-') . ' (' . ($row->ruangan_asal ?: '-') . ') ke ' . $namaCabangTujuanFinal . ' (' . $ruanganBaru . ') [' . $row->nomor_pengajuan . ']',
+                        'tanggal_mutasi'  => $tglAksi,
+                        'status_berjalan' => DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $ruanganBaru, $namaCabangTujuanFinal),
+                    ];
+                    if ($targetCabangObj) {
+                        $updateAset['cabang_id'] = $targetCabangObj->id;
+                    }
+                    if ($namaCabangTujuanFinal !== '' && $namaCabangTujuanFinal !== '-') {
+                        $updateAset['lokasi_saat_ini'] = $namaCabangTujuanFinal;
                     }
                     if (!empty($row->penanggung_jawab_baru) && $row->penanggung_jawab_baru !== '-') {
                         $updateAset['penanggung_jawab'] = $row->penanggung_jawab_baru;
@@ -460,19 +508,26 @@ class AdminPengajuanController extends Controller
                         'status_berjalan'   => 'Aset Tidak Berjalan',
                     ]);
                 } elseif ($jenis === 'servis') {
+                    $teknisiFinal = $dataUpdate['teknisi'] ?? $row->teknisi;
+                    $biayaFinal = array_key_exists('nilai_estimasi', $dataUpdate)
+                        ? (float) $dataUpdate['nilai_estimasi']
+                        : (float) ($row->nilai_estimasi ?? $aset->biaya_servis ?? 0);
+                    $tglBerikutnyaFinal = $dataUpdate['tanggal_selesai'] ?? $row->tanggal_selesai;
+
                     $updateServis = [
-                        'teknisi'      => ($row->teknisi && $row->teknisi !== '-') ? $row->teknisi : $aset->teknisi,
-                        'biaya_servis' => (float) ($row->nilai_estimasi ?? $aset->biaya_servis ?? 0),
+                        'teknisi'      => ($teknisiFinal && $teknisiFinal !== '-') ? $teknisiFinal : ($aset->teknisi ?: '-'),
+                        'biaya_servis' => $biayaFinal,
                     ];
+                    if (!empty($tglBerikutnyaFinal)) {
+                        $updateServis['servis_berikutnya'] = $tglBerikutnyaFinal;
+                    }
                     if ($statusBaru === 'Selesai') {
-                        $updateServis['status_maintenance'] = 'Selesai Servis';
+                        $updateServis['status_maintenance'] = 'Selesai Servis (' . $row->nomor_pengajuan . ')';
                         $updateServis['status_aset'] = 'Baik';
-                        $updateServis['status_berjalan'] = 'Aset Berjalan';
+                        $updateServis['status_berjalan'] = DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $aset->Ruangan, $aset->lokasi_saat_ini);
                         $updateServis['servis_terakhir'] = date('Y-m-d');
-                        if (!empty($row->tanggal_selesai)) {
-                            $updateServis['servis_berikutnya'] = $row->tanggal_selesai;
-                        }
                     } else {
+                        $updateServis['status_aset'] = 'Perbaikan';
                         $updateServis['status_maintenance'] = 'Sedang Servis (' . $row->nomor_pengajuan . ')';
                     }
                     $aset->update($updateServis);
@@ -480,7 +535,7 @@ class AdminPengajuanController extends Controller
                     if ($statusBaru === 'Selesai') {
                         $aset->update([
                             'status_aset'     => 'Baik',
-                            'status_berjalan' => 'Aset Berjalan',
+                            'status_berjalan' => DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $aset->Ruangan, $aset->lokasi_saat_ini),
                         ]);
                     } else {
                         $aset->update([
@@ -831,20 +886,25 @@ class AdminPengajuanController extends Controller
         }
 
         $cabangInputNama = trim((string) $request->input('cabang', $request->input('nama_cabang', '')));
-        $cabangInputId = $request->input('cabang_id');
+        $cabangInputId = (int) $request->input('cabang_id', 0);
         $cabangAsalObj = null;
-        if (!empty($cabangInputId)) {
+        if ($cabangInputId > 0) {
             $cabangAsalObj = Cabang::find($cabangInputId);
-        } elseif ($cabangInputNama !== '') {
-            $cabangAsalObj = Cabang::where('nama_cabang', $cabangInputNama)->first();
+        }
+        if (!$cabangAsalObj && $cabangInputNama !== '' && $cabangInputNama !== '-') {
+            $cabangAsalObj = Cabang::whereRaw('LOWER(TRIM(nama_cabang)) = ?', [mb_strtolower($cabangInputNama, 'UTF-8')])->first();
         }
 
         $cabangTujuanObj = null;
-        if ($request->filled('cabang_tujuan_id')) {
-            $cabangTujuanObj = Cabang::find($request->input('cabang_tujuan_id'));
-        } elseif ($request->filled('cabang_tujuan')) {
-            $cabangTujuanObj = Cabang::where('nama_cabang', trim((string) $request->input('cabang_tujuan')))->first();
-        } elseif ($cabangAsalObj) {
+        $cabangTujuanInputId = (int) $request->input('cabang_tujuan_id', 0);
+        $cabangTujuanInputNama = trim((string) $request->input('cabang_tujuan', ''));
+        if ($cabangTujuanInputId > 0) {
+            $cabangTujuanObj = Cabang::find($cabangTujuanInputId);
+        }
+        if (!$cabangTujuanObj && $cabangTujuanInputNama !== '' && $cabangTujuanInputNama !== '-') {
+            $cabangTujuanObj = Cabang::whereRaw('LOWER(TRIM(nama_cabang)) = ?', [mb_strtolower($cabangTujuanInputNama, 'UTF-8')])->first();
+        }
+        if (!$cabangTujuanObj && $cabangTujuanInputNama === '' && $cabangAsalObj) {
             $cabangTujuanObj = $cabangAsalObj;
         }
 
@@ -891,12 +951,19 @@ class AdminPengajuanController extends Controller
         $ruanganTujuan = DetailAset::normalisasiRuangan($request->input('ruangan_tujuan', $ruanganAsal));
 
         if ($jenis === 'perpindahan') {
+            $isAntarCabang = $cabangTujuanNama !== '' && $cabangTujuanNama !== '-'
+                && mb_strtolower($cabangTujuanNama, 'UTF-8') !== mb_strtolower((string) $cabangAsal, 'UTF-8');
+
             if ($ruanganTujuan === '-' || $ruanganTujuan === '') {
-                return response()->json([
-                    'status'  => 'error',
-                    'success' => false,
-                    'message' => 'Ruangan tujuan baru wajib dipilih untuk pengajuan perpindahan.',
-                ], 422);
+                if ($isAntarCabang) {
+                    $ruanganTujuan = 'Kantor Cabang ' . $cabangTujuanNama;
+                } else {
+                    return response()->json([
+                        'status'  => 'error',
+                        'success' => false,
+                        'message' => 'Ruangan tujuan baru wajib dipilih untuk pengajuan perpindahan.',
+                    ], 422);
+                }
             }
         }
 
@@ -1177,10 +1244,17 @@ class AdminPengajuanController extends Controller
         $ruangAsal = $r->ruangan_asal ?? '-';
         $ruangTujuan = $r->ruangan_tujuan ?? '-';
         $cabAsal = $r->cabang_asal ?? '-';
+        $cabTujuan = ($r->cabang_tujuan && $r->cabang_tujuan !== '-') ? $r->cabang_tujuan : $cabAsal;
 
-        $lokasiDisplay = $jenis === 'perpindahan'
-            ? "Ruang Lama: {$ruangAsal} → Ruang Baru: {$ruangTujuan} ({$cabAsal})"
-            : ($ruangAsal !== '-' ? "{$cabAsal} - {$ruangAsal}" : $cabAsal);
+        if ($jenis === 'perpindahan') {
+            $isAntarCabang = $cabAsal !== '-' && $cabTujuan !== '-'
+                && mb_strtolower(trim((string) $cabAsal), 'UTF-8') !== mb_strtolower(trim((string) $cabTujuan), 'UTF-8');
+            $lokasiDisplay = $isAntarCabang
+                ? "{$cabAsal} ({$ruangAsal}) → {$cabTujuan} ({$ruangTujuan})"
+                : "Ruang Lama: {$ruangAsal} → Ruang Baru: {$ruangTujuan} ({$cabAsal})";
+        } else {
+            $lokasiDisplay = $ruangAsal !== '-' ? "{$cabAsal} - {$ruangAsal}" : $cabAsal;
+        }
 
         $lampiranUrl = !empty($r->lampiran)
             ? url('/api/pengajuan/lampiran/' . rawurlencode($r->lampiran))

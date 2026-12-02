@@ -39,8 +39,8 @@ class ItemController extends Controller
     {
         $request->validate([
             'kategori_id' => 'required|exists:kategoris,id',
-            'nama_aset'   => 'required|string|max:255|unique:items,nama_aset', 
-            'awal_serial' => 'nullable|string', 
+            'nama_aset'   => 'required|string|max:255|unique:items,nama_aset',
+            'awal_serial' => 'nullable|string',
             'urutan'      => 'required|integer',
             'warna_seri'  => 'nullable|string'
         ], [
@@ -103,9 +103,12 @@ class ItemController extends Controller
             }
         }
 
+        $itemMaster = Item::find($request->input('item_id'));
         [$statusBerjalanValid, $pesanErrorTipe] = $this->validasiTipeAsetSesuaiStatus(
-            $request->input('status_aset'),
-            $request->input('status_berjalan')
+            $itemMaster ? $itemMaster->nama_aset : null,
+            $request->input('status_berjalan'),
+            $request->input('Ruangan'),
+            $request->input('lokasi_saat_ini')
         );
         if ($pesanErrorTipe !== null) {
             if ($request->ajax() || $request->wantsJson()) {
@@ -234,7 +237,7 @@ class ItemController extends Controller
         ]);
 
         $item = Item::findOrFail($id);
-        
+
         $awalSerial = $request->awal_serial ? $request->awal_serial : '-';
 
         $item->update([
@@ -307,9 +310,13 @@ class ItemController extends Controller
             }
         }
 
+        $itemTargetId = $request->input('item_id') ?: $detail->item_id;
+        $itemMasterEdit = $itemTargetId ? Item::find($itemTargetId) : null;
         [$statusBerjalanValid, $pesanErrorTipe] = $this->validasiTipeAsetSesuaiStatus(
-            $request->input('status_aset'),
-            $request->input('status_berjalan')
+            $itemMasterEdit ? $itemMasterEdit->nama_aset : ($detail->item ? $detail->item->nama_aset : null),
+            $request->input('status_berjalan'),
+            $request->input('Ruangan', $detail->Ruangan),
+            $request->input('lokasi_saat_ini', $detail->lokasi_saat_ini)
         );
         if ($pesanErrorTipe !== null) {
             if ($request->ajax() || $request->wantsJson()) {
@@ -516,21 +523,24 @@ class ItemController extends Controller
                 });
             }
         }
-        
+
         if ($request->filled('filter_tipe') && $request->filter_tipe !== 'Semua') {
-            if ($request->filter_tipe === 'Tidak Ada') {
+            $tipeLower = mb_strtolower(trim((string) $request->filter_tipe), 'UTF-8');
+            if ($tipeLower === 'tidak ada') {
                 $query->where(function ($q) {
                     $q->whereNull('status_berjalan')
                       ->orWhere('status_berjalan', '')
                       ->orWhere('status_berjalan', 'Tidak Ada');
                 });
+            } elseif (in_array($tipeLower, ['aset tidak terpakai', 'aset tidak dipakai'], true)) {
+                $query->whereRaw('LOWER(TRIM(status_berjalan)) IN (?, ?)', ['aset tidak terpakai', 'aset tidak dipakai']);
             } else {
-                $query->where('status_berjalan', $request->filter_tipe);
+                $query->whereRaw('LOWER(TRIM(status_berjalan)) = ?', [$tipeLower]);
             }
         }
 
         $detailAsets = $query->paginate(100)->withQueryString();
-        $statuses = \App\Models\StatusAset::all(); 
+        $statuses = \App\Models\StatusAset::all();
 
         $qrDir = storage_path('app/public/qrcodes');
         $setFileQrExact = [];
@@ -629,7 +639,7 @@ class ItemController extends Controller
         foreach ($semuaAsetGlobal as $rowGlobal) {
             $katalogSemuaQr[] = $siapkanAtributQr($rowGlobal);
         }
-        
+
         return view('masteradmin.barcode', compact('detailAsets', 'statuses', 'katalogSemuaQr'));
     }
 
@@ -937,24 +947,29 @@ class ItemController extends Controller
     }
 
     /**
-     * Memastikan Tipe Aset konsisten dengan Status Aset:
-     * "Baik" hanya boleh "Aset Berjalan"; selain "Baik" hanya "Aset Tidak Berjalan" atau "Aset Tidak Dipakai".
+     * Memastikan Tipe Aset konsisten dengan aturan:
+     * - "Aset Berjalan" hanya boleh untuk aset Mobil.
+     * - Aset di Gudang otomatis/direkomendasikan "Aset Tidak Terpakai".
+     * - Aset selain Mobil hanya boleh "Aset Tidak Berjalan" atau "Aset Tidak Terpakai".
      *
      * @return array{0: ?string, 1: ?string}
      */
-    private function validasiTipeAsetSesuaiStatus(?string $statusAset, ?string $statusBerjalan): array
-    {
-        $statusNorm = trim((string) $statusAset);
-        $valid = DetailAset::validasiAtauSelaraskanTipeAset($statusNorm, $statusBerjalan, false);
+    private function validasiTipeAsetSesuaiStatus(
+        ?string $namaAset,
+        ?string $statusBerjalan,
+        ?string $ruangan = null,
+        ?string $lokasiSaatIni = null
+    ): array {
+        $valid = DetailAset::validasiAtauSelaraskanTipeAset($namaAset, $statusBerjalan, false, $ruangan, $lokasiSaatIni);
         if ($valid !== null) {
             return [$valid, null];
         }
 
-        if (mb_strtolower($statusNorm, 'UTF-8') === 'baik') {
-            return [null, 'Untuk Status Aset Baik, Tipe Aset hanya boleh diatur ke Aset Berjalan.'];
+        if (!DetailAset::apakahAsetMobil($namaAset)) {
+            return [null, 'Tipe Aset "Aset Berjalan" hanya boleh digunakan untuk aset Mobil. Untuk aset lainnya, pilih Aset Tidak Berjalan atau Aset Tidak Terpakai.'];
         }
 
-        return [null, 'Untuk Status Aset selain Baik, Tipe Aset harus Aset Tidak Berjalan atau Aset Tidak Dipakai.'];
+        return [null, 'Tipe Aset harus Aset Berjalan, Aset Tidak Berjalan, atau Aset Tidak Terpakai.'];
     }
 
     private function validasiKeamananFileUpload($file, array $allowedExtensions = \App\Support\FileUploadSecurity::ALLOWED_EXTENSIONS): ?string

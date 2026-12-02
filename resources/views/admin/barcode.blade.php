@@ -350,7 +350,7 @@
                             <option value="Semua" {{ request('filter_tipe') == 'Semua' ? 'selected' : '' }}>Tampilkan Semua</option>
                             <option value="Aset Berjalan" {{ request('filter_tipe') == 'Aset Berjalan' ? 'selected' : '' }}>Aset Berjalan Saja</option>
                             <option value="Aset Tidak Berjalan" {{ request('filter_tipe') == 'Aset Tidak Berjalan' ? 'selected' : '' }}>Aset Tidak Berjalan Saja</option>
-                            <option value="Aset Tidak Dipakai" {{ strtolower((string) request('filter_tipe')) === 'aset tidak dipakai' ? 'selected' : '' }}>Aset Tidak Dipakai Saja</option>
+                            <option value="Aset Tidak Terpakai" {{ in_array(strtolower((string) request('filter_tipe')), ['aset tidak terpakai', 'aset tidak dipakai'], true) ? 'selected' : '' }}>Aset Tidak Terpakai Saja</option>
                             <option value="Tidak Ada" {{ request('filter_tipe') == 'Tidak Ada' ? 'selected' : '' }}>Tidak Ada</option>
                         </select>
                     </div>
@@ -496,7 +496,7 @@
         let currentQrFilename = '';
         let currentAsetId = null;
         let currentTriggerBtn = null;
-        const BARCODE_ROUTE_PREFIX = "{{ \App\Support\RolePermission::isMasterAdmin(Auth::user()->role ?? null) ? '/masteradmin' : '/admin' }}";
+        const BARCODE_ROUTE_PREFIX = "{{ url(\App\Support\RolePermission::isMasterAdmin(Auth::user()->role ?? null) ? '/masteradmin' : '/admin') }}";
         const csrfTokenBarcode = (document.querySelector('meta[name="csrf-token"]') && document.querySelector('meta[name="csrf-token"]').getAttribute('content')) || '';
 
         function escAttrBarcode(str) {

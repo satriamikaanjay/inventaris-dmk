@@ -1,5 +1,6 @@
 @php
-    $__fotoPrefix = $fotoPrefix ?? '/masteradmin';
+    $__rawFotoPrefix = rtrim((string) ($fotoPrefix ?? '/masteradmin'), '/');
+    $__fotoPrefix = preg_match('/^https?:\/\//i', $__rawFotoPrefix) ? $__rawFotoPrefix : url($__rawFotoPrefix);
 @endphp
 
 <style>

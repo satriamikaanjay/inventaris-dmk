@@ -440,7 +440,11 @@ class AsetImport
             'vendor_pengadaan'   => '-',
             'lokasi_saat_ini'    => $cabang->nama_cabang,
             'penanggung_jawab'   => '-',
-            'status_berjalan'    => DetailAset::validasiAtauSelaraskanTipeAset($statusAset, null, true),
+            'status_berjalan'    => DetailAset::tentukanTipeAsetOtomatis(
+                $item->nama_aset ?? null,
+                $this->rapikanSpasi($r['ruangan']) ?: '-',
+                $cabang->nama_cabang ?? null
+            ),
             'status_maintenance' => '-',
             'teknisi'            => '-',
             'biaya_servis'       => 0,
