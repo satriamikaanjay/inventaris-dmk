@@ -35,7 +35,7 @@ class ItemController extends Controller
             $request->only(['filter_cabang', 'filter_tahun', 'filter_bulan'])
         );
 
-        $totalHarga = DetailAset::totalHargaUnik($query);
+        $totalHarga = DetailAset::totalHarga($query);
         $daftarTahun = DetailAset::daftarTahunPengadaan();
 
         $detailAsets = $query->paginate(100)->withQueryString();

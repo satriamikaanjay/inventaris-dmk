@@ -4,5 +4,5 @@
         <span>Total Harga:</span>
         <strong id="total-harga-aset" style="font-size: 15px;">Rp {{ number_format($totalHarga ?? 0, 0, ',', '.') }}</strong>
     </div>
-    <span style="font-size: 11.5px; color: var(--text-muted);">Mengikuti filter. Aset yang sama dihitung 1 kali.</span>
+    <span style="font-size: 11.5px; color: var(--text-muted);">Harga per barang dijumlahkan, mengikuti filter.</span>
 </div>

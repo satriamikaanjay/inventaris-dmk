@@ -38,12 +38,12 @@ class DataAsetHargaLaporanTest extends TestCase
         $this->buatAset('F-4', $this->sidoarjo, 700000, '2026-02-01');
     }
 
-    public function test_total_harga_menghitung_aset_yang_sama_satu_kali_dan_mengikuti_filter(): void
+    public function test_total_harga_menjumlahkan_harga_tiap_barang_dan_mengikuti_filter(): void
     {
-        $this->assertSame(1700000.0, DetailAset::totalHargaUnik(DetailAset::queryTerfilter()));
-        $this->assertSame(1000000.0, DetailAset::totalHargaUnik(DetailAset::queryTerfilter(filter: ['filter_cabang' => $this->surabaya->id])));
-        $this->assertSame(500000.0, DetailAset::totalHargaUnik(DetailAset::queryTerfilter(filter: ['filter_cabang' => $this->surabaya->id, 'filter_tahun' => '2026'])));
-        $this->assertSame(700000.0, DetailAset::totalHargaUnik(DetailAset::queryTerfilter(filter: ['filter_tahun' => '2026', 'filter_bulan' => '2'])));
+        $this->assertSame(2200000.0, DetailAset::totalHarga(DetailAset::queryTerfilter()));
+        $this->assertSame(1500000.0, DetailAset::totalHarga(DetailAset::queryTerfilter(filter: ['filter_cabang' => $this->surabaya->id])));
+        $this->assertSame(1000000.0, DetailAset::totalHarga(DetailAset::queryTerfilter(filter: ['filter_cabang' => $this->surabaya->id, 'filter_tahun' => '2026'])));
+        $this->assertSame(700000.0, DetailAset::totalHarga(DetailAset::queryTerfilter(filter: ['filter_tahun' => '2026', 'filter_bulan' => '2'])));
     }
 
     public function test_halaman_data_aset_menampilkan_total_harga_per_cabang(): void
@@ -93,6 +93,20 @@ class DataAsetHargaLaporanTest extends TestCase
                 ->assertSee('kunci_nilai')
                 ->assertSee('filter-tahun-laporan', false);
         }
+    }
+
+    public function test_laporan_inventaris_menghitung_satu_unit_per_barang_dan_tidak_mengarang_tanggal(): void
+    {
+        DetailAset::where('kode_aset', 'F-4')->update(['tanggal_pengadaan' => null]);
+
+        $isi = $this->actingAs($this->buatPengguna('admin'))->get('/admin/laporan')->assertOk()->getContent();
+        preg_match('/id="json-data-laporan-db" value="([^"]*)"/', $isi, $cocok);
+        $inventaris = collect(json_decode(html_entity_decode($cocok[1], ENT_QUOTES), true)['inventaris'])->keyBy('kode_aset');
+
+        $this->assertSame(4, $inventaris->sum('unit'));
+        $this->assertCount(4, $inventaris->pluck('kunci_nilai')->unique());
+        $this->assertSame('', $inventaris['F-4']['tanggal']);
+        $this->assertSame('2026-01-10', $inventaris['F-1']['tanggal']);
     }
 
     private function buatAset(string $kode, Cabang $cabang, int $harga, string $tanggal): DetailAset

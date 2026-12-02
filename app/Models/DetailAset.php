@@ -394,33 +394,12 @@ class DetailAset extends Model
     }
 
     /**
-     * Kunci penanda "aset yang sama": nama aset, kategori, cabang, merk, harga, dan tanggal pengadaan sama.
+     * Total harga aset sesuai query. Harga diinput per barang dan satu baris adalah satu barang,
+     * sehingga kolom unit (jumlah barang sejenis di cabang) tidak ikut dikalikan.
      */
-    public function kunciNilaiAset(): string
+    public static function totalHarga(Builder $query): float
     {
-        return implode('|', [
-            (int) $this->item_id,
-            (int) $this->kategori_id,
-            (int) $this->cabang_id,
-            mb_strtolower(trim((string) $this->merk), 'UTF-8'),
-            number_format((float) $this->harga_beli, 2, '.', ''),
-            substr(trim((string) $this->tanggal_pengadaan), 0, 10),
-        ]);
-    }
-
-    /**
-     * Total harga aset sesuai query, dengan harga aset yang sama hanya dihitung satu kali.
-     */
-    public static function totalHargaUnik(Builder $query): float
-    {
-        return (float) (clone $query)
-            ->setEagerLoads([])
-            ->reorder()
-            ->select(['item_id', 'kategori_id', 'cabang_id', 'merk', 'harga_beli', 'tanggal_pengadaan'])
-            ->distinct()
-            ->get()
-            ->unique(fn (DetailAset $aset): string => $aset->kunciNilaiAset())
-            ->sum(fn (DetailAset $aset): float => (float) $aset->harga_beli);
+        return (float) (clone $query)->reorder()->sum('harga_beli');
     }
 
     /**

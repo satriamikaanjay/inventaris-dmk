@@ -169,7 +169,7 @@
                             'penanggung_jawab' => (string) ($r->pemohon ?? $r->nama_peminjam ?? $r->nama_pemohon ?? $r->penanggung_jawab ?? ($asetObj->penanggung_jawab ?? '-')),
                             'status_aset'      => $statusRaw,
                             'harga_beli'       => (float) ($r->nilai ?? $r->harga_beli ?? ($asetObj->harga_beli ?? 0)),
-                            'kunci_nilai'      => $asetObj?->kunciNilaiAset(),
+                            'kunci_nilai'      => $asetObj?->getKey(),
                             'biaya_terkait'    => (float) ($r->nilai_estimasi ?? $r->biaya_servis ?? $r->nilai_jual ?? ($asetObj->biaya_servis ?? 0)),
                             'tanggal'          => $tglYmd,
                         ];
@@ -200,11 +200,11 @@
                         'nama_cabang'      => (string) ($da->cabang->nama_cabang ?? '-'),
                         'ruangan'          => (string) ($da->Ruangan ?? $da->lokasi_saat_ini ?? '-'),
                         'merk'             => (string) ($da->merk ?? '-'),
-                        'unit'             => max(1, (int) ($da->unit ?? 1)),
+                        'unit'             => 1,
                         'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
                         'status_aset'      => (string) $da->status_aset,
                         'harga_beli'       => (float) ($da->harga_beli ?? 0),
-                        'kunci_nilai'      => $da->kunciNilaiAset(),
+                        'kunci_nilai'      => $da->getKey(),
                         'biaya_terkait'    => (float) ($da->biaya_servis ?? 0),
                         'tanggal'          => $tglPinjam,
                     ];
@@ -232,11 +232,11 @@
                         'nama_cabang'      => (string) ($da->cabang->nama_cabang ?? '-'),
                         'ruangan'          => (string) ($da->Ruangan ?? $da->lokasi_saat_ini ?? '-'),
                         'merk'             => (string) ($da->merk ?? '-'),
-                        'unit'             => max(1, (int) ($da->unit ?? 1)),
+                        'unit'             => 1,
                         'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
                         'status_aset'      => $mutasiTxt,
                         'harga_beli'       => (float) ($da->harga_beli ?? 0),
-                        'kunci_nilai'      => $da->kunciNilaiAset(),
+                        'kunci_nilai'      => $da->getKey(),
                         'biaya_terkait'    => 0,
                         'tanggal'          => $tglMutasi,
                     ];
@@ -261,11 +261,11 @@
                         'nama_cabang'      => (string) ($da->cabang->nama_cabang ?? '-'),
                         'ruangan'          => (string) ($da->Ruangan ?? $da->lokasi_saat_ini ?? '-'),
                         'merk'             => (string) ($da->merk ?? '-'),
-                        'unit'             => max(1, (int) ($da->unit ?? 1)),
+                        'unit'             => 1,
                         'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
                         'status_aset'      => (string) $da->status_aset,
                         'harga_beli'       => (float) ($da->harga_beli ?? 0),
-                        'kunci_nilai'      => $da->kunciNilaiAset(),
+                        'kunci_nilai'      => $da->getKey(),
                         'biaya_terkait'    => (float) ($da->biaya_servis ?? 0),
                         'tanggal'          => $tglAju,
                     ];
@@ -293,11 +293,11 @@
                         'nama_cabang'      => (string) ($da->cabang->nama_cabang ?? '-'),
                         'ruangan'          => (string) ($da->Ruangan ?? $da->lokasi_saat_ini ?? '-'),
                         'merk'             => (string) ($da->merk ?? '-'),
-                        'unit'             => max(1, (int) ($da->unit ?? 1)),
+                        'unit'             => 1,
                         'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
                         'status_aset'      => (string) $da->status_aset,
                         'harga_beli'       => (float) ($da->harga_beli ?? 0),
-                        'kunci_nilai'      => $da->kunciNilaiAset(),
+                        'kunci_nilai'      => $da->getKey(),
                         'biaya_terkait'    => (float) ($da->biaya_servis ?? 0),
                         'tanggal'          => $tglKembali,
                     ];
@@ -326,11 +326,11 @@
                         'nama_cabang'      => (string) ($da->cabang->nama_cabang ?? '-'),
                         'ruangan'          => (string) ($da->Ruangan ?? $da->lokasi_saat_ini ?? '-'),
                         'merk'             => (string) ($da->merk ?? '-'),
-                        'unit'             => max(1, (int) ($da->unit ?? 1)),
+                        'unit'             => 1,
                         'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
                         'status_aset'      => $adaStatusLeburValid ? $stLebur : (string) $da->status_aset,
                         'harga_beli'       => (float) ($da->harga_beli ?? 0),
-                        'kunci_nilai'      => $da->kunciNilaiAset(),
+                        'kunci_nilai'      => $da->getKey(),
                         'biaya_terkait'    => (float) ($da->nilai_jual ?? 0),
                         'tanggal'          => $tglLebur !== '' ? $tglLebur : ($da->updated_at ? $da->updated_at->format('Y-m-d') : ($da->tanggal_pengadaan ? substr(trim((string) $da->tanggal_pengadaan), 0, 10) : '')),
                     ];
@@ -360,11 +360,11 @@
                         'nama_cabang'      => (string) ($da->cabang->nama_cabang ?? '-'),
                         'ruangan'          => (string) ($da->Ruangan ?? $da->lokasi_saat_ini ?? '-'),
                         'merk'             => (string) ($da->merk ?? '-'),
-                        'unit'             => max(1, (int) ($da->unit ?? 1)),
+                        'unit'             => 1,
                         'penanggung_jawab' => (string) ($da->teknisi && $da->teknisi !== '-' ? $da->teknisi : ($da->penanggung_jawab ?: '-')),
                         'status_aset'      => (string) ($da->status_aset ?: ($adaMaintValid ? $stMaint : 'Perbaikan')),
                         'harga_beli'       => (float) ($da->harga_beli ?? 0),
-                        'kunci_nilai'      => $da->kunciNilaiAset(),
+                        'kunci_nilai'      => $da->getKey(),
                         'biaya_terkait'    => (float) ($da->biaya_servis ?? 0),
                         'tanggal'          => $tglServis,
                     ];
@@ -375,7 +375,7 @@
         foreach ($semuaDetailAset as $idx => $da) {
             $tglPengadaan = (!empty($da->tanggal_pengadaan) && $da->tanggal_pengadaan !== '-')
                 ? substr(trim((string) $da->tanggal_pengadaan), 0, 10)
-                : ($da->created_at ? $da->created_at->format('Y-m-d') : ($da->updated_at ? $da->updated_at->format('Y-m-d') : ''));
+                : '';
             $dataLaporanDatabase['inventaris'][] = [
                 'id'               => (string) ($da->aset_id ?? $da->id ?? ($idx + 1)),
                 'kode_aset'        => (string) ($da->kode_aset ?? '-'),
@@ -387,11 +387,11 @@
                 'nama_cabang'      => (string) ($da->cabang->nama_cabang ?? '-'),
                 'ruangan'          => (string) ($da->Ruangan ?? $da->lokasi_saat_ini ?? '-'),
                 'merk'             => (string) ($da->merk ?? '-'),
-                'unit'             => max(1, (int) ($da->unit ?? 1)),
+                'unit'             => 1,
                 'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
                 'status_aset'      => (string) ($da->status_aset ?: 'Tersedia'),
                 'harga_beli'       => (float) ($da->harga_beli ?? 0),
-                'kunci_nilai'      => $da->kunciNilaiAset(),
+                'kunci_nilai'      => $da->getKey(),
                 'biaya_terkait'    => (float) ($da->biaya_servis ?? 0),
                 'tanggal'          => $tglPengadaan,
             ];
@@ -1390,7 +1390,7 @@
                 <div class="summary-card-left">
                     <span class="summary-label">Total Nilai Aset Tercatat</span>
                     <span class="summary-value" id="stat-total-nilai">Rp 0</span>
-                    <span class="summary-note">Aset yang sama dihitung 1 kali</span>
+                    <span class="summary-note">Harga per barang, tiap barang dihitung 1 kali</span>
                 </div>
                 <div class="summary-icon-badge">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1790,7 +1790,7 @@
             return 'Rp ' + n.toLocaleString('id-ID');
         }
 
-        // Total harga dengan aset yang sama (kunci_nilai sama) hanya dihitung satu kali.
+        // Harga diinput per barang. Barang yang sama (muncul di beberapa transaksi) hanya dihitung satu kali.
         // Pada laporan peleburan, nilai jual tiap aset tetap dijumlahkan apa adanya.
         function hitungTotalNilaiUnik(rows, jenis = '') {
             const sudahDihitung = new Set();
@@ -1971,6 +1971,9 @@
                 if (cabangId && String(item.cabang_id) !== String(cabangId)) return false;
                 if (kategoriId && String(item.kategori_id) !== String(kategoriId)) return false;
 
+                if (jenis === 'inventaris' && !item.tanggal && (stateLaporan.tglMulai || stateLaporan.tglSelesai)) {
+                    return false;
+                }
                 if (stateLaporan.tglMulai && item.tanggal && item.tanggal < stateLaporan.tglMulai) {
                     return false;
                 }
