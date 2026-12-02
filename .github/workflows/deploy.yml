@@ -1,0 +1,24 @@
+name: Auto Deploy ke cPanel
+
+on:
+  push:
+    branches:
+      - "Satria-(masteradmin)"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH ke cPanel
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.CPANEL_HOST }}
+          port: ${{ secrets.CPANEL_PORT }}
+          username: ${{ secrets.CPANEL_USER }}
+          key: ${{ secrets.CPANEL_SSH_KEY }}
+          script: |
+            cd /home/ljprgrws/inventaris_ga
+            git pull origin "Satria-(masteradmin)"
+            rsync -av --exclude='index.php' --exclude='.htaccess' --exclude='storage' public/ /home/ljprgrws/public_html/ga/
+            php artisan migrate --force
+            php artisan optimize:clear
