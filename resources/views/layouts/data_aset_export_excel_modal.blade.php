@@ -224,8 +224,11 @@
             const params = new URLSearchParams(window.location.search);
             const search = (document.getElementById('searchAset')?.value ?? params.get('search') ?? '').trim();
             const filterTipe = (document.getElementById('filterTipe')?.value ?? params.get('filter_tipe') ?? '').trim();
-            const adaFilter = search !== '' || (filterTipe !== '' && filterTipe !== 'Semua');
-            return { search, filterTipe, adaFilter };
+            const tambahan = ['filter_cabang', 'filter_tahun', 'filter_bulan']
+                .map(kunci => [kunci, (params.get(kunci) || '').trim()])
+                .filter(([, nilai]) => nilai !== '');
+            const adaFilter = search !== '' || (filterTipe !== '' && filterTipe !== 'Semua') || tambahan.length > 0;
+            return { search, filterTipe, tambahan, adaFilter };
         }
 
         function tampilkanErrorExport(pesan) {
@@ -434,6 +437,10 @@
                     const bagian = [];
                     if (fAktif.search !== '') bagian.push('Kata kunci: "' + fAktif.search + '"');
                     if (fAktif.filterTipe !== '' && fAktif.filterTipe !== 'Semua') bagian.push('Tipe: ' + fAktif.filterTipe);
+                    fAktif.tambahan.forEach(([kunci]) => {
+                        const sel = document.querySelector('select[name="' + kunci + '"]');
+                        if (sel && sel.selectedIndex >= 0) bagian.push(sel.options[sel.selectedIndex].text);
+                    });
                     if (labelFilter) labelFilter.textContent = bagian.join(', ');
                     filterCheck.checked = false;
                     filterCheckWrap.style.display = 'block';
@@ -447,6 +454,7 @@
                 const urlFetch = new URL(URL_AMBIL_CABANG_EXPORT, window.location.origin);
                 if (fAktif.search !== '') urlFetch.searchParams.set('search', fAktif.search);
                 if (fAktif.filterTipe !== '') urlFetch.searchParams.set('filter_tipe', fAktif.filterTipe);
+                fAktif.tambahan.forEach(([kunci, nilai]) => urlFetch.searchParams.set(kunci, nilai));
 
                 const resp = await fetch(urlFetch.toString(), {
                     headers: {
@@ -541,6 +549,7 @@
                     urlExport.searchParams.set('terapkan_filter', '1');
                     if (fAktif.search !== '') urlExport.searchParams.set('search', fAktif.search);
                     if (fAktif.filterTipe !== '') urlExport.searchParams.set('filter_tipe', fAktif.filterTipe);
+                    fAktif.tambahan.forEach(([kunci, nilai]) => urlExport.searchParams.set(kunci, nilai));
                 }
 
                 const resp = await fetch(urlExport.toString(), {

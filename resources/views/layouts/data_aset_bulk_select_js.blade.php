@@ -6,7 +6,8 @@
     const curSearchParamsAset = new URLSearchParams(window.location.search);
     const selectAllStorageKey = 'dmk_aset_selall_' + window.location.pathname
         + '::' + (curSearchParamsAset.get('search') || '')
-        + '::' + (curSearchParamsAset.get('filter_tipe') || 'Semua');
+        + '::' + (curSearchParamsAset.get('filter_tipe') || 'Semua')
+        + '::' + ['filter_cabang', 'filter_tahun', 'filter_bulan'].map(function (k) { return curSearchParamsAset.get(k) || ''; }).join(',');
 
     let selectAllAcrossPages = false;
     const excludedBulkIds = new Set();
@@ -233,7 +234,10 @@
                         ids: selectAllAcrossPages ? [] : ids,
                         excluded_ids: selectAllAcrossPages ? Array.from(excludedBulkIds) : [],
                         search: curSearch,
-                        filter_tipe: curFilterTipe
+                        filter_tipe: curFilterTipe,
+                        filter_cabang: curSearchParamsAset.get('filter_cabang') || '',
+                        filter_tahun: curSearchParamsAset.get('filter_tahun') || '',
+                        filter_bulan: curSearchParamsAset.get('filter_bulan') || ''
                     })
                 });
 

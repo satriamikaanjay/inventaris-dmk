@@ -6,7 +6,6 @@ use App\Models\Cabang;
 use App\Models\DetailAset;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
-use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -41,7 +40,7 @@ class AsetExcelExportService
      *
      * @return array{cabangs: array<int, array<string, mixed>>, total_semua_aset: int, total_terfilter: int}
      */
-    public function ambilDaftarCabangUntukExport(?string $search = null, ?string $filterTipe = null): array
+    public function ambilDaftarCabangUntukExport(?string $search = null, ?string $filterTipe = null, array $filterTambahan = []): array
     {
         $cabangs = Cabang::orderBy('nama_cabang')->get();
 
@@ -51,10 +50,11 @@ class AsetExcelExportService
             ->pluck('jml', 'cabang_id');
 
         $adaFilter = trim((string) $search) !== ''
-            || (trim((string) $filterTipe) !== '' && trim((string) $filterTipe) !== 'Semua');
+            || (trim((string) $filterTipe) !== '' && trim((string) $filterTipe) !== 'Semua')
+            || array_filter(DetailAset::normalisasiFilterTambahan($filterTambahan)) !== [];
 
         $filteredPerCabang = $adaFilter
-            ? DetailAset::queryTerfilter($search, $filterTipe, null)
+            ? DetailAset::queryTerfilter($search, $filterTipe, null, $filterTambahan)
                 ->selectRaw('cabang_id, COUNT(*) as jml')
                 ->groupBy('cabang_id')
                 ->pluck('jml', 'cabang_id')
@@ -72,17 +72,17 @@ class AsetExcelExportService
             $totalFiltered += $jmlFilter;
 
             $daftar[] = [
-                'id'            => $id,
-                'nama_cabang'   => (string) $cab->nama_cabang,
-                'total_aset'    => $jmlTotal,
+                'id' => $id,
+                'nama_cabang' => (string) $cab->nama_cabang,
+                'total_aset' => $jmlTotal,
                 'filtered_aset' => $jmlFilter,
             ];
         }
 
         return [
-            'cabangs'          => $daftar,
+            'cabangs' => $daftar,
             'total_semua_aset' => $totalGlobal,
-            'total_terfilter'  => $totalFiltered,
+            'total_terfilter' => $totalFiltered,
         ];
     }
 
@@ -98,14 +98,15 @@ class AsetExcelExportService
 
         $search = trim((string) ($opsi['search'] ?? ''));
         $filterTipe = trim((string) ($opsi['filter_tipe'] ?? ''));
-        $terapkanFilter = !empty($opsi['terapkan_filter']);
+        $terapkanFilter = ! empty($opsi['terapkan_filter']);
+        $filterTambahan = $terapkanFilter ? (array) ($opsi['filter_tambahan'] ?? []) : [];
 
         $cabangsTarget = $this->resolveCabangTarget($cabangSelection);
         if ($cabangsTarget->isEmpty()) {
             throw new \RuntimeException('Cabang yang dipilih tidak ditemukan.');
         }
 
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = new Spreadsheet;
         $spreadsheet->getProperties()
             ->setCreator('Sistem Inventaris DMK')
             ->setTitle('Daftar Inventaris Kantor DMK')
@@ -119,16 +120,17 @@ class AsetExcelExportService
             $asets = $this->ambilAsetCabang(
                 (int) $cabang->getKey(),
                 $terapkanFilter ? $search : null,
-                $terapkanFilter ? $filterTipe : null
+                $terapkanFilter ? $filterTipe : null,
+                $filterTambahan
             );
 
             if ($isAllBranches && $asets->isEmpty()) {
                 continue;
             }
 
-            if (!$isAllBranches && $asets->isEmpty()) {
+            if (! $isAllBranches && $asets->isEmpty()) {
                 throw new \RuntimeException(
-                    "Cabang \"{$cabang->nama_cabang}\" belum memiliki data aset" . ($terapkanFilter ? ' yang sesuai filter.' : '.')
+                    "Cabang \"{$cabang->nama_cabang}\" belum memiliki data aset".($terapkanFilter ? ' yang sesuai filter.' : '.')
                 );
             }
 
@@ -193,9 +195,9 @@ class AsetExcelExportService
     /**
      * @return Collection<int, DetailAset>
      */
-    private function ambilAsetCabang(int $cabangId, ?string $search = null, ?string $filterTipe = null): Collection
+    private function ambilAsetCabang(int $cabangId, ?string $search = null, ?string $filterTipe = null, array $filterTambahan = []): Collection
     {
-        $query = DetailAset::queryTerfilter($search, $filterTipe, null)
+        $query = DetailAset::queryTerfilter($search, $filterTipe, null, $filterTambahan)
             ->with(['item', 'kategori', 'cabang'])
             ->where('cabang_id', $cabangId);
 
@@ -278,11 +280,11 @@ class AsetExcelExportService
         $barisAkhir = max(10, $baris - 1);
 
         $sheet->getStyle("A10:N{$barisAkhir}")->applyFromArray([
-            'font'      => ['name' => 'Calibri', 'size' => 10, 'color' => ['rgb' => '000000']],
+            'font' => ['name' => 'Calibri', 'size' => 10, 'color' => ['rgb' => '000000']],
             'alignment' => [
                 'horizontal' => Alignment::HORIZONTAL_CENTER,
-                'vertical'   => Alignment::VERTICAL_CENTER,
-                'wrapText'   => true,
+                'vertical' => Alignment::VERTICAL_CENTER,
+                'wrapText' => true,
             ],
             'borders' => [
                 'allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '000000']],
@@ -325,13 +327,13 @@ class AsetExcelExportService
         $tanggalIndo = $this->formatTanggalIndo(Carbon::now());
 
         $sheet->setCellValue('K2', $labelKantor);
-        $sheet->setCellValue('M2', 'DMK ' . $cabang->nama_cabang);
+        $sheet->setCellValue('M2', 'DMK '.$cabang->nama_cabang);
 
         $sheet->setCellValue('K3', 'PIC');
-        $sheet->setCellValue('M3', $pic !== '' ? ': ' . $pic : ':');
+        $sheet->setCellValue('M3', $pic !== '' ? ': '.$pic : ':');
 
         $sheet->setCellValue('K4', 'TANGGAL');
-        $sheet->setCellValue('M4', ': ' . $tanggalIndo);
+        $sheet->setCellValue('M4', ': '.$tanggalIndo);
 
         $sheet->setCellValue('K5', 'HALAMAN');
         $sheet->setCellValue('M5', ':');
@@ -342,20 +344,20 @@ class AsetExcelExportService
         ]);
 
         $sheet->getStyle('C2:J5')->applyFromArray([
-            'font'      => ['name' => 'Calibri', 'size' => 13, 'bold' => true, 'color' => ['rgb' => '000000']],
+            'font' => ['name' => 'Calibri', 'size' => 13, 'bold' => true, 'color' => ['rgb' => '000000']],
             'alignment' => [
                 'horizontal' => Alignment::HORIZONTAL_LEFT,
-                'vertical'   => Alignment::VERTICAL_CENTER,
-                'indent'     => 1,
+                'vertical' => Alignment::VERTICAL_CENTER,
+                'indent' => 1,
             ],
         ]);
 
         $sheet->getStyle('K2:L5')->applyFromArray([
-            'font'      => ['name' => 'Calibri', 'size' => 9, 'bold' => true, 'color' => ['rgb' => '000000']],
+            'font' => ['name' => 'Calibri', 'size' => 9, 'bold' => true, 'color' => ['rgb' => '000000']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'vertical' => Alignment::VERTICAL_CENTER],
         ]);
         $sheet->getStyle('M2:N5')->applyFromArray([
-            'font'      => ['name' => 'Calibri', 'size' => 9, 'color' => ['rgb' => '000000']],
+            'font' => ['name' => 'Calibri', 'size' => 9, 'color' => ['rgb' => '000000']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'vertical' => Alignment::VERTICAL_CENTER],
         ]);
 
@@ -368,7 +370,7 @@ class AsetExcelExportService
 
         $logoPath = public_path('dmklogo.png');
         if (is_file($logoPath)) {
-            $drawing = new Drawing();
+            $drawing = new Drawing;
             $drawing->setName('Logo DMK');
             $drawing->setDescription('Logo DMK');
             $drawing->setPath($logoPath);
@@ -421,12 +423,12 @@ class AsetExcelExportService
             'font' => ['name' => 'Calibri', 'size' => 10, 'bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'alignment' => [
                 'horizontal' => Alignment::HORIZONTAL_CENTER,
-                'vertical'   => Alignment::VERTICAL_CENTER,
-                'wrapText'   => true,
+                'vertical' => Alignment::VERTICAL_CENTER,
+                'wrapText' => true,
             ],
             'borders' => [
                 'allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'D9E2EC']],
-                'outline'    => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '000000']],
+                'outline' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '000000']],
             ],
         ]);
     }
@@ -453,7 +455,7 @@ class AsetExcelExportService
         $tglRaw = trim((string) ($aset->tanggal_pengadaan ?? ''));
         $tsTgl = $tglRaw !== '' ? strtotime($tglRaw) : false;
         if ($tsTgl !== false) {
-            $dt = (new \DateTimeImmutable())->setTimestamp($tsTgl);
+            $dt = (new \DateTimeImmutable)->setTimestamp($tsTgl);
             $sheet->setCellValue("H{$baris}", ExcelDate::PHPToExcel($dt));
         } else {
             $sheet->setCellValue("H{$baris}", '-');
@@ -467,7 +469,7 @@ class AsetExcelExportService
         $sheet->setCellValueExplicit("M{$baris}", ($ruangan !== '' && $ruangan !== '-') ? $ruangan : '', DataType::TYPE_STRING);
         $sheet->setCellValueExplicit(
             "N{$baris}",
-            ($beritaAcara !== '' && $beritaAcara !== '-') ? $beritaAcara : ('BA.' . str_pad((string) $nomorUrutBaris, 3, '0', STR_PAD_LEFT)),
+            ($beritaAcara !== '' && $beritaAcara !== '-') ? $beritaAcara : ('BA.'.str_pad((string) $nomorUrutBaris, 3, '0', STR_PAD_LEFT)),
             DataType::TYPE_STRING
         );
     }
@@ -495,7 +497,7 @@ class AsetExcelExportService
     {
         $bulan = self::BULAN_INDO[(int) $dt->format('n')] ?? $dt->format('F');
 
-        return $dt->format('j') . ' ' . $bulan . ' ' . $dt->format('Y');
+        return $dt->format('j').' '.$bulan.' '.$dt->format('Y');
     }
 
     /**
@@ -518,7 +520,7 @@ class AsetExcelExportService
         }
         if (mb_strlen($kandidat, 'UTF-8') > 31) {
             $maksCabang = 31 - mb_strlen('Inventaris ()', 'UTF-8');
-            $kandidat = 'Inventaris (' . mb_substr($bersih, 0, max(1, $maksCabang), 'UTF-8') . ')';
+            $kandidat = 'Inventaris ('.mb_substr($bersih, 0, max(1, $maksCabang), 'UTF-8').')';
         }
 
         $hasil = $kandidat;
@@ -526,7 +528,7 @@ class AsetExcelExportService
         while (in_array(strtolower($hasil), $usedLower, true)) {
             $suf = " {$counter}";
             $maksBase = 31 - mb_strlen($suf, 'UTF-8');
-            $hasil = mb_substr($kandidat, 0, $maksBase, 'UTF-8') . $suf;
+            $hasil = mb_substr($kandidat, 0, $maksBase, 'UTF-8').$suf;
             $counter++;
         }
 

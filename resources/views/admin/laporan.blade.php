@@ -74,7 +74,6 @@
         'peminjaman'   => [],
         'pengajuan'    => [],
         'perpindahan'  => [],
-        'permintaan'   => [],
         'pengembalian' => [],
         'peleburan'    => [],
         'servis'       => [],
@@ -110,6 +109,9 @@
                         $q->where('jenis_pengajuan', 'like', '%' . $jenisFilter . '%');
                     }
                     $rows = $q->orderByDesc(in_array('id', $cols, true) ? 'id' : $cols[0])->get();
+                    if ($namaTbl === 'pengajuan_asets') {
+                        $rows = $rows->reject(fn ($r) => \App\Http\Controllers\AdminPengajuanController::apakahPengajuanDataStok($r))->values();
+                    }
                     foreach ($rows as $idx => $r) {
                         $asetIdRef = (string) ($r->detail_aset_id ?? $r->aset_id ?? '');
                         $asetObj = $asetMapById[$asetIdRef] ?? null;
@@ -167,6 +169,7 @@
                             'penanggung_jawab' => (string) ($r->pemohon ?? $r->nama_peminjam ?? $r->nama_pemohon ?? $r->penanggung_jawab ?? ($asetObj->penanggung_jawab ?? '-')),
                             'status_aset'      => $statusRaw,
                             'harga_beli'       => (float) ($r->nilai ?? $r->harga_beli ?? ($asetObj->harga_beli ?? 0)),
+                            'kunci_nilai'      => $asetObj?->kunciNilaiAset(),
                             'biaya_terkait'    => (float) ($r->nilai_estimasi ?? $r->biaya_servis ?? $r->nilai_jual ?? ($asetObj->biaya_servis ?? 0)),
                             'tanggal'          => $tglYmd,
                         ];
@@ -201,6 +204,7 @@
                         'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
                         'status_aset'      => (string) $da->status_aset,
                         'harga_beli'       => (float) ($da->harga_beli ?? 0),
+                        'kunci_nilai'      => $da->kunciNilaiAset(),
                         'biaya_terkait'    => (float) ($da->biaya_servis ?? 0),
                         'tanggal'          => $tglPinjam,
                     ];
@@ -232,13 +236,13 @@
                         'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
                         'status_aset'      => $mutasiTxt,
                         'harga_beli'       => (float) ($da->harga_beli ?? 0),
+                        'kunci_nilai'      => $da->kunciNilaiAset(),
                         'biaya_terkait'    => 0,
                         'tanggal'          => $tglMutasi,
                     ];
                 }
             }
         }
-        $dataLaporanDatabase['permintaan'] = $ambilDariTabelTransaksi(['pengajuan_asets'], 'permintaan');
         if (empty($dataLaporanDatabase['pengajuan'])) {
             foreach ($semuaDetailAset as $idx => $da) {
                 $st = strtolower(trim((string) ($da->status_aset ?? '')));
@@ -261,6 +265,7 @@
                         'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
                         'status_aset'      => (string) $da->status_aset,
                         'harga_beli'       => (float) ($da->harga_beli ?? 0),
+                        'kunci_nilai'      => $da->kunciNilaiAset(),
                         'biaya_terkait'    => (float) ($da->biaya_servis ?? 0),
                         'tanggal'          => $tglAju,
                     ];
@@ -292,6 +297,7 @@
                         'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
                         'status_aset'      => (string) $da->status_aset,
                         'harga_beli'       => (float) ($da->harga_beli ?? 0),
+                        'kunci_nilai'      => $da->kunciNilaiAset(),
                         'biaya_terkait'    => (float) ($da->biaya_servis ?? 0),
                         'tanggal'          => $tglKembali,
                     ];
@@ -324,6 +330,7 @@
                         'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
                         'status_aset'      => $adaStatusLeburValid ? $stLebur : (string) $da->status_aset,
                         'harga_beli'       => (float) ($da->harga_beli ?? 0),
+                        'kunci_nilai'      => $da->kunciNilaiAset(),
                         'biaya_terkait'    => (float) ($da->nilai_jual ?? 0),
                         'tanggal'          => $tglLebur !== '' ? $tglLebur : ($da->updated_at ? $da->updated_at->format('Y-m-d') : ($da->tanggal_pengadaan ? substr(trim((string) $da->tanggal_pengadaan), 0, 10) : '')),
                     ];
@@ -357,6 +364,7 @@
                         'penanggung_jawab' => (string) ($da->teknisi && $da->teknisi !== '-' ? $da->teknisi : ($da->penanggung_jawab ?: '-')),
                         'status_aset'      => (string) ($da->status_aset ?: ($adaMaintValid ? $stMaint : 'Perbaikan')),
                         'harga_beli'       => (float) ($da->harga_beli ?? 0),
+                        'kunci_nilai'      => $da->kunciNilaiAset(),
                         'biaya_terkait'    => (float) ($da->biaya_servis ?? 0),
                         'tanggal'          => $tglServis,
                     ];
@@ -383,6 +391,7 @@
                 'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
                 'status_aset'      => (string) ($da->status_aset ?: 'Tersedia'),
                 'harga_beli'       => (float) ($da->harga_beli ?? 0),
+                'kunci_nilai'      => $da->kunciNilaiAset(),
                 'biaya_terkait'    => (float) ($da->biaya_servis ?? 0),
                 'tanggal'          => $tglPengadaan,
             ];
@@ -1252,7 +1261,6 @@
                         <option value="peminjaman" selected>Laporan Peminjaman Aset</option>
                         <option value="pengajuan">Laporan Semua Pengajuan Aset</option>
                         <option value="perpindahan">Laporan Perpindahan / Mutasi Aset</option>
-                        <option value="permintaan">Laporan Permintaan Aset</option>
                         <option value="pengembalian">Laporan Pengembalian Aset</option>
                         <option value="peleburan">Laporan Peleburan Aset</option>
                         <option value="servis">Laporan Servis & Pemeliharaan Aset</option>
@@ -1273,6 +1281,26 @@
                         <option value="12_bulan">1 Tahun Terakhir</option>
                         <option value="semua">Semua Waktu</option>
                         <option value="custom">Pilih Rentang Tanggal Tertentu</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label><span>Pilih Tahun</span></label>
+                    <select id="filter-tahun-laporan" onchange="terapkanPeriodeTahunBulan()">
+                        <option value="">-- Pilih Tahun --</option>
+                        @foreach(collect(\App\Models\DetailAset::daftarTahunPengadaan())->push((int) date('Y'))->unique()->sortDesc() as $tahunPilihan)
+                            <option value="{{ $tahunPilihan }}">{{ $tahunPilihan }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label><span>Pilih Bulan</span></label>
+                    <select id="filter-bulan-laporan" onchange="terapkanPeriodeTahunBulan()">
+                        <option value="">-- Semua Bulan --</option>
+                        @foreach(['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'] as $indeksBulan => $namaBulan)
+                            <option value="{{ $indeksBulan + 1 }}">{{ $namaBulan }}</option>
+                        @endforeach
                     </select>
                 </div>
 
@@ -1362,7 +1390,7 @@
                 <div class="summary-card-left">
                     <span class="summary-label">Total Nilai Aset Tercatat</span>
                     <span class="summary-value" id="stat-total-nilai">Rp 0</span>
-                    <span class="summary-note">Akumulasi nilai perolehan aset</span>
+                    <span class="summary-note">Aset yang sama dihitung 1 kali</span>
                 </div>
                 <div class="summary-icon-badge">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1408,13 +1436,13 @@
                             <th>NO</th>
                             <th>KODE ASET</th>
                             <th>NAMA ASET & MERK</th>
+                            <th>HARGA</th>
                             <th>KATEGORI</th>
                             <th>CABANG & LOKASI</th>
                             <th>PENANGGUNG JAWAB / PEMINJAM</th>
                             <th>TANGGAL TRANSAKSI</th>
                             <th>UNIT</th>
                             <th>STATUS</th>
-                            <th>NILAI ASET</th>
                         </tr>
                     </thead>
                     <tbody id="tbody-laporan-utama">
@@ -1627,13 +1655,13 @@
                                     <th style="width: 34px; text-align: center;">NO</th>
                                     <th style="width: 115px;">KODE ASET</th>
                                     <th>NAMA ASET & MERK</th>
+                                    <th style="width: 105px; text-align: right;">HARGA (RP)</th>
                                     <th>KATEGORI</th>
                                     <th>CABANG / RUANGAN</th>
                                     <th>PENANGGUNG JAWAB</th>
                                     <th style="width: 82px;">TANGGAL</th>
                                     <th style="width: 45px; text-align: center;">UNIT</th>
                                     <th>STATUS</th>
-                                    <th style="width: 105px; text-align: right;">NILAI (RP)</th>
                                 </tr>
                             </thead>
                             <tbody id="tbody-pdf-resmi">
@@ -1711,14 +1739,6 @@
                 labelUtama: 'Total Aset Dipindahkan',
                 labelSekunder: 'Total Estimasi Biaya'
             },
-            permintaan: {
-                nama: 'Laporan Permintaan Aset',
-                judulTabel: 'Daftar Laporan Permintaan Aset',
-                judulPdf: 'LAPORAN REKAPITULASI PERMINTAAN ASET INVENTARIS',
-                kodeDok: 'PRM',
-                labelUtama: 'Total Aset Diminta',
-                labelSekunder: 'Total Estimasi Biaya'
-            },
             pengembalian: {
                 nama: 'Laporan Pengembalian Aset',
                 judulTabel: 'Daftar Laporan Pengembalian Aset',
@@ -1770,6 +1790,51 @@
             return 'Rp ' + n.toLocaleString('id-ID');
         }
 
+        // Total harga dengan aset yang sama (kunci_nilai sama) hanya dihitung satu kali.
+        // Pada laporan peleburan, nilai jual tiap aset tetap dijumlahkan apa adanya.
+        function hitungTotalNilaiUnik(rows, jenis = '') {
+            const sudahDihitung = new Set();
+            return rows.reduce((total, r) => {
+                if (jenis === 'peleburan' && Number(r.biaya_terkait) > 0) {
+                    return total + Number(r.biaya_terkait);
+                }
+                if (r.kunci_nilai) {
+                    const kunci = `${r.kunci_nilai}|${Number(r.harga_beli) || 0}`;
+                    if (sudahDihitung.has(kunci)) return total;
+                    sudahDihitung.add(kunci);
+                }
+                return total + (Number(r.harga_beli) || 0);
+            }, 0);
+        }
+
+        function terapkanPeriodeTahunBulan() {
+            const selTahun = document.getElementById('filter-tahun-laporan');
+            const selBulan = document.getElementById('filter-bulan-laporan');
+            if (!selTahun || !selBulan) return;
+
+            if (!selTahun.value && !selBulan.value) {
+                terapkanTemplateWaktu('semua');
+                return;
+            }
+            if (!selTahun.value) selTahun.value = String(new Date().getFullYear());
+
+            const tahun = Number(selTahun.value);
+            const bulan = Number(selBulan.value);
+            const mulai = new Date(tahun, bulan ? bulan - 1 : 0, 1);
+            const selesai = new Date(tahun, bulan || 12, 0);
+
+            document.getElementById('filter-tgl-mulai').value = formatYmd(mulai);
+            document.getElementById('filter-tgl-selesai').value = formatYmd(selesai);
+            terapkanRentangManual();
+        }
+
+        function kosongkanPeriodeTahunBulan() {
+            ['filter-tahun-laporan', 'filter-bulan-laporan'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+        }
+
         function formatTanggalIndo(ymdStr) {
             if (!ymdStr || ymdStr === '-') return '-';
             const cleanYmd = String(ymdStr).trim().substring(0, 10);
@@ -1796,6 +1861,7 @@
 
         function terapkanTemplateWaktu(kodeTemplate) {
             stateLaporan.template = kodeTemplate;
+            if (kodeTemplate !== 'custom') kosongkanPeriodeTahunBulan();
 
             const selTemplate = document.getElementById('select-template-waktu');
             if (selTemplate && selTemplate.value !== kodeTemplate) {
@@ -1843,6 +1909,11 @@
         }
 
         function saatTanggalManualBerubah() {
+            kosongkanPeriodeTahunBulan();
+            terapkanRentangManual();
+        }
+
+        function terapkanRentangManual() {
             const inpMulai = document.getElementById('filter-tgl-mulai');
             const inpSelesai = document.getElementById('filter-tgl-selesai');
             stateLaporan.tglMulai = inpMulai ? inpMulai.value : '';
@@ -1928,7 +1999,7 @@
 
             const totalAset = hasil.length;
             const totalUnit = hasil.reduce((sum, r) => sum + (Number(r.unit) || 1), 0);
-            const totalHarga = hasil.reduce((sum, r) => sum + (Number(r.harga_beli) || 0), 0);
+            const totalHarga = hitungTotalNilaiUnik(hasil);
             const totalSekunder = hasil.reduce((sum, r) => sum + (Number(r.biaya_terkait) || 0), 0);
 
             const periodeText = ambilLabelPeriodeAktif();
@@ -1998,7 +2069,6 @@
                     else if (jenis === 'peleburan') badgeClass = 'badge-lebur';
                     else if (jenis === 'pengajuan') badgeClass = 'badge-pengajuan';
                     else if (jenis === 'perpindahan') badgeClass = 'badge-pengajuan';
-                    else if (jenis === 'permintaan') badgeClass = 'badge-pinjam';
                     else if (jenis === 'servis') badgeClass = 'badge-servis';
                     else if (jenis === 'inventaris') badgeClass = 'badge-inventaris';
 
@@ -2012,6 +2082,7 @@
                                 <div style="font-weight: 700; color: #0f172a;">${escapeHtml(r.nama_aset)}</div>
                                 <div style="font-size: 11px; color: #64748b;">Merk: ${escapeHtml(r.merk)} | SN: ${escapeHtml(r.nomor_seri)}</div>
                             </td>
+                            <td style="font-weight: 700; white-space: nowrap;">${formatRupiah(nilaiTampil)}</td>
                             <td>${escapeHtml(r.nama_kategori)}</td>
                             <td>
                                 <div style="font-weight: 600;">${escapeHtml(r.nama_cabang)}</div>
@@ -2021,7 +2092,6 @@
                             <td style="white-space: nowrap;">${escapeHtml(tglTampil)}</td>
                             <td style="font-weight: 700; text-align: center;">${r.unit}</td>
                             <td><span class="badge-status ${badgeClass}">${escapeHtml(r.status_aset)}</span></td>
-                            <td style="font-weight: 700; white-space: nowrap;">${formatRupiah(nilaiTampil)}</td>
                         </tr>
                     `;
                 }).join('');
@@ -2056,7 +2126,7 @@
 
             const totalAset = rows.length;
             const totalUnit = rows.reduce((sum, r) => sum + (Number(r.unit) || 1), 0);
-            const totalHarga = rows.reduce((sum, r) => sum + (Number(r.harga_beli) || 0), 0);
+            const totalHarga = hitungTotalNilaiUnik(rows);
             const totalSekunder = rows.reduce((sum, r) => sum + (Number(r.biaya_terkait) || 0), 0);
 
             document.getElementById('pdf-sum-label-1').textContent = konfig.labelUtama;
@@ -2069,7 +2139,7 @@
             const tbodyPdf = document.getElementById('tbody-pdf-resmi');
             const tfootPdf = document.getElementById('tfoot-pdf-resmi');
 
-            let akumulasiNilaiTabel = 0;
+            const akumulasiNilaiTabel = hitungTotalNilaiUnik(rows, jenis);
             if (rows.length === 0) {
                 tbodyPdf.innerHTML = `
                     <tr>
@@ -2082,7 +2152,6 @@
                 tbodyPdf.innerHTML = rows.map((r, i) => {
                     const tglTampil = formatTanggalIndo(r.tanggal);
                     const nilaiBaris = (jenis === 'peleburan' && r.biaya_terkait > 0) ? Number(r.biaya_terkait) : Number(r.harga_beli || 0);
-                    akumulasiNilaiTabel += nilaiBaris;
 
                     return `
                         <tr>
@@ -2092,13 +2161,13 @@
                                 <div style="font-weight: 700;">${escapeHtml(r.nama_aset)}</div>
                                 <div style="font-size: 9.5px; color: #475569;">Merk: ${escapeHtml(r.merk)} | SN: ${escapeHtml(r.nomor_seri)}</div>
                             </td>
+                            <td style="text-align: right; font-weight: 700;">${formatRupiah(nilaiBaris)}</td>
                             <td>${escapeHtml(r.nama_kategori)}</td>
                             <td>${escapeHtml(r.nama_cabang)} (${escapeHtml(r.ruangan)})</td>
                             <td>${escapeHtml(r.penanggung_jawab)}</td>
                             <td>${escapeHtml(tglTampil)}</td>
                             <td style="text-align: center; font-weight: 700;">${r.unit}</td>
                             <td>${escapeHtml(r.status_aset)}</td>
-                            <td style="text-align: right; font-weight: 700;">${formatRupiah(nilaiBaris)}</td>
                         </tr>
                     `;
                 }).join('');
@@ -2106,10 +2175,11 @@
 
             tfootPdf.innerHTML = `
                 <tr>
-                    <td colspan="7" style="text-align: right;">TOTAL KESELURUHAN (${totalAset} ASET)</td>
+                    <td colspan="3" style="text-align: right;">TOTAL KESELURUHAN (${totalAset} ASET)</td>
+                    <td style="text-align: right;">${formatRupiah(akumulasiNilaiTabel)}</td>
+                    <td colspan="4"></td>
                     <td style="text-align: center;">${totalUnit}</td>
                     <td>-</td>
-                    <td style="text-align: right;">${formatRupiah(akumulasiNilaiTabel)}</td>
                 </tr>
             `;
         }
@@ -2241,7 +2311,7 @@
             const periode = document.getElementById('pdf-meta-periode')?.textContent || '';
 
             const totalUnit = rows.reduce((s, r) => s + (Number(r.unit) || 1), 0);
-            let totalNilai = 0;
+            const totalNilai = hitungTotalNilaiUnik(rows, jenis);
 
             const barisHtml = rows.length === 0
                 ? `
@@ -2254,19 +2324,18 @@
                 : rows.map((r, idx) => {
                     const tglTampil = formatTanggalIndo(r.tanggal);
                     const nilaiBaris = (jenis === 'peleburan' && r.biaya_terkait > 0) ? Number(r.biaya_terkait) : Number(r.harga_beli || 0);
-                    totalNilai += nilaiBaris;
                     return `
                         <tr>
                             <td style="border:1px solid #000; text-align:center;">${idx + 1}</td>
                             <td style="border:1px solid #000; font-weight:bold;">${escapeHtml(r.kode_aset)}</td>
                             <td style="border:1px solid #000;">${escapeHtml(r.nama_aset)} (Merk: ${escapeHtml(r.merk)})</td>
+                            <td style="border:1px solid #000; text-align:right;">${formatRupiah(nilaiBaris)}</td>
                             <td style="border:1px solid #000;">${escapeHtml(r.nama_kategori)}</td>
                             <td style="border:1px solid #000;">${escapeHtml(r.nama_cabang)} - ${escapeHtml(r.ruangan)}</td>
                             <td style="border:1px solid #000;">${escapeHtml(r.penanggung_jawab)}</td>
                             <td style="border:1px solid #000;">${escapeHtml(tglTampil)}</td>
                             <td style="border:1px solid #000; text-align:center;">${r.unit}</td>
                             <td style="border:1px solid #000;">${escapeHtml(r.status_aset)}</td>
-                            <td style="border:1px solid #000; text-align:right;">${formatRupiah(nilaiBaris)}</td>
                         </tr>
                     `;
                 }).join('');
@@ -2283,13 +2352,13 @@
                                 <th style="border:1px solid #000; background:#1a4f91; color:#fff;">NO</th>
                                 <th style="border:1px solid #000; background:#1a4f91; color:#fff;">KODE ASET</th>
                                 <th style="border:1px solid #000; background:#1a4f91; color:#fff;">NAMA ASET & MERK</th>
+                                <th style="border:1px solid #000; background:#1a4f91; color:#fff;">HARGA (RP)</th>
                                 <th style="border:1px solid #000; background:#1a4f91; color:#fff;">KATEGORI</th>
                                 <th style="border:1px solid #000; background:#1a4f91; color:#fff;">CABANG / RUANGAN</th>
                                 <th style="border:1px solid #000; background:#1a4f91; color:#fff;">PENANGGUNG JAWAB</th>
                                 <th style="border:1px solid #000; background:#1a4f91; color:#fff;">TANGGAL</th>
                                 <th style="border:1px solid #000; background:#1a4f91; color:#fff;">UNIT</th>
                                 <th style="border:1px solid #000; background:#1a4f91; color:#fff;">STATUS</th>
-                                <th style="border:1px solid #000; background:#1a4f91; color:#fff;">NILAI (RP)</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -2297,10 +2366,11 @@
                         </tbody>
                         <tfoot>
                             <tr style="font-weight:bold; background-color:#e2e8f0;">
-                                <td colspan="7" style="border:1px solid #000; text-align:right; font-weight:bold;">TOTAL KESELURUHAN (${rows.length} ASET)</td>
+                                <td colspan="3" style="border:1px solid #000; text-align:right; font-weight:bold;">TOTAL KESELURUHAN (${rows.length} ASET)</td>
+                                <td style="border:1px solid #000; text-align:right; font-weight:bold;">${formatRupiah(totalNilai)}</td>
+                                <td colspan="4" style="border:1px solid #000;"></td>
                                 <td style="border:1px solid #000; text-align:center; font-weight:bold;">${totalUnit}</td>
                                 <td style="border:1px solid #000;">-</td>
-                                <td style="border:1px solid #000; text-align:right; font-weight:bold;">${formatRupiah(totalNilai)}</td>
                             </tr>
                         </tfoot>
                     </table>

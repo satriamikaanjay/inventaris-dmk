@@ -1,0 +1,131 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\AdminPengajuanController;
+use App\Models\Cabang;
+use App\Models\DetailAset;
+use App\Models\Item;
+use App\Models\Kategori;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class DataAsetHargaLaporanTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Cabang $surabaya;
+
+    private Cabang $sidoarjo;
+
+    private Item $kursi;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $kategori = Kategori::create(['nama_kategori' => 'Furnitur', 'kode_kategori' => 'F']);
+        $this->kursi = Item::create(['kategori_id' => $kategori->id, 'nama_aset' => 'Kursi', 'awal_serial' => '-', 'urutan' => 1, 'warna_seri' => '#10b981']);
+        $this->surabaya = Cabang::create(['nama_cabang' => 'Surabaya']);
+        $this->sidoarjo = Cabang::create(['nama_cabang' => 'Sidoarjo']);
+
+        $this->buatAset('F-1', $this->surabaya, 500000, '2026-01-10');
+        $this->buatAset('F-2', $this->surabaya, 500000, '2026-01-10');
+        $this->buatAset('F-3', $this->surabaya, 500000, '2025-03-05');
+        $this->buatAset('F-4', $this->sidoarjo, 700000, '2026-02-01');
+    }
+
+    public function test_total_harga_menghitung_aset_yang_sama_satu_kali_dan_mengikuti_filter(): void
+    {
+        $this->assertSame(1700000.0, DetailAset::totalHargaUnik(DetailAset::queryTerfilter()));
+        $this->assertSame(1000000.0, DetailAset::totalHargaUnik(DetailAset::queryTerfilter(filter: ['filter_cabang' => $this->surabaya->id])));
+        $this->assertSame(500000.0, DetailAset::totalHargaUnik(DetailAset::queryTerfilter(filter: ['filter_cabang' => $this->surabaya->id, 'filter_tahun' => '2026'])));
+        $this->assertSame(700000.0, DetailAset::totalHargaUnik(DetailAset::queryTerfilter(filter: ['filter_tahun' => '2026', 'filter_bulan' => '2'])));
+    }
+
+    public function test_halaman_data_aset_menampilkan_total_harga_per_cabang(): void
+    {
+        foreach (['master_admin' => '/masteradmin/data-aset', 'admin' => '/admin/data-aset'] as $role => $url) {
+            $this->actingAs($this->buatPengguna($role))
+                ->get($url.'?filter_cabang='.$this->sidoarjo->id)
+                ->assertOk()
+                ->assertViewHas('totalHarga', 700000.0)
+                ->assertSee('id="total-harga-aset"', false)
+                ->assertSee('F-4')
+                ->assertDontSee('>F-1<', false);
+        }
+    }
+
+    public function test_hapus_semua_halaman_hanya_menghapus_aset_cabang_terfilter(): void
+    {
+        $this->actingAs($this->buatPengguna('master_admin'))
+            ->deleteJson('/masteradmin/data-aset/bulk-delete', ['select_all' => true, 'filter_cabang' => $this->sidoarjo->id])
+            ->assertOk();
+
+        $this->assertSame(['F-1', 'F-2', 'F-3'], DetailAset::orderBy('kode_aset')->pluck('kode_aset')->all());
+    }
+
+    public function test_laporan_data_aset_tidak_memuat_pengajuan_data_stok(): void
+    {
+        AdminPengajuanController::pastikanTabelTersedia();
+
+        foreach (['perpindahan' => 'AJU-ASET', 'permintaan' => 'AJU-MINTA-STOK', 'lainnya_stok' => 'AJU-LAIN-STOK'] as $jenis => $nama) {
+            DB::table('pengajuan_asets')->insert([
+                'nomor_pengajuan' => $nama,
+                'jenis' => $jenis,
+                'nama_aset' => $nama,
+                'tanggal_pengajuan' => '2026-01-15',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        foreach (['master_admin' => '/laporan', 'admin' => '/admin/laporan'] as $role => $url) {
+            $this->actingAs($this->buatPengguna($role))
+                ->get($url)
+                ->assertOk()
+                ->assertSee('AJU-ASET')
+                ->assertDontSee('AJU-MINTA-STOK')
+                ->assertDontSee('AJU-LAIN-STOK')
+                ->assertSee('kunci_nilai')
+                ->assertSee('filter-tahun-laporan', false);
+        }
+    }
+
+    private function buatAset(string $kode, Cabang $cabang, int $harga, string $tanggal): DetailAset
+    {
+        return DetailAset::create([
+            'kode_aset' => $kode,
+            'item_id' => $this->kursi->id,
+            'kategori_id' => $this->kursi->kategori_id,
+            'cabang_id' => $cabang->id,
+            'merk' => 'Chitose',
+            'nomor_seri' => '-',
+            'harga_beli' => $harga,
+            'tanggal_pengadaan' => $tanggal,
+            'vendor_pengadaan' => '-',
+            'Ruangan' => 'Lobby',
+            'lokasi_saat_ini' => '-',
+            'penanggung_jawab' => '-',
+            'status_aset' => 'Baik',
+            'status_maintenance' => '-',
+            'teknisi' => '-',
+            'biaya_servis' => 0,
+            'riwayat_mutasi' => '-',
+            'status_peleburan' => '-',
+            'metode_peleburan' => '-',
+            'nilai_jual' => 0,
+            'no_berita_acara' => '-',
+        ]);
+    }
+
+    private function buatPengguna(string $role): User
+    {
+        $peran = Role::firstOrCreate(['nama_role' => $role], ['deskripsi' => $role]);
+
+        return User::factory()->create(['role' => $role, 'role_id' => $peran->id]);
+    }
+}

@@ -11,7 +11,8 @@
             $__selectAllBulk,
             $__excludedList,
             request('search'),
-            request('filter_tipe')
+            request('filter_tipe'),
+            request()->only(['filter_cabang', 'filter_tahun', 'filter_bulan'])
         );
 
         if (empty($__idsHapus)) {
@@ -1462,7 +1463,7 @@
         </div>
 
         <div class="card-box">
-            <h3 style="font-size: 16px; color: var(--primary-color); margin-bottom: 15px;">Daftar Aset Terdaftar</h3>
+            @include('layouts.data_aset_total_harga')
             <form action="{{ url()->current() }}" method="GET" class="aset-toolbar" style="margin-bottom: 15px;">
                 <div class="aset-search-wrap" style="display: flex; gap: 10px; align-items: center;">
                     <div style="position: relative; flex: 1; min-width: 300px;">
@@ -1473,7 +1474,7 @@
 
                     <button type="submit" class="btn btn-primary" style="padding: 9px 18px;">Cari Data</button>
 
-                    @if(request('search') || (request('filter_tipe') && request('filter_tipe') != 'Semua') || request('sort') === 'terlama')
+                    @if(request('search') || (request('filter_tipe') && request('filter_tipe') != 'Semua') || request('sort') === 'terlama' || request()->anyFilled(['filter_cabang', 'filter_tahun', 'filter_bulan']))
                         <a href="{{ url()->current() }}" class="btn btn-danger" style="text-decoration: none; padding: 9px 18px;">Reset</a>
                     @endif
                 </div>
@@ -1489,6 +1490,8 @@
                         <option value="Tidak Ada" {{ request('filter_tipe') == 'Tidak Ada' ? 'selected' : '' }}>Tidak Ada</option>
                     </select>
                 </div>
+
+                @include('layouts.data_aset_filter_periode')
 
                 <div style="display: flex; align-items: center; gap: 10px;">
                     <label for="sortAset" style="font-size: 13px; font-weight: 600; color: var(--text-muted);">Urutkan:</label>
@@ -1512,6 +1515,7 @@
 
                             <th>KODE ASET</th>
                             <th>NAMA ASET</th>
+                            <th>HARGA</th>
                             <th>KATEGORI</th>
                             <th>CABANG</th>
                             <th>RUANGAN</th>
@@ -1519,7 +1523,6 @@
                             <th>NOMOR SERI</th>
                             <th>UNIT</th>
                             <th>TGL PENGADAAN</th>
-                            <th>HARGA BELI</th>
                             <th>LOKASI SPESIFIK SAAT INI</th>
                             <th>PENANGGUNG JAWAB</th>
                             <th>STATUS ASET</th>
@@ -1594,6 +1597,7 @@
                                 </div>
                             </td>
                             <td>{{ $detail->item->nama_aset ?? '-' }}</td>
+                            <td style="font-weight: 700; white-space: nowrap;">{{ $detail->harga_beli ? 'Rp ' . number_format($detail->harga_beli, 0, ',', '.') : '-' }}</td>
                             <td>{{ $detail->kategori->nama_kategori ?? '-' }}</td>
                             <td style="font-weight: 600; color: #1e293b;">{{ $detail->cabang->nama_cabang ?? '-' }}</td>
 
@@ -1603,7 +1607,6 @@
                             <td>{{ $detail->nomor_seri ?? '-' }}</td>
                             <td>{{ $detail->unit ?? '-' }}</td>
                             <td>{{ $detail->tanggal_pengadaan ?? '-' }}</td>
-                            <td>{{ $detail->harga_beli ? 'Rp ' . number_format($detail->harga_beli, 0, ',', '.') : '-' }}</td>
 
                             <td>{{ $detail->lokasi_saat_ini ?? '-' }}</td>
 
@@ -2737,6 +2740,10 @@ document.getElementById('form-delete-fisik').action = `{{ url('/masteradmin/data
                 tableWrap.scrollTop = savedScrollTop;
                 tableWrap.scrollLeft = savedScrollLeft;
             }
+
+            const curTotalHarga = document.getElementById('total-harga-aset');
+            const newTotalHarga = freshDoc.getElementById('total-harga-aset');
+            if (curTotalHarga && newTotalHarga) curTotalHarga.textContent = newTotalHarga.textContent;
 
             const curPag = document.querySelector('main .custom-pagination-wrap');
             const newPag = freshDoc.querySelector('main .custom-pagination-wrap');

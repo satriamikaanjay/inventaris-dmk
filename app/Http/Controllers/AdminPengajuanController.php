@@ -6,7 +6,9 @@ use App\Models\Cabang;
 use App\Models\DataStok;
 use App\Models\DetailAset;
 use App\Models\RiwayatAktivitas;
+use App\Support\FileUploadSecurity;
 use App\Support\RolePermission;
+use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -37,26 +39,26 @@ class AdminPengajuanController extends Controller
     ];
 
     public const PREFIX_NOMOR = [
-        'perpindahan'  => 'PRP',
-        'peleburan'    => 'PLB',
-        'servis'       => 'SRV',
+        'perpindahan' => 'PRP',
+        'peleburan' => 'PLB',
+        'servis' => 'SRV',
         'lainnya_aset' => 'PLA',
-        'permintaan'   => 'PRM',
+        'permintaan' => 'PRM',
         'lainnya_stok' => 'PLS',
-        'peminjaman'   => 'PJN',
-        'lainnya'      => 'PLA',
+        'peminjaman' => 'PJN',
+        'lainnya' => 'PLA',
         'stok_lainnya' => 'PLS',
     ];
 
     public const LABEL_JENIS = [
-        'perpindahan'  => 'Pengajuan Perpindahan',
-        'peleburan'    => 'Pengajuan Peleburan',
-        'servis'       => 'Pengajuan Servis',
+        'perpindahan' => 'Pengajuan Perpindahan',
+        'peleburan' => 'Pengajuan Peleburan',
+        'servis' => 'Pengajuan Servis',
         'lainnya_aset' => 'Pengajuan Lainnya (Data Aset)',
-        'permintaan'   => 'Pengajuan Permintaan (Data Stok)',
+        'permintaan' => 'Pengajuan Permintaan (Data Stok)',
         'lainnya_stok' => 'Pengajuan Lainnya (Data Stok)',
-        'peminjaman'   => 'Pengajuan Lainnya (Data Aset)',
-        'lainnya'      => 'Pengajuan Lainnya',
+        'peminjaman' => 'Pengajuan Lainnya (Data Aset)',
+        'lainnya' => 'Pengajuan Lainnya',
         'stok_lainnya' => 'Pengajuan Lainnya (Data Stok)',
     ];
 
@@ -75,6 +77,7 @@ class AdminPengajuanController extends Controller
         if ($st === 'ditolak' || $st === 'tolak' || $st === 'rejected' || str_contains($st, 'tolak')) {
             return 'Ditolak';
         }
+
         return 'Menunggu';
     }
 
@@ -109,29 +112,49 @@ class AdminPengajuanController extends Controller
             if ($row) {
                 $katLower = mb_strtolower(trim((string) ($row->kategori_nama ?? '')));
                 $kodeUpper = mb_strtoupper(trim((string) ($row->kode_aset ?? '')));
-                if (!empty($row->data_stok_id) || str_contains($katLower, 'stok') || str_starts_with($kodeUpper, 'STK')) {
+                if (! empty($row->data_stok_id) || str_contains($katLower, 'stok') || str_starts_with($kodeUpper, 'STK')) {
                     return 'lainnya_stok';
                 }
             }
+
             return 'lainnya_aset';
         }
 
         if ($row) {
             $nomorUpper = mb_strtoupper(trim((string) ($row->nomor_pengajuan ?? '')));
-            if (str_starts_with($nomorUpper, 'PLS')) return 'lainnya_stok';
-            if (str_starts_with($nomorUpper, 'PLA') || str_starts_with($nomorUpper, 'PJN')) return 'lainnya_aset';
-            if (str_starts_with($nomorUpper, 'PRM')) return 'permintaan';
-            if (str_starts_with($nomorUpper, 'PLB')) return 'peleburan';
-            if (str_starts_with($nomorUpper, 'SRV')) return 'servis';
+            if (str_starts_with($nomorUpper, 'PLS')) {
+                return 'lainnya_stok';
+            }
+            if (str_starts_with($nomorUpper, 'PLA') || str_starts_with($nomorUpper, 'PJN')) {
+                return 'lainnya_aset';
+            }
+            if (str_starts_with($nomorUpper, 'PRM')) {
+                return 'permintaan';
+            }
+            if (str_starts_with($nomorUpper, 'PLB')) {
+                return 'peleburan';
+            }
+            if (str_starts_with($nomorUpper, 'SRV')) {
+                return 'servis';
+            }
         }
 
         return 'perpindahan';
     }
 
+    /**
+     * Apakah pengajuan ini milik Data Stok (bukan Data Aset).
+     */
+    public static function apakahPengajuanDataStok(object $row): bool
+    {
+        return ! empty($row->data_stok_id)
+            || in_array(self::normalisasiJenisUntukWeb($row->jenis ?? null, $row), ['permintaan', 'lainnya_stok'], true);
+    }
+
     public static function pastikanTabelTersedia(): void
     {
         try {
-            if (!Schema::hasTable('pengajuan_asets')) {
+            if (! Schema::hasTable('pengajuan_asets')) {
                 Schema::create('pengajuan_asets', function (Blueprint $table) {
                     $table->bigIncrements('id');
                     $table->string('nomor_pengajuan', 60)->unique();
@@ -170,28 +193,28 @@ class AdminPengajuanController extends Controller
                 });
             } else {
                 Schema::table('pengajuan_asets', function (Blueprint $table) {
-                    if (!Schema::hasColumn('pengajuan_asets', 'user_id')) {
+                    if (! Schema::hasColumn('pengajuan_asets', 'user_id')) {
                         $table->unsignedBigInteger('user_id')->nullable()->index()->after('jenis');
                     }
-                    if (!Schema::hasColumn('pengajuan_asets', 'data_stok_id')) {
+                    if (! Schema::hasColumn('pengajuan_asets', 'data_stok_id')) {
                         $table->unsignedBigInteger('data_stok_id')->nullable()->index()->after('aset_id');
                     }
-                    if (!Schema::hasColumn('pengajuan_asets', 'satuan')) {
+                    if (! Schema::hasColumn('pengajuan_asets', 'satuan')) {
                         $table->string('satuan', 50)->nullable()->after('unit_jumlah');
                     }
-                    if (!Schema::hasColumn('pengajuan_asets', 'lampiran')) {
+                    if (! Schema::hasColumn('pengajuan_asets', 'lampiran')) {
                         $table->string('lampiran', 255)->nullable()->after('keterangan');
                     }
-                    if (!Schema::hasColumn('pengajuan_asets', 'cabang_tujuan_id')) {
+                    if (! Schema::hasColumn('pengajuan_asets', 'cabang_tujuan_id')) {
                         $table->unsignedBigInteger('cabang_tujuan_id')->nullable()->after('ruangan_asal');
                     }
-                    if (!Schema::hasColumn('pengajuan_asets', 'cabang_tujuan')) {
+                    if (! Schema::hasColumn('pengajuan_asets', 'cabang_tujuan')) {
                         $table->string('cabang_tujuan', 120)->nullable()->after('cabang_tujuan_id');
                     }
-                    if (!Schema::hasColumn('pengajuan_asets', 'lampiran_nama')) {
+                    if (! Schema::hasColumn('pengajuan_asets', 'lampiran_nama')) {
                         $table->string('lampiran_nama', 255)->nullable()->after('lampiran');
                     }
-                    if (!Schema::hasColumn('pengajuan_asets', 'stok_sudah_dipotong')) {
+                    if (! Schema::hasColumn('pengajuan_asets', 'stok_sudah_dipotong')) {
                         $table->boolean('stok_sudah_dipotong')->default(false)->after('status');
                     }
                 });
@@ -203,26 +226,27 @@ class AdminPengajuanController extends Controller
     private static function apakahMasterAdmin(?string $role): bool
     {
         $norm = strtolower(str_replace(' ', '_', trim((string) ($role ?? ''))));
+
         return $norm === 'master_admin' || $norm === 'masteradmin';
     }
 
     public static function formatRowUntukWeb(object $r): array
     {
-        $lampiranFile = !empty($r->lampiran) ? (string) $r->lampiran : '';
+        $lampiranFile = ! empty($r->lampiran) ? (string) $r->lampiran : '';
         $lampiranUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['filename' => $lampiranFile]) : '';
-$lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['filename' => $lampiranFile, 'download' => 1]) : '';
+        $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['filename' => $lampiranFile, 'download' => 1]) : '';
         $tglFormatted = '-';
-        if (!empty($r->tanggal_pengajuan)) {
+        if (! empty($r->tanggal_pengajuan)) {
             try {
-                $tglFormatted = \Carbon\Carbon::parse($r->tanggal_pengajuan)->format('d/m/Y');
+                $tglFormatted = Carbon::parse($r->tanggal_pengajuan)->format('d/m/Y');
             } catch (\Throwable $e) {
                 $tglFormatted = (string) $r->tanggal_pengajuan;
             }
         }
         $tglSelesaiFormatted = '-';
-        if (!empty($r->tanggal_selesai)) {
+        if (! empty($r->tanggal_selesai)) {
             try {
-                $tglSelesaiFormatted = \Carbon\Carbon::parse($r->tanggal_selesai)->format('d/m/Y');
+                $tglSelesaiFormatted = Carbon::parse($r->tanggal_selesai)->format('d/m/Y');
             } catch (\Throwable $e) {
                 $tglSelesaiFormatted = (string) $r->tanggal_selesai;
             }
@@ -233,49 +257,49 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         $grupTarget = in_array($jenisNorm, ['permintaan', 'lainnya_stok'], true) ? 'data_stok' : 'data_aset';
 
         return [
-            'id'                    => (int) $r->id,
-            'nomor_pengajuan'       => (string) ($r->nomor_pengajuan ?? '-'),
-            'jenis'                 => $jenisNorm,
-            'jenis_asli'            => strtolower((string) ($r->jenis ?? $jenisNorm)),
-            'grup_target'           => $grupTarget,
-            'jenis_label'           => self::LABEL_JENIS[$jenisNorm] ?? 'Pengajuan Aset',
-            'user_id'               => $r->user_id ? (int) $r->user_id : null,
-            'aset_id'               => $r->aset_id ? (int) $r->aset_id : null,
-            'data_stok_id'          => isset($r->data_stok_id) && $r->data_stok_id ? (int) $r->data_stok_id : null,
-            'kode_aset'             => (string) ($r->kode_aset ?? '-'),
-            'nama_aset'             => (string) ($r->nama_aset ?? '-'),
-            'kategori_nama'         => (string) ($r->kategori_nama ?? '-'),
-            'unit_jumlah'           => (int) ($r->unit_jumlah ?? 1),
-            'satuan'                => (string) ($r->satuan ?? '-'),
-            'stok_sudah_dipotong'   => !empty($r->stok_sudah_dipotong),
-            'pemohon'               => (string) ($r->pemohon ?? '-'),
-            'divisi'                => (string) ($r->divisi ?? '-'),
-            'cabang_asal'           => (string) ($r->cabang_asal ?? '-'),
-            'ruangan_asal'          => (string) ($r->ruangan_asal ?? '-'),
-            'cabang_tujuan_id'      => $r->cabang_tujuan_id ? (int) $r->cabang_tujuan_id : null,
-            'cabang_tujuan'         => (string) ($r->cabang_tujuan ?? '-'),
-            'ruangan_tujuan'        => (string) ($r->ruangan_tujuan ?? '-'),
+            'id' => (int) $r->id,
+            'nomor_pengajuan' => (string) ($r->nomor_pengajuan ?? '-'),
+            'jenis' => $jenisNorm,
+            'jenis_asli' => strtolower((string) ($r->jenis ?? $jenisNorm)),
+            'grup_target' => $grupTarget,
+            'jenis_label' => self::LABEL_JENIS[$jenisNorm] ?? 'Pengajuan Aset',
+            'user_id' => $r->user_id ? (int) $r->user_id : null,
+            'aset_id' => $r->aset_id ? (int) $r->aset_id : null,
+            'data_stok_id' => isset($r->data_stok_id) && $r->data_stok_id ? (int) $r->data_stok_id : null,
+            'kode_aset' => (string) ($r->kode_aset ?? '-'),
+            'nama_aset' => (string) ($r->nama_aset ?? '-'),
+            'kategori_nama' => (string) ($r->kategori_nama ?? '-'),
+            'unit_jumlah' => (int) ($r->unit_jumlah ?? 1),
+            'satuan' => (string) ($r->satuan ?? '-'),
+            'stok_sudah_dipotong' => ! empty($r->stok_sudah_dipotong),
+            'pemohon' => (string) ($r->pemohon ?? '-'),
+            'divisi' => (string) ($r->divisi ?? '-'),
+            'cabang_asal' => (string) ($r->cabang_asal ?? '-'),
+            'ruangan_asal' => (string) ($r->ruangan_asal ?? '-'),
+            'cabang_tujuan_id' => $r->cabang_tujuan_id ? (int) $r->cabang_tujuan_id : null,
+            'cabang_tujuan' => (string) ($r->cabang_tujuan ?? '-'),
+            'ruangan_tujuan' => (string) ($r->ruangan_tujuan ?? '-'),
             'penanggung_jawab_baru' => (string) ($r->penanggung_jawab_baru ?? '-'),
-            'tanggal_pengajuan'     => (string) ($r->tanggal_pengajuan ?? ''),
-            'tanggal_formatted'     => $tglFormatted,
-            'tanggal_selesai'       => (string) ($r->tanggal_selesai ?? ''),
-            'tanggal_selesai_fmt'   => $tglSelesaiFormatted,
-            'metode_peleburan'      => (string) ($r->metode_peleburan ?? '-'),
-            'nilai_estimasi'        => (float) ($r->nilai_estimasi ?? 0),
-            'nilai_estimasi_fmt'    => 'Rp ' . number_format((float) ($r->nilai_estimasi ?? 0), 0, ',', '.'),
-            'no_berita_acara'       => (string) ($r->no_berita_acara ?? '-'),
-            'teknisi'               => (string) ($r->teknisi ?? '-'),
-            'prioritas'             => (string) ($r->prioritas ?? 'Normal'),
-            'keterangan'            => (string) ($r->keterangan ?? '-'),
-            'lampiran'              => $lampiranFile,
-            'lampiran_nama'         => (string) ($r->lampiran_nama ?? ($lampiranFile ?: '')),
-            'lampiran_url'          => $lampiranUrl,
+            'tanggal_pengajuan' => (string) ($r->tanggal_pengajuan ?? ''),
+            'tanggal_formatted' => $tglFormatted,
+            'tanggal_selesai' => (string) ($r->tanggal_selesai ?? ''),
+            'tanggal_selesai_fmt' => $tglSelesaiFormatted,
+            'metode_peleburan' => (string) ($r->metode_peleburan ?? '-'),
+            'nilai_estimasi' => (float) ($r->nilai_estimasi ?? 0),
+            'nilai_estimasi_fmt' => 'Rp '.number_format((float) ($r->nilai_estimasi ?? 0), 0, ',', '.'),
+            'no_berita_acara' => (string) ($r->no_berita_acara ?? '-'),
+            'teknisi' => (string) ($r->teknisi ?? '-'),
+            'prioritas' => (string) ($r->prioritas ?? 'Normal'),
+            'keterangan' => (string) ($r->keterangan ?? '-'),
+            'lampiran' => $lampiranFile,
+            'lampiran_nama' => (string) ($r->lampiran_nama ?? ($lampiranFile ?: '')),
+            'lampiran_url' => $lampiranUrl,
             'lampiran_download_url' => $lampiranDownloadUrl,
-            'catatan_admin'         => (string) ($r->catatan_admin ?? ''),
-            'sumber'                => (string) ($r->sumber ?? 'User Mobile'),
-            'status'                => $statusNorm,
-            'status_url'            => route('pengajuan.status', $r->id),
-            'harga_url'             => route('pengajuan.harga', $r->id),
+            'catatan_admin' => (string) ($r->catatan_admin ?? ''),
+            'sumber' => (string) ($r->sumber ?? 'User Mobile'),
+            'status' => $statusNorm,
+            'status_url' => route('pengajuan.status', $r->id),
+            'harga_url' => route('pengajuan.harga', $r->id),
         ];
     }
 
@@ -283,20 +307,20 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
     {
         self::pastikanTabelTersedia();
         $perJenis = [
-            'perpindahan'  => 0,
-            'peleburan'    => 0,
-            'servis'       => 0,
+            'perpindahan' => 0,
+            'peleburan' => 0,
+            'servis' => 0,
             'lainnya_aset' => 0,
-            'permintaan'   => 0,
+            'permintaan' => 0,
             'lainnya_stok' => 0,
-            'peminjaman'   => 0,
+            'peminjaman' => 0,
         ];
         $totalPerJenis = [
-            'perpindahan'  => 0,
-            'peleburan'    => 0,
-            'servis'       => 0,
+            'perpindahan' => 0,
+            'peleburan' => 0,
+            'servis' => 0,
             'lainnya_aset' => 0,
-            'permintaan'   => 0,
+            'permintaan' => 0,
             'lainnya_stok' => 0,
         ];
         $totalPending = 0;
@@ -327,10 +351,11 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
             }
         } catch (\Throwable $e) {
         }
+
         return [
-            'total_semua'     => $totalSemua,
-            'total_pending'   => $totalPending,
-            'per_jenis'       => $perJenis,
+            'total_semua' => $totalSemua,
+            'total_pending' => $totalPending,
+            'per_jenis' => $perJenis,
             'total_per_jenis' => $totalPerJenis,
         ];
     }
@@ -351,17 +376,18 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         }
 
         if ($request->has('_poll_pengajuan_rt')) {
-            $formatted = $pengajuanList->map(fn($r) => self::formatRowUntukWeb($r))->values();
+            $formatted = $pengajuanList->map(fn ($r) => self::formatRowUntukWeb($r))->values();
             $ringkasan = self::hitungRingkasanPending();
+
             return response()->json([
-                'success'         => true,
-                'total_semua'     => $formatted->count(),
-                'total_menunggu'  => $formatted->where('status', 'Menunggu')->count(),
-                'total_acc'       => $formatted->whereIn('status', ['Disetujui', 'Selesai'])->count(),
-                'total_ditolak'   => $formatted->where('status', 'Ditolak')->count(),
-                'pending_jenis'   => $ringkasan['per_jenis'],
+                'success' => true,
+                'total_semua' => $formatted->count(),
+                'total_menunggu' => $formatted->where('status', 'Menunggu')->count(),
+                'total_acc' => $formatted->whereIn('status', ['Disetujui', 'Selesai'])->count(),
+                'total_ditolak' => $formatted->where('status', 'Ditolak')->count(),
+                'pending_jenis' => $ringkasan['per_jenis'],
                 'total_per_jenis' => $ringkasan['total_per_jenis'],
-                'items'           => $formatted,
+                'items' => $formatted,
             ]);
         }
 
@@ -378,10 +404,11 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         self::pastikanTabelTersedia();
 
         $row = DB::table('pengajuan_asets')->where('id', $id)->first();
-        if (!$row) {
+        if (! $row) {
             if ($request->wantsJson() || $request->ajax()) {
                 return response()->json(['success' => false, 'message' => 'Data pengajuan tidak ditemukan.'], 404);
             }
+
             return redirect()->back()->withErrors(['Data pengajuan tidak ditemukan.']);
         }
 
@@ -389,29 +416,29 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         $isMasterAdmin = self::apakahMasterAdmin($roleUser);
         $rawJenisRow = strtolower(trim((string) ($row->jenis ?? 'perpindahan')));
         $normJenisRow = self::normalisasiJenisUntukWeb($rawJenisRow, $row);
-        $jenisKey = 'pengajuan_' . $normJenisRow;
+        $jenisKey = 'pengajuan_'.$normJenisRow;
         if (
-            !$isMasterAdmin
+            ! $isMasterAdmin
             && (
-                !RolePermission::can($roleUser, 'pengajuan', 'view')
-                || !RolePermission::can($roleUser, $jenisKey, 'view')
-                || ($rawJenisRow === 'peminjaman' && !RolePermission::can($roleUser, 'pengajuan_peminjaman', 'view'))
+                ! RolePermission::can($roleUser, 'pengajuan', 'view')
+                || ! RolePermission::can($roleUser, $jenisKey, 'view')
+                || ($rawJenisRow === 'peminjaman' && ! RolePermission::can($roleUser, 'pengajuan_peminjaman', 'view'))
             )
         ) {
             return RolePermission::denyResponse($request, 'Hak akses verifikasi pengajuan ini telah ditutup oleh Master Admin.');
         }
 
         $statusBaru = ucfirst(strtolower(trim((string) $request->input('status', 'Disetujui'))));
-        if (!in_array($statusBaru, ['Menunggu', 'Disetujui', 'Ditolak', 'Selesai'], true)) {
+        if (! in_array($statusBaru, ['Menunggu', 'Disetujui', 'Ditolak', 'Selesai'], true)) {
             $statusBaru = 'Disetujui';
         }
 
         $catatanAdmin = trim((string) $request->input('catatan_admin', $row->catatan_admin ?? ''));
 
         $dataUpdate = [
-            'status'        => $statusBaru,
+            'status' => $statusBaru,
             'catatan_admin' => $catatanAdmin !== '' ? $catatanAdmin : $row->catatan_admin,
-            'updated_at'    => now(),
+            'updated_at' => now(),
         ];
 
         $statusSebelum = strtolower(trim((string) ($row->status ?? 'Menunggu')));
@@ -459,7 +486,7 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
 
         DB::table('pengajuan_asets')->where('id', $id)->update($dataUpdate);
 
-        if (in_array($statusBaru, ['Disetujui', 'Selesai'], true) && !empty($row->aset_id)) {
+        if (in_array($statusBaru, ['Disetujui', 'Selesai'], true) && ! empty($row->aset_id)) {
             $aset = DetailAset::with('item')->find($row->aset_id);
             if ($aset) {
                 $jenis = strtolower((string) $row->jenis);
@@ -468,11 +495,11 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
 
                 if ($jenis === 'perpindahan') {
                     $targetCabangObj = null;
-                    if (!empty($row->cabang_tujuan_id) && (int) $row->cabang_tujuan_id > 0) {
+                    if (! empty($row->cabang_tujuan_id) && (int) $row->cabang_tujuan_id > 0) {
                         $targetCabangObj = Cabang::find((int) $row->cabang_tujuan_id);
                     }
                     $cabangTujuanTeks = trim((string) ($row->cabang_tujuan ?? ''));
-                    if (!$targetCabangObj && $cabangTujuanTeks !== '' && $cabangTujuanTeks !== '-') {
+                    if (! $targetCabangObj && $cabangTujuanTeks !== '' && $cabangTujuanTeks !== '-') {
                         $targetCabangObj = Cabang::whereRaw('LOWER(TRIM(nama_cabang)) = ?', [mb_strtolower($cabangTujuanTeks, 'UTF-8')])->first();
                     }
 
@@ -482,9 +509,9 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
                         : ($cabangTujuanTeks !== '' && $cabangTujuanTeks !== '-' ? $cabangTujuanTeks : ($aset->lokasi_saat_ini ?: '-'));
 
                     $updateAset = [
-                        'Ruangan'         => $ruanganBaru,
-                        'riwayat_mutasi'  => 'Mutasi dari ' . ($row->cabang_asal ?: '-') . ' (' . ($row->ruangan_asal ?: '-') . ') ke ' . $namaCabangTujuanFinal . ' (' . $ruanganBaru . ') [' . $row->nomor_pengajuan . ']',
-                        'tanggal_mutasi'  => $tglAksi,
+                        'Ruangan' => $ruanganBaru,
+                        'riwayat_mutasi' => 'Mutasi dari '.($row->cabang_asal ?: '-').' ('.($row->ruangan_asal ?: '-').') ke '.$namaCabangTujuanFinal.' ('.$ruanganBaru.') ['.$row->nomor_pengajuan.']',
+                        'tanggal_mutasi' => $tglAksi,
                         'status_berjalan' => DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $ruanganBaru, $namaCabangTujuanFinal),
                     ];
                     if ($targetCabangObj) {
@@ -493,19 +520,19 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
                     if ($namaCabangTujuanFinal !== '' && $namaCabangTujuanFinal !== '-') {
                         $updateAset['lokasi_saat_ini'] = $namaCabangTujuanFinal;
                     }
-                    if (!empty($row->penanggung_jawab_baru) && $row->penanggung_jawab_baru !== '-') {
+                    if (! empty($row->penanggung_jawab_baru) && $row->penanggung_jawab_baru !== '-') {
                         $updateAset['penanggung_jawab'] = $row->penanggung_jawab_baru;
                     }
                     $aset->update($updateAset);
                 } elseif ($jenis === 'peleburan') {
                     $aset->update([
-                        'status_peleburan'  => 'Dilebur (' . $row->nomor_pengajuan . ')',
+                        'status_peleburan' => 'Dilebur ('.$row->nomor_pengajuan.')',
                         'tanggal_peleburan' => $tglAksi,
-                        'metode_peleburan'  => $row->metode_peleburan ?: 'Dilebur',
-                        'nilai_jual'        => (int) round((float) ($row->nilai_estimasi ?? 0)),
-                        'no_berita_acara'   => ($row->no_berita_acara && $row->no_berita_acara !== '-') ? $row->no_berita_acara : $aset->no_berita_acara,
-                        'status_aset'       => 'Rusak Berat',
-                        'status_berjalan'   => 'Aset Tidak Berjalan',
+                        'metode_peleburan' => $row->metode_peleburan ?: 'Dilebur',
+                        'nilai_jual' => (int) round((float) ($row->nilai_estimasi ?? 0)),
+                        'no_berita_acara' => ($row->no_berita_acara && $row->no_berita_acara !== '-') ? $row->no_berita_acara : $aset->no_berita_acara,
+                        'status_aset' => 'Rusak Berat',
+                        'status_berjalan' => 'Aset Tidak Berjalan',
                     ]);
                 } elseif ($jenis === 'servis') {
                     $teknisiFinal = $dataUpdate['teknisi'] ?? $row->teknisi;
@@ -515,31 +542,31 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
                     $tglBerikutnyaFinal = $dataUpdate['tanggal_selesai'] ?? $row->tanggal_selesai;
 
                     $updateServis = [
-                        'teknisi'      => ($teknisiFinal && $teknisiFinal !== '-') ? $teknisiFinal : ($aset->teknisi ?: '-'),
+                        'teknisi' => ($teknisiFinal && $teknisiFinal !== '-') ? $teknisiFinal : ($aset->teknisi ?: '-'),
                         'biaya_servis' => $biayaFinal,
                     ];
-                    if (!empty($tglBerikutnyaFinal)) {
+                    if (! empty($tglBerikutnyaFinal)) {
                         $updateServis['servis_berikutnya'] = $tglBerikutnyaFinal;
                     }
                     if ($statusBaru === 'Selesai') {
-                        $updateServis['status_maintenance'] = 'Selesai Servis (' . $row->nomor_pengajuan . ')';
+                        $updateServis['status_maintenance'] = 'Selesai Servis ('.$row->nomor_pengajuan.')';
                         $updateServis['status_aset'] = 'Baik';
                         $updateServis['status_berjalan'] = DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $aset->Ruangan, $aset->lokasi_saat_ini);
                         $updateServis['servis_terakhir'] = date('Y-m-d');
                     } else {
                         $updateServis['status_aset'] = 'Perbaikan';
-                        $updateServis['status_maintenance'] = 'Sedang Servis (' . $row->nomor_pengajuan . ')';
+                        $updateServis['status_maintenance'] = 'Sedang Servis ('.$row->nomor_pengajuan.')';
                     }
                     $aset->update($updateServis);
                 } elseif ($jenis === 'peminjaman') {
                     if ($statusBaru === 'Selesai') {
                         $aset->update([
-                            'status_aset'     => 'Baik',
+                            'status_aset' => 'Baik',
                             'status_berjalan' => DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $aset->Ruangan, $aset->lokasi_saat_ini),
                         ]);
                     } else {
                         $aset->update([
-                            'status_aset'      => 'Dipinjam',
+                            'status_aset' => 'Dipinjam',
                             'penanggung_jawab' => ($row->pemohon && $row->pemohon !== '-') ? $row->pemohon : $aset->penanggung_jawab,
                         ]);
                     }
@@ -551,26 +578,27 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
 
         $labelAksi = $statusBaru === 'Disetujui' ? 'Menyetujui (ACC)' : ($statusBaru === 'Ditolak' ? 'Menolak' : 'Menyelesaikan');
         $this->catatRiwayat(
-            $labelAksi . ' ' . (self::LABEL_JENIS[$row->jenis] ?? 'Pengajuan') . ' dari ' . ($row->pemohon ?: 'User') . ' (' . $row->nomor_pengajuan . ')' . ($stokNote ? ' — ' . $stokNote : ''),
+            $labelAksi.' '.(self::LABEL_JENIS[$row->jenis] ?? 'Pengajuan').' dari '.($row->pemohon ?: 'User').' ('.$row->nomor_pengajuan.')'.($stokNote ? ' — '.$stokNote : ''),
             'Pengajuan'
         );
 
         if ($request->wantsJson() || $request->ajax() || $request->is('api/*')) {
             $updatedRow = DB::table('pengajuan_asets')->where('id', $id)->first();
             $ringkasan = self::hitungRingkasanPending();
+
             return response()->json([
-                'success'       => true,
-                'message'       => 'Pengajuan ' . $row->nomor_pengajuan . ' berhasil diperbarui menjadi ' . ($statusBaru === 'Disetujui' ? 'Diterima (ACC)' : $statusBaru) . ($stokNote ? '. ' . $stokNote : '.'),
-                'item'          => $updatedRow ? self::formatRowUntukWeb($updatedRow) : null,
+                'success' => true,
+                'message' => 'Pengajuan '.$row->nomor_pengajuan.' berhasil diperbarui menjadi '.($statusBaru === 'Disetujui' ? 'Diterima (ACC)' : $statusBaru).($stokNote ? '. '.$stokNote : '.'),
+                'item' => $updatedRow ? self::formatRowUntukWeb($updatedRow) : null,
                 'pending_jenis' => $ringkasan['per_jenis'],
                 'total_pending' => $ringkasan['total_pending'],
-                'stok_note'     => $stokNote,
+                'stok_note' => $stokNote,
             ]);
         }
 
         return redirect()
             ->route('pengajuan.index', ['jenis' => $row->jenis])
-            ->with('success', 'Pengajuan ' . $row->nomor_pengajuan . ' berhasil di-' . ($statusBaru === 'Disetujui' ? 'ACC (Disetujui)' : $statusBaru) . ($stokNote ? ' (' . $stokNote . ')!' : '!'));
+            ->with('success', 'Pengajuan '.$row->nomor_pengajuan.' berhasil di-'.($statusBaru === 'Disetujui' ? 'ACC (Disetujui)' : $statusBaru).($stokNote ? ' ('.$stokNote.')!' : '!'));
     }
 
     /**
@@ -580,6 +608,7 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
     {
         if (is_int($raw) || is_float($raw)) {
             $val = (float) $raw;
+
             return ($val >= 0 && $val <= 9999999999999.99) ? round($val, 2) : null;
         }
 
@@ -609,7 +638,7 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         } elseif ($hasComma) {
             $parts = explode(',', $clean);
             if (count($parts) === 2 && strlen($parts[1]) <= 2) {
-                $clean = $parts[0] . '.' . $parts[1];
+                $clean = $parts[0].'.'.$parts[1];
             } else {
                 $clean = str_replace(',', '', $clean);
             }
@@ -620,7 +649,7 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
             }
         }
 
-        if (!is_numeric($clean)) {
+        if (! is_numeric($clean)) {
             return null;
         }
 
@@ -637,13 +666,13 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         self::pastikanTabelTersedia();
 
         $row = DB::table('pengajuan_asets')->where('id', $id)->first();
-        if (!$row) {
+        if (! $row) {
             return response()->json(['success' => false, 'message' => 'Data pengajuan tidak ditemukan.'], 404);
         }
 
         $rawJenisRow = strtolower(trim((string) ($row->jenis ?? 'perpindahan')));
         $normJenisRow = self::normalisasiJenisUntukWeb($rawJenisRow, $row);
-        if (!in_array($normJenisRow, ['lainnya_aset', 'lainnya_stok'], true)) {
+        if (! in_array($normJenisRow, ['lainnya_aset', 'lainnya_stok'], true)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Edit harga hanya tersedia untuk Pengajuan Lainnya.',
@@ -652,27 +681,28 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
 
         $roleUser = Auth::check() ? Auth::user()->role : null;
         $isMasterAdmin = self::apakahMasterAdmin($roleUser);
-        $jenisKey = 'pengajuan_' . $normJenisRow;
+        $jenisKey = 'pengajuan_'.$normJenisRow;
         if (
-            !$isMasterAdmin
+            ! $isMasterAdmin
             && (
-                !RolePermission::can($roleUser, 'pengajuan', 'view')
-                || !RolePermission::can($roleUser, $jenisKey, 'view')
-                || ($rawJenisRow === 'peminjaman' && !RolePermission::can($roleUser, 'pengajuan_peminjaman', 'view'))
+                ! RolePermission::can($roleUser, 'pengajuan', 'view')
+                || ! RolePermission::can($roleUser, $jenisKey, 'view')
+                || ($rawJenisRow === 'peminjaman' && ! RolePermission::can($roleUser, 'pengajuan_peminjaman', 'view'))
             )
         ) {
             return RolePermission::denyResponse($request, 'Hak akses mengubah harga pengajuan ini telah ditutup oleh Master Admin.');
         }
 
         $statusSaatIni = strtolower(trim((string) ($row->status ?? 'Menunggu')));
-        if (!$isMasterAdmin && $statusSaatIni !== 'menunggu') {
+        if (! $isMasterAdmin && $statusSaatIni !== 'menunggu') {
             $labelStatusKunci = in_array($statusSaatIni, ['disetujui', 'selesai'], true)
                 ? 'sudah di-ACC'
-                : 'sudah diverifikasi (' . ($row->status ?? '-') . ')';
+                : 'sudah diverifikasi ('.($row->status ?? '-').')';
+
             return response()->json([
                 'success' => false,
-                'locked'  => true,
-                'message' => 'Harga tidak dapat diedit oleh Admin karena pengajuan ' . $labelStatusKunci . '. Hanya Master Admin yang dapat mengubah harga.',
+                'locked' => true,
+                'message' => 'Harga tidak dapat diedit oleh Admin karena pengajuan '.$labelStatusKunci.'. Hanya Master Admin yang dapat mengubah harga.',
             ], 403);
         }
 
@@ -689,15 +719,15 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
 
         DB::table('pengajuan_asets')->where('id', $id)->update([
             'nilai_estimasi' => $hargaBaru,
-            'updated_at'     => now(),
+            'updated_at' => now(),
         ]);
 
-        $fmtLama = 'Rp ' . number_format($hargaLama, 0, ',', '.');
-        $fmtBaru = 'Rp ' . number_format($hargaBaru, 0, ',', '.');
+        $fmtLama = 'Rp '.number_format($hargaLama, 0, ',', '.');
+        $fmtBaru = 'Rp '.number_format($hargaBaru, 0, ',', '.');
         $labelAktor = $isMasterAdmin ? 'Master Admin' : 'Admin';
 
         $this->catatRiwayat(
-            'Mengubah harga ' . (self::LABEL_JENIS[$normJenisRow] ?? 'Pengajuan Lainnya') . ' (' . $row->nomor_pengajuan . ') dari ' . $fmtLama . ' menjadi ' . $fmtBaru . ' oleh ' . $labelAktor,
+            'Mengubah harga '.(self::LABEL_JENIS[$normJenisRow] ?? 'Pengajuan Lainnya').' ('.$row->nomor_pengajuan.') dari '.$fmtLama.' menjadi '.$fmtBaru.' oleh '.$labelAktor,
             'Pengajuan'
         );
 
@@ -705,8 +735,8 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
 
         return response()->json([
             'success' => true,
-            'message' => 'Harga pengajuan ' . $row->nomor_pengajuan . ' berhasil diperbarui menjadi ' . $fmtBaru . '.',
-            'item'    => $updatedRow ? self::formatRowUntukWeb($updatedRow) : null,
+            'message' => 'Harga pengajuan '.$row->nomor_pengajuan.' berhasil diperbarui menjadi '.$fmtBaru.'.',
+            'item' => $updatedRow ? self::formatRowUntukWeb($updatedRow) : null,
         ]);
     }
 
@@ -718,22 +748,22 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         if (strtolower((string) ($row->jenis ?? '')) !== 'permintaan') {
             return null;
         }
-        if (!in_array($statusBaru, ['Disetujui', 'Selesai'], true)) {
+        if (! in_array($statusBaru, ['Disetujui', 'Selesai'], true)) {
             return null;
         }
-        if (!empty($row->stok_sudah_dipotong) || !Schema::hasTable('data_stoks')) {
+        if (! empty($row->stok_sudah_dipotong) || ! Schema::hasTable('data_stoks')) {
             return null;
         }
 
         $stokObj = null;
-        if (!empty($row->data_stok_id)) {
+        if (! empty($row->data_stok_id)) {
             $stokObj = DataStok::find((int) $row->data_stok_id);
-        } elseif (empty($row->aset_id) && !empty($row->nama_aset) && $row->nama_aset !== '-') {
+        } elseif (empty($row->aset_id) && ! empty($row->nama_aset) && $row->nama_aset !== '-') {
             $namaLower = mb_strtolower(trim((string) $row->nama_aset));
             $stokObj = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [$namaLower])->first();
         }
 
-        if (!$stokObj) {
+        if (! $stokObj) {
             return null;
         }
 
@@ -758,13 +788,14 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
             if (Schema::hasColumn('pengajuan_asets', 'data_stok_id') && empty($row->data_stok_id)) {
                 $updatePengajuan['data_stok_id'] = $stokObj->id;
             }
-            if (!empty($updatePengajuan)) {
+            if (! empty($updatePengajuan)) {
                 DB::table('pengajuan_asets')->where('id', $row->id)->update($updatePengajuan);
             }
         });
 
         $sat = ($row->satuan ?? $stokObj->satuan ?? '');
-        $satSuffix = ($sat !== '' && $sat !== '-') ? (' ' . $sat) : '';
+        $satSuffix = ($sat !== '' && $sat !== '-') ? (' '.$sat) : '';
+
         return "Stok \"{$stokObj->nama_barang}\" otomatis berkurang dari {$stokSebelum}{$satSuffix} menjadi {$stokSesudah}{$satSuffix}";
     }
 
@@ -780,14 +811,14 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
             $query->where('status', trim((string) $request->input('status')));
         }
         if ($request->filled('pemohon')) {
-            $query->where('pemohon', 'like', '%' . trim((string) $request->input('pemohon')) . '%');
+            $query->where('pemohon', 'like', '%'.trim((string) $request->input('pemohon')).'%');
         }
 
-        $rows = $query->get()->map(fn($r) => $this->mapRowForMobile($r));
+        $rows = $query->get()->map(fn ($r) => $this->mapRowForMobile($r));
 
         return response()->json([
             'status' => 'success',
-            'data'   => $rows,
+            'data' => $rows,
         ]);
     }
 
@@ -801,11 +832,11 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
 
         if ($userId <= 0 && $namaLower === '') {
             return response()->json([
-                'status'        => 'success',
+                'status' => 'success',
                 'total_pending' => 0,
                 'total_riwayat' => 0,
-                'pending'       => [],
-                'riwayat'       => [],
+                'pending' => [],
+                'riwayat' => [],
             ]);
         }
 
@@ -828,19 +859,20 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         });
 
         $rows = $query->get();
-        $mapped = $rows->map(fn($r) => $this->mapRowForMobile($r))->values();
+        $mapped = $rows->map(fn ($r) => $this->mapRowForMobile($r))->values();
 
         $pending = $mapped->filter(function ($item) {
             $st = strtolower((string) ($item['status'] ?? 'menunggu'));
+
             return $st === 'menunggu' || $st === 'pending';
         })->values();
 
         return response()->json([
-            'status'        => 'success',
+            'status' => 'success',
             'total_pending' => $pending->count(),
             'total_riwayat' => $mapped->count(),
-            'pending'       => $pending,
-            'riwayat'       => $mapped,
+            'pending' => $pending,
+            'riwayat' => $mapped,
         ]);
     }
 
@@ -853,9 +885,9 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         $jenis = str_replace('pengajuan ', '', $jenis);
         $jenis = str_replace([' ', '-'], '_', $jenis);
 
-        if (!in_array($jenis, self::JENIS_VALID, true)) {
+        if (! in_array($jenis, self::JENIS_VALID, true)) {
             return response()->json([
-                'status'  => 'error',
+                'status' => 'error',
                 'success' => false,
                 'message' => 'Jenis pengajuan tidak valid. Gunakan: perpindahan, peleburan, servis, lainnya_aset, permintaan, atau lainnya_stok.',
             ], 422);
@@ -878,7 +910,7 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         if ($request->filled('aset_id')) {
             $asetObj = DetailAset::with(['item', 'kategori', 'cabang'])->find($request->input('aset_id'));
         }
-        if (!$asetObj && $request->filled('kode_aset')) {
+        if (! $asetObj && $request->filled('kode_aset')) {
             $cleanKode = trim(str_replace('Kode:', '', (string) $request->input('kode_aset')));
             $asetObj = DetailAset::with(['item', 'kategori', 'cabang'])
                 ->where('kode_aset', $cleanKode)
@@ -891,7 +923,7 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         if ($cabangInputId > 0) {
             $cabangAsalObj = Cabang::find($cabangInputId);
         }
-        if (!$cabangAsalObj && $cabangInputNama !== '' && $cabangInputNama !== '-') {
+        if (! $cabangAsalObj && $cabangInputNama !== '' && $cabangInputNama !== '-') {
             $cabangAsalObj = Cabang::whereRaw('LOWER(TRIM(nama_cabang)) = ?', [mb_strtolower($cabangInputNama, 'UTF-8')])->first();
         }
 
@@ -901,18 +933,18 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         if ($cabangTujuanInputId > 0) {
             $cabangTujuanObj = Cabang::find($cabangTujuanInputId);
         }
-        if (!$cabangTujuanObj && $cabangTujuanInputNama !== '' && $cabangTujuanInputNama !== '-') {
+        if (! $cabangTujuanObj && $cabangTujuanInputNama !== '' && $cabangTujuanInputNama !== '-') {
             $cabangTujuanObj = Cabang::whereRaw('LOWER(TRIM(nama_cabang)) = ?', [mb_strtolower($cabangTujuanInputNama, 'UTF-8')])->first();
         }
-        if (!$cabangTujuanObj && $cabangTujuanInputNama === '' && $cabangAsalObj) {
+        if (! $cabangTujuanObj && $cabangTujuanInputNama === '' && $cabangAsalObj) {
             $cabangTujuanObj = $cabangAsalObj;
         }
 
         $namaBarangInput = trim((string) $request->input('nama_aset', $request->input('nama_barang', '-')));
         $stokObj = null;
-        if (in_array($jenis, ['permintaan', 'lainnya_stok'], true) && !$asetObj && Schema::hasTable('data_stoks')) {
+        if (in_array($jenis, ['permintaan', 'lainnya_stok'], true) && ! $asetObj && Schema::hasTable('data_stoks')) {
             $reqStokId = $request->input('data_stok_id', $request->input('stok_id'));
-            if (!empty($reqStokId)) {
+            if (! empty($reqStokId)) {
                 $stokObj = DataStok::find((int) $reqStokId);
             } elseif ($namaBarangInput !== '' && $namaBarangInput !== '-') {
                 $stokObj = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [mb_strtolower($namaBarangInput)])->first();
@@ -921,7 +953,7 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
 
         $kodeAset = $asetObj
             ? $asetObj->kode_aset
-            : trim(str_replace('Kode:', '', (string) $request->input('kode_aset', $stokObj ? ('STK-' . str_pad((string) $stokObj->id, 3, '0', STR_PAD_LEFT)) : '-')));
+            : trim(str_replace('Kode:', '', (string) $request->input('kode_aset', $stokObj ? ('STK-'.str_pad((string) $stokObj->id, 3, '0', STR_PAD_LEFT)) : '-')));
         $namaAset = $asetObj
             ? ($asetObj->item->nama_aset ?? '-')
             : ($stokObj && ($namaBarangInput === '' || $namaBarangInput === '-') ? $stokObj->nama_barang : ($namaBarangInput !== '' ? $namaBarangInput : '-'));
@@ -956,10 +988,10 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
 
             if ($ruanganTujuan === '-' || $ruanganTujuan === '') {
                 if ($isAntarCabang) {
-                    $ruanganTujuan = 'Kantor Cabang ' . $cabangTujuanNama;
+                    $ruanganTujuan = 'Kantor Cabang '.$cabangTujuanNama;
                 } else {
                     return response()->json([
-                        'status'  => 'error',
+                        'status' => 'error',
                         'success' => false,
                         'message' => 'Ruangan tujuan baru wajib dipilih untuk pengajuan perpindahan.',
                     ], 422);
@@ -971,7 +1003,7 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         $originalFileName = null;
 
         $dirLampiran = public_path('lampiran_pengajuan');
-        if (!is_dir($dirLampiran)) {
+        if (! is_dir($dirLampiran)) {
             @mkdir($dirLampiran, 0775, true);
         }
 
@@ -992,25 +1024,25 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         }
 
         if ($fileObj) {
-            $uploadError = \App\Support\FileUploadSecurity::validateUploadedFile(
+            $uploadError = FileUploadSecurity::validateUploadedFile(
                 $fileObj,
-                \App\Support\FileUploadSecurity::ALLOWED_EXTENSIONS
+                FileUploadSecurity::ALLOWED_EXTENSIONS
             );
             if ($uploadError !== null) {
                 return response()->json([
-                    'status'  => 'error',
+                    'status' => 'error',
                     'success' => false,
                     'message' => $uploadError,
                 ], 422);
             }
             $originalFileName = basename((string) $fileObj->getClientOriginalName());
             $ext = strtolower((string) $fileObj->getClientOriginalExtension());
-            if (in_array($ext, \App\Support\FileUploadSecurity::IMAGE_EXTENSIONS, true) && function_exists('imagecreatefromstring') && function_exists('imagewebp')) {
+            if (in_array($ext, FileUploadSecurity::IMAGE_EXTENSIONS, true) && function_exists('imagecreatefromstring') && function_exists('imagewebp')) {
                 $rawImgBytes = (string) @file_get_contents($fileObj->getRealPath());
                 $gdImg = $rawImgBytes !== '' ? @imagecreatefromstring($rawImgBytes) : false;
                 if ($gdImg === false) {
                     return response()->json([
-                        'status'  => 'error',
+                        'status' => 'error',
                         'success' => false,
                         'message' => 'Sistem Keamanan: File gambar lampiran rusak atau bukan gambar yang valid.',
                     ], 422);
@@ -1018,11 +1050,11 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
                 if (function_exists('imagepalettetotruecolor')) {
                     @imagepalettetotruecolor($gdImg);
                 }
-                $savedFileName = \App\Support\FileUploadSecurity::generateSafeFilename('webp');
-                @imagewebp($gdImg, $dirLampiran . DIRECTORY_SEPARATOR . $savedFileName, 82);
+                $savedFileName = FileUploadSecurity::generateSafeFilename('webp');
+                @imagewebp($gdImg, $dirLampiran.DIRECTORY_SEPARATOR.$savedFileName, 82);
                 @imagedestroy($gdImg);
             } else {
-                $savedFileName = \App\Support\FileUploadSecurity::generateSafeFilename($ext);
+                $savedFileName = FileUploadSecurity::generateSafeFilename($ext);
                 $fileObj->move($dirLampiran, $savedFileName);
             }
         } elseif ($rawB64Input !== '') {
@@ -1036,31 +1068,31 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
 
             if ($decodedBytes === false || $decodedBytes === '') {
                 return response()->json([
-                    'status'  => 'error',
+                    'status' => 'error',
                     'success' => false,
                     'message' => 'Format lampiran base64 tidak valid atau kosong.',
                 ], 422);
             }
 
-            $uploadError = \App\Support\FileUploadSecurity::validateRawUpload(
+            $uploadError = FileUploadSecurity::validateRawUpload(
                 $originalFileName,
                 $decodedBytes,
-                \App\Support\FileUploadSecurity::ALLOWED_EXTENSIONS
+                FileUploadSecurity::ALLOWED_EXTENSIONS
             );
             if ($uploadError !== null) {
                 return response()->json([
-                    'status'  => 'error',
+                    'status' => 'error',
                     'success' => false,
                     'message' => $uploadError,
                 ], 422);
             }
 
             $ext = strtolower(pathinfo($originalFileName, PATHINFO_EXTENSION));
-            if (in_array($ext, \App\Support\FileUploadSecurity::IMAGE_EXTENSIONS, true) && function_exists('imagecreatefromstring') && function_exists('imagewebp')) {
+            if (in_array($ext, FileUploadSecurity::IMAGE_EXTENSIONS, true) && function_exists('imagecreatefromstring') && function_exists('imagewebp')) {
                 $gdImg = @imagecreatefromstring($decodedBytes);
                 if ($gdImg === false) {
                     return response()->json([
-                        'status'  => 'error',
+                        'status' => 'error',
                         'success' => false,
                         'message' => 'Sistem Keamanan: File gambar base64 rusak atau bukan gambar yang valid.',
                     ], 422);
@@ -1068,12 +1100,12 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
                 if (function_exists('imagepalettetotruecolor')) {
                     @imagepalettetotruecolor($gdImg);
                 }
-                $savedFileName = \App\Support\FileUploadSecurity::generateSafeFilename('webp');
-                @imagewebp($gdImg, $dirLampiran . DIRECTORY_SEPARATOR . $savedFileName, 82);
+                $savedFileName = FileUploadSecurity::generateSafeFilename('webp');
+                @imagewebp($gdImg, $dirLampiran.DIRECTORY_SEPARATOR.$savedFileName, 82);
                 @imagedestroy($gdImg);
             } else {
-                $savedFileName = \App\Support\FileUploadSecurity::generateSafeFilename($ext);
-                @file_put_contents($dirLampiran . DIRECTORY_SEPARATOR . $savedFileName, $decodedBytes);
+                $savedFileName = FileUploadSecurity::generateSafeFilename($ext);
+                @file_put_contents($dirLampiran.DIRECTORY_SEPARATOR.$savedFileName, $decodedBytes);
             }
         }
 
@@ -1088,14 +1120,14 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
             $satuanStok = trim((string) ($stokObj->satuan ?: 'Unit')) ?: 'Unit';
             if ($stokTersedia <= 0) {
                 return response()->json([
-                    'status'  => 'error',
+                    'status' => 'error',
                     'success' => false,
                     'message' => "Stok barang \"{$stokObj->nama_barang}\" saat ini habis (0 {$satuanStok}), tidak dapat mengajukan permintaan.",
                 ], 422);
             }
             if ($unitJumlah > $stokTersedia) {
                 return response()->json([
-                    'status'  => 'error',
+                    'status' => 'error',
                     'success' => false,
                     'message' => "Jumlah yang diminta ({$unitJumlah} {$satuanStok}) melebihi stok yang tersedia ({$stokTersedia} {$satuanStok}).",
                 ], 422);
@@ -1106,62 +1138,64 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         $keteranganInput = trim((string) $request->input('keterangan', '-')) ?: '-';
 
         $dataSimpan = [
-            'nomor_pengajuan'       => $nomorPengajuan,
-            'jenis'                 => $jenis,
-            'user_id'               => $userIdVal,
-            'aset_id'               => $asetObj ? $asetObj->aset_id : null,
-            'data_stok_id'          => $stokObj ? $stokObj->id : null,
-            'kode_aset'             => $kodeAset !== '' ? $kodeAset : '-',
-            'nama_aset'             => $namaAset !== '' ? $namaAset : '-',
-            'kategori_nama'         => $kategoriNama !== '' ? $kategoriNama : '-',
-            'unit_jumlah'           => $unitJumlah,
-            'satuan'                => $satuanVal,
-            'pemohon'               => $pemohonNama,
-            'divisi'                => trim((string) $request->input('divisi', '-')) ?: '-',
-            'cabang_asal'           => $cabangAsal !== '' ? $cabangAsal : '-',
-            'ruangan_asal'          => $ruanganAsal,
-            'cabang_tujuan_id'      => $cabangTujuanObj ? $cabangTujuanObj->id : ($asetObj ? $asetObj->cabang_id : null),
-            'cabang_tujuan'         => $cabangTujuanNama !== '' ? $cabangTujuanNama : '-',
-            'ruangan_tujuan'        => $ruanganTujuan,
+            'nomor_pengajuan' => $nomorPengajuan,
+            'jenis' => $jenis,
+            'user_id' => $userIdVal,
+            'aset_id' => $asetObj ? $asetObj->aset_id : null,
+            'data_stok_id' => $stokObj ? $stokObj->id : null,
+            'kode_aset' => $kodeAset !== '' ? $kodeAset : '-',
+            'nama_aset' => $namaAset !== '' ? $namaAset : '-',
+            'kategori_nama' => $kategoriNama !== '' ? $kategoriNama : '-',
+            'unit_jumlah' => $unitJumlah,
+            'satuan' => $satuanVal,
+            'pemohon' => $pemohonNama,
+            'divisi' => trim((string) $request->input('divisi', '-')) ?: '-',
+            'cabang_asal' => $cabangAsal !== '' ? $cabangAsal : '-',
+            'ruangan_asal' => $ruanganAsal,
+            'cabang_tujuan_id' => $cabangTujuanObj ? $cabangTujuanObj->id : ($asetObj ? $asetObj->cabang_id : null),
+            'cabang_tujuan' => $cabangTujuanNama !== '' ? $cabangTujuanNama : '-',
+            'ruangan_tujuan' => $ruanganTujuan,
             'penanggung_jawab_baru' => trim((string) $request->input('penanggung_jawab_baru', '-')) ?: '-',
-            'tanggal_pengajuan'     => $request->filled('tanggal_pengajuan') ? $request->input('tanggal_pengajuan') : date('Y-m-d'),
-            'tanggal_selesai'       => $request->filled('tanggal_selesai') ? $request->input('tanggal_selesai') : null,
-            'metode_peleburan'      => trim((string) $request->input('metode_peleburan', '-')) ?: '-',
-            'nilai_estimasi'        => $nilaiEstimasi,
-            'no_berita_acara'       => trim((string) $request->input('no_berita_acara', '-')) ?: '-',
-            'teknisi'               => trim((string) $request->input('teknisi', '-')) ?: '-',
-            'prioritas'             => trim((string) $request->input('prioritas', 'Normal')) ?: 'Normal',
-            'keterangan'            => $keteranganInput,
-            'lampiran'              => $savedFileName,
-            'lampiran_nama'         => $originalFileName,
-            'catatan_admin'         => null,
-            'sumber'                => 'User Mobile',
-            'status'                => 'Menunggu',
-            'stok_sudah_dipotong'   => false,
-            'created_at'            => now(),
-            'updated_at'            => now(),
+            'tanggal_pengajuan' => $request->filled('tanggal_pengajuan') ? $request->input('tanggal_pengajuan') : date('Y-m-d'),
+            'tanggal_selesai' => $request->filled('tanggal_selesai') ? $request->input('tanggal_selesai') : null,
+            'metode_peleburan' => trim((string) $request->input('metode_peleburan', '-')) ?: '-',
+            'nilai_estimasi' => $nilaiEstimasi,
+            'no_berita_acara' => trim((string) $request->input('no_berita_acara', '-')) ?: '-',
+            'teknisi' => trim((string) $request->input('teknisi', '-')) ?: '-',
+            'prioritas' => trim((string) $request->input('prioritas', 'Normal')) ?: 'Normal',
+            'keterangan' => $keteranganInput,
+            'lampiran' => $savedFileName,
+            'lampiran_nama' => $originalFileName,
+            'catatan_admin' => null,
+            'sumber' => 'User Mobile',
+            'status' => 'Menunggu',
+            'stok_sudah_dipotong' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
         ];
 
         $idBaru = DB::table('pengajuan_asets')->insertGetId($dataSimpan);
         $rowObj = (object) array_merge(['id' => $idBaru], $dataSimpan);
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'success' => true,
-            'message' => (self::LABEL_JENIS[$jenis] ?? 'Pengajuan') . ' berhasil dikirim (' . $nomorPengajuan . ').',
-            'data'    => $this->mapRowForMobile($rowObj),
+            'message' => (self::LABEL_JENIS[$jenis] ?? 'Pengajuan').' berhasil dikirim ('.$nomorPengajuan.').',
+            'data' => $this->mapRowForMobile($rowObj),
         ], 201);
     }
 
     public function apiPermintaanStok(Request $request)
     {
         $request->merge(['jenis' => 'permintaan']);
+
         return $this->apiIndex($request);
     }
 
     public function apiStorePermintaanStok(Request $request)
     {
         $request->merge(['jenis' => 'permintaan']);
+
         return $this->apiStore($request);
     }
 
@@ -1169,9 +1203,9 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
     {
         $cleanName = basename(rawurldecode((string) $filename));
         $candidates = [
-            public_path('lampiran_pengajuan' . DIRECTORY_SEPARATOR . $cleanName),
-            storage_path('app' . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . 'lampiran_pengajuan' . DIRECTORY_SEPARATOR . $cleanName),
-            public_path('lampiran_aset' . DIRECTORY_SEPARATOR . $cleanName),
+            public_path('lampiran_pengajuan'.DIRECTORY_SEPARATOR.$cleanName),
+            storage_path('app'.DIRECTORY_SEPARATOR.'public'.DIRECTORY_SEPARATOR.'lampiran_pengajuan'.DIRECTORY_SEPARATOR.$cleanName),
+            public_path('lampiran_aset'.DIRECTORY_SEPARATOR.$cleanName),
         ];
 
         $filePath = null;
@@ -1182,7 +1216,7 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
             }
         }
 
-        if (!$filePath) {
+        if (! $filePath) {
             abort(404, 'File lampiran tidak ditemukan.');
         }
 
@@ -1192,30 +1226,30 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
 
         $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
         $mimeMap = [
-            'jpg'  => 'image/jpeg',
+            'jpg' => 'image/jpeg',
             'jpeg' => 'image/jpeg',
-            'png'  => 'image/png',
-            'gif'  => 'image/gif',
+            'png' => 'image/png',
+            'gif' => 'image/gif',
             'webp' => 'image/webp',
-            'bmp'  => 'image/bmp',
-            'pdf'  => 'application/pdf',
-            'doc'  => 'application/msword',
+            'bmp' => 'image/bmp',
+            'pdf' => 'application/pdf',
+            'doc' => 'application/msword',
             'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'xls'  => 'application/vnd.ms-excel',
+            'xls' => 'application/vnd.ms-excel',
             'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ];
         $mime = $mimeMap[$ext] ?? 'application/octet-stream';
         $safeInlineExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'pdf'];
-        $canInline = in_array($ext, $safeInlineExts, true) && !$request->boolean('download');
+        $canInline = in_array($ext, $safeInlineExts, true) && ! $request->boolean('download');
         $fileSize = @filesize($filePath);
         $disposition = $canInline ? 'inline' : 'attachment';
 
         $headers = [
-            'Content-Type'            => $mime,
-            'Content-Disposition'     => $disposition . '; filename="' . $cleanName . '"',
-            'X-Content-Type-Options'  => 'nosniff',
+            'Content-Type' => $mime,
+            'Content-Disposition' => $disposition.'; filename="'.$cleanName.'"',
+            'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; sandbox;",
-            'Cache-Control'           => 'private, max-age=3600',
+            'Cache-Control' => 'private, max-age=3600',
         ];
         if ($fileSize !== false && $fileSize > 0) {
             $headers['Content-Length'] = (string) $fileSize;
@@ -1224,7 +1258,7 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         return response()->stream(function () use ($filePath) {
             $stream = @fopen($filePath, 'rb');
             if ($stream !== false) {
-                while (!feof($stream)) {
+                while (! feof($stream)) {
                     echo fread($stream, 65536);
                     flush();
                 }
@@ -1256,37 +1290,37 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
             $lokasiDisplay = $ruangAsal !== '-' ? "{$cabAsal} - {$ruangAsal}" : $cabAsal;
         }
 
-        $lampiranUrl = !empty($r->lampiran)
-            ? url('/api/pengajuan/lampiran/' . rawurlencode($r->lampiran))
+        $lampiranUrl = ! empty($r->lampiran)
+            ? url('/api/pengajuan/lampiran/'.rawurlencode($r->lampiran))
             : null;
 
         return [
-            'id'                  => (int) $r->id,
-            'nomor_pengajuan'     => $r->nomor_pengajuan ?? '-',
-            'user_id'             => isset($r->user_id) ? (int) $r->user_id : null,
-            'data_stok_id'        => isset($r->data_stok_id) && $r->data_stok_id ? (int) $r->data_stok_id : null,
-            'nama_user'           => $r->pemohon ?? 'User Mobile',
-            'kode_aset'           => $r->kode_aset ?? '-',
-            'nama_aset'           => $r->nama_aset ?? '-',
-            'kategori'            => $r->kategori_nama ?? '-',
-            'unit_jumlah'         => isset($r->unit_jumlah) ? (int) $r->unit_jumlah : 1,
-            'satuan'              => $r->satuan ?? '-',
-            'nilai_estimasi'      => isset($r->nilai_estimasi) ? (float) $r->nilai_estimasi : 0.0,
-            'lokasi'              => $lokasiDisplay,
-            'cabang_asal'       => $cabAsal,
-            'ruangan_asal'      => $ruangAsal,
-            'cabang_tujuan'     => $r->cabang_tujuan ?? $cabAsal,
-            'ruangan_tujuan'    => $ruangTujuan,
-            'jenis_pengajuan'   => $jenis,
-            'keterangan'        => $r->keterangan ?? '-',
-            'lampiran'          => $r->lampiran ?? null,
-            'lampiran_nama'     => $r->lampiran_nama ?? ($r->lampiran ?? null),
-            'lampiran_url'      => $lampiranUrl,
-            'status'            => $r->status ?? 'Menunggu',
-            'alasan_penolakan'  => $r->catatan_admin ?? null,
+            'id' => (int) $r->id,
+            'nomor_pengajuan' => $r->nomor_pengajuan ?? '-',
+            'user_id' => isset($r->user_id) ? (int) $r->user_id : null,
+            'data_stok_id' => isset($r->data_stok_id) && $r->data_stok_id ? (int) $r->data_stok_id : null,
+            'nama_user' => $r->pemohon ?? 'User Mobile',
+            'kode_aset' => $r->kode_aset ?? '-',
+            'nama_aset' => $r->nama_aset ?? '-',
+            'kategori' => $r->kategori_nama ?? '-',
+            'unit_jumlah' => isset($r->unit_jumlah) ? (int) $r->unit_jumlah : 1,
+            'satuan' => $r->satuan ?? '-',
+            'nilai_estimasi' => isset($r->nilai_estimasi) ? (float) $r->nilai_estimasi : 0.0,
+            'lokasi' => $lokasiDisplay,
+            'cabang_asal' => $cabAsal,
+            'ruangan_asal' => $ruangAsal,
+            'cabang_tujuan' => $r->cabang_tujuan ?? $cabAsal,
+            'ruangan_tujuan' => $ruangTujuan,
+            'jenis_pengajuan' => $jenis,
+            'keterangan' => $r->keterangan ?? '-',
+            'lampiran' => $r->lampiran ?? null,
+            'lampiran_nama' => $r->lampiran_nama ?? ($r->lampiran ?? null),
+            'lampiran_url' => $lampiranUrl,
+            'status' => $r->status ?? 'Menunggu',
+            'alasan_penolakan' => $r->catatan_admin ?? null,
             'tanggal_pengajuan' => $r->tanggal_pengajuan ?? substr((string) ($r->created_at ?? date('Y-m-d')), 0, 10),
-            'tanggal_respon'    => isset($r->updated_at) ? substr((string) $r->updated_at, 0, 16) : null,
-            'respon_oleh'       => in_array(strtolower((string) ($r->status ?? '')), ['disetujui', 'ditolak', 'selesai'], true) ? 'Admin' : null,
+            'tanggal_respon' => isset($r->updated_at) ? substr((string) $r->updated_at, 0, 16) : null,
+            'respon_oleh' => in_array(strtolower((string) ($r->status ?? '')), ['disetujui', 'ditolak', 'selesai'], true) ? 'Admin' : null,
         ];
     }
 
@@ -1295,10 +1329,10 @@ $lampiranDownloadUrl = $lampiranFile !== '' ? route('pengajuan.lampiran', ['file
         try {
             if (class_exists(RiwayatAktivitas::class)) {
                 RiwayatAktivitas::create([
-                    'user_id'   => Auth::id(),
+                    'user_id' => Auth::id(),
                     'aktivitas' => $aktivitas,
-                    'modul'     => $modul,
-                    'status'    => 'Berhasil',
+                    'modul' => $modul,
+                    'status' => 'Berhasil',
                 ]);
             }
         } catch (\Throwable $e) {

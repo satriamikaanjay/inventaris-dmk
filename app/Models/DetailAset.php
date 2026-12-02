@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -82,6 +83,7 @@ class DetailAset extends Model
      */
     // [KUIZ-QR] MODEL: Konstanta ukuran default QR Code (300x300 px) & margin (1) agar konsisten di semua label cetak
     public const QR_SIZE = 300;
+
     public const QR_MARGIN = 1;
 
     // [KUIZ-QR] MODEL ACCESSOR ($aset->kode_barang): Mengambil nilai kode_aset sebagai teks payload yang ditanam ke dalam QR Code (di-uppercase)
@@ -89,12 +91,13 @@ class DetailAset extends Model
     {
         $kode = $this->attributes['kode_barang'] ?? $this->attributes['kode_aset'] ?? '';
         $clean = strtoupper(trim((string) $kode));
+
         return $clean !== '' ? $clean : '0000';
     }
 
     // [KUIZ-QR] MESIN GENERATOR QR: Menggunakan library SimpleSoftwareIO\QrCode (format SVG vektor agar tajam saat dicetak & ringan tanpa ekstensi Imagick)
     public function qrSvg(int $size = self::QR_SIZE,
-                          int $margin = self::QR_MARGIN): string
+        int $margin = self::QR_MARGIN): string
     {
         return (string) QrCode::format('svg')
             ->margin($margin)
@@ -111,7 +114,7 @@ class DetailAset extends Model
         });
 
         static::updating(function (DetailAset $detail) {
-            if (!self::$autoSinkronUnit) {
+            if (! self::$autoSinkronUnit) {
                 return;
             }
             if ($detail->isDirty(['item_id', 'kategori_id', 'cabang_id'])) {
@@ -124,7 +127,7 @@ class DetailAset extends Model
         });
 
         static::saved(function (DetailAset $detail) {
-            if (!self::$autoSinkronUnit) {
+            if (! self::$autoSinkronUnit) {
                 return;
             }
             self::sinkronkanUnitKelompok($detail->item_id, $detail->kategori_id, $detail->cabang_id);
@@ -171,6 +174,7 @@ class DetailAset extends Model
                     $hasil[$intId] = $intId;
                 }
             }
+
             return array_values($hasil);
         };
 
@@ -190,10 +194,10 @@ class DetailAset extends Model
 
         // Hapus Item lebih dulu sebelum cek Kategori agar relasi kategori pada item terlepas bersih
         foreach ($kandidatItem as $itemId) {
-            if (!static::query()->where('item_id', $itemId)->exists()) {
+            if (! static::query()->where('item_id', $itemId)->exists()) {
                 $item = Item::find($itemId);
                 if ($item) {
-                    if (!empty($item->kategori_id)) {
+                    if (! empty($item->kategori_id)) {
                         $kandidatKategori[] = (int) $item->kategori_id;
                     }
                     $ringkasan['items'] += Item::whereKey($itemId)->delete();
@@ -208,13 +212,13 @@ class DetailAset extends Model
                 ->whereHas('details')
                 ->exists();
 
-            if (!$masihDipakaiDetail && !$masihDipakaiViaItem) {
+            if (! $masihDipakaiDetail && ! $masihDipakaiViaItem) {
                 $ringkasan['kategoris'] += Kategori::whereKey($kategoriId)->delete();
             }
         }
 
         foreach ($kandidatCabang as $cabangId) {
-            if (!static::query()->where('cabang_id', $cabangId)->exists()) {
+            if (! static::query()->where('cabang_id', $cabangId)->exists()) {
                 $ringkasan['cabangs'] += Cabang::whereKey($cabangId)->delete();
             }
         }
@@ -243,7 +247,7 @@ class DetailAset extends Model
         }
 
         return DB::transaction(function () use ($idsBersih) {
-            $inst = new static();
+            $inst = new static;
             $pk = $inst->getKeyName();
             $rows = collect();
             foreach (array_chunk($idsBersih, 1000) as $chunkIds) {
@@ -270,16 +274,16 @@ class DetailAset extends Model
             $kelompok = [];
 
             foreach ($rows as $row) {
-                if (!empty($row->kode_aset)) {
+                if (! empty($row->kode_aset)) {
                     $kodes[] = (string) $row->kode_aset;
                 }
-                if (!empty($row->item_id)) {
+                if (! empty($row->item_id)) {
                     $itemIds[] = (int) $row->item_id;
                 }
-                if (!empty($row->kategori_id)) {
+                if (! empty($row->kategori_id)) {
                     $kategoriIds[] = (int) $row->kategori_id;
                 }
-                if (!empty($row->cabang_id)) {
+                if (! empty($row->cabang_id)) {
                     $cabangIds[] = (int) $row->cabang_id;
                 }
 
@@ -310,7 +314,7 @@ class DetailAset extends Model
     /**
      * Query daftar DetailAset sesuai parameter search, filter_tipe, dan sort dari halaman Data Aset.
      */
-    public static function queryTerfilter(?string $search = null, ?string $filterTipe = null, ?string $sort = null)
+    public static function queryTerfilter(?string $search = null, ?string $filterTipe = null, ?string $sort = null, array $filter = [])
     {
         $query = static::with(['item', 'kategori', 'cabang'])
             ->orderBy('aset_id', $sort === 'terlama' ? 'asc' : 'desc');
@@ -319,21 +323,21 @@ class DetailAset extends Model
         if ($searchTrim !== '') {
             $query->where(function ($q) use ($searchTrim) {
                 $q->where('kode_aset', 'like', "%{$searchTrim}%")
-                  ->orWhere('merk', 'like', "%{$searchTrim}%")
-                  ->orWhere('nomor_seri', 'like', "%{$searchTrim}%")
-                  ->orWhere('Ruangan', 'like', "%{$searchTrim}%")
-                  ->orWhere('lokasi_saat_ini', 'like', "%{$searchTrim}%")
-                  ->orWhere('penanggung_jawab', 'like', "%{$searchTrim}%")
-                  ->orWhere('status_aset', 'like', "%{$searchTrim}%")
-                  ->orWhereHas('item', function ($qItem) use ($searchTrim) {
-                      $qItem->where('nama_aset', 'like', "%{$searchTrim}%");
-                  })
-                  ->orWhereHas('kategori', function ($qKat) use ($searchTrim) {
-                      $qKat->where('nama_kategori', 'like', "%{$searchTrim}%");
-                  })
-                  ->orWhereHas('cabang', function ($qCab) use ($searchTrim) {
-                      $qCab->where('nama_cabang', 'like', "%{$searchTrim}%");
-                  });
+                    ->orWhere('merk', 'like', "%{$searchTrim}%")
+                    ->orWhere('nomor_seri', 'like', "%{$searchTrim}%")
+                    ->orWhere('Ruangan', 'like', "%{$searchTrim}%")
+                    ->orWhere('lokasi_saat_ini', 'like', "%{$searchTrim}%")
+                    ->orWhere('penanggung_jawab', 'like', "%{$searchTrim}%")
+                    ->orWhere('status_aset', 'like', "%{$searchTrim}%")
+                    ->orWhereHas('item', function ($qItem) use ($searchTrim) {
+                        $qItem->where('nama_aset', 'like', "%{$searchTrim}%");
+                    })
+                    ->orWhereHas('kategori', function ($qKat) use ($searchTrim) {
+                        $qKat->where('nama_kategori', 'like', "%{$searchTrim}%");
+                    })
+                    ->orWhereHas('cabang', function ($qCab) use ($searchTrim) {
+                        $qCab->where('nama_cabang', 'like', "%{$searchTrim}%");
+                    });
             });
         }
 
@@ -343,8 +347,8 @@ class DetailAset extends Model
             if ($tipeLower === 'tidak ada') {
                 $query->where(function ($q) {
                     $q->whereNull('status_berjalan')
-                      ->orWhere('status_berjalan', '')
-                      ->orWhere('status_berjalan', 'Tidak Ada');
+                        ->orWhere('status_berjalan', '')
+                        ->orWhere('status_berjalan', 'Tidak Ada');
                 });
             } elseif (in_array($tipeLower, ['aset tidak terpakai', 'aset tidak dipakai'], true)) {
                 $query->whereRaw('LOWER(TRIM(status_berjalan)) IN (?, ?)', ['aset tidak terpakai', 'aset tidak dipakai']);
@@ -353,7 +357,89 @@ class DetailAset extends Model
             }
         }
 
+        $filter = self::normalisasiFilterTambahan($filter);
+
+        if ($filter['filter_cabang'] !== null) {
+            $query->where('cabang_id', $filter['filter_cabang']);
+        }
+        if ($filter['filter_tahun'] !== null) {
+            $query->whereYear('tanggal_pengadaan', $filter['filter_tahun']);
+        }
+        if ($filter['filter_bulan'] !== null) {
+            $query->whereMonth('tanggal_pengadaan', $filter['filter_bulan']);
+        }
+
         return $query;
+    }
+
+    /**
+     * Rapikan filter cabang, tahun, dan bulan pengadaan dari input halaman Data Aset.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{filter_cabang: ?int, filter_tahun: ?int, filter_bulan: ?int}
+     */
+    public static function normalisasiFilterTambahan(array $input): array
+    {
+        $angka = static function (mixed $nilai, int $min, int $maks): ?int {
+            $teks = is_scalar($nilai) ? trim((string) $nilai) : '';
+
+            return ctype_digit($teks) && (int) $teks >= $min && (int) $teks <= $maks ? (int) $teks : null;
+        };
+
+        return [
+            'filter_cabang' => $angka($input['filter_cabang'] ?? null, 1, PHP_INT_MAX),
+            'filter_tahun' => $angka($input['filter_tahun'] ?? null, 1900, 9999),
+            'filter_bulan' => $angka($input['filter_bulan'] ?? null, 1, 12),
+        ];
+    }
+
+    /**
+     * Kunci penanda "aset yang sama": nama aset, kategori, cabang, merk, harga, dan tanggal pengadaan sama.
+     */
+    public function kunciNilaiAset(): string
+    {
+        return implode('|', [
+            (int) $this->item_id,
+            (int) $this->kategori_id,
+            (int) $this->cabang_id,
+            mb_strtolower(trim((string) $this->merk), 'UTF-8'),
+            number_format((float) $this->harga_beli, 2, '.', ''),
+            substr(trim((string) $this->tanggal_pengadaan), 0, 10),
+        ]);
+    }
+
+    /**
+     * Total harga aset sesuai query, dengan harga aset yang sama hanya dihitung satu kali.
+     */
+    public static function totalHargaUnik(Builder $query): float
+    {
+        return (float) (clone $query)
+            ->setEagerLoads([])
+            ->reorder()
+            ->select(['item_id', 'kategori_id', 'cabang_id', 'merk', 'harga_beli', 'tanggal_pengadaan'])
+            ->distinct()
+            ->get()
+            ->unique(fn (DetailAset $aset): string => $aset->kunciNilaiAset())
+            ->sum(fn (DetailAset $aset): float => (float) $aset->harga_beli);
+    }
+
+    /**
+     * Daftar tahun pengadaan yang tersedia untuk pilihan filter, terbaru lebih dulu.
+     *
+     * @return array<int, int>
+     */
+    public static function daftarTahunPengadaan(): array
+    {
+        return static::query()
+            ->whereNotNull('tanggal_pengadaan')
+            ->distinct()
+            ->pluck('tanggal_pengadaan')
+            ->map(fn ($tanggal): int => (int) substr((string) $tanggal, 0, 4))
+            ->filter(fn (int $tahun): bool => $tahun >= 1900)
+            ->unique()
+            ->sortDesc()
+            ->values()
+            ->all();
     }
 
     /**
@@ -366,19 +452,20 @@ class DetailAset extends Model
         bool $selectAll = false,
         array $excludedIds = [],
         ?string $search = null,
-        ?string $filterTipe = null
+        ?string $filterTipe = null,
+        array $filter = []
     ): array {
         if ($selectAll) {
-            $inst = new static();
+            $inst = new static;
             $pk = $inst->getKeyName();
-            $query = self::queryTerfilter($search, $filterTipe);
+            $query = self::queryTerfilter($search, $filterTipe, null, $filter);
 
             $excludedNorm = array_values(array_filter(array_map(
                 fn ($v) => trim((string) $v),
                 $excludedIds
             ), fn (string $v) => $v !== ''));
 
-            if (!empty($excludedNorm)) {
+            if (! empty($excludedNorm)) {
                 foreach (array_chunk($excludedNorm, 1000) as $chunkExcl) {
                     $query->whereNotIn($pk, $chunkExcl);
                 }
@@ -396,29 +483,30 @@ class DetailAset extends Model
     /**
      * Format ringkasan penghapusan master otomatis untuk pesan notifikasi.
      *
-     * @param array{items?: int, kategoris?: int, cabangs?: int} $cleanup
+     * @param  array{items?: int, kategoris?: int, cabangs?: int}  $cleanup
      */
     public static function formatRingkasanPembersihan(array $cleanup): string
     {
         $bagian = [];
         if (($cleanup['items'] ?? 0) > 0) {
-            $bagian[] = $cleanup['items'] . ' nama aset';
+            $bagian[] = $cleanup['items'].' nama aset';
         }
         if (($cleanup['kategoris'] ?? 0) > 0) {
-            $bagian[] = $cleanup['kategoris'] . ' kategori';
+            $bagian[] = $cleanup['kategoris'].' kategori';
         }
         if (($cleanup['cabangs'] ?? 0) > 0) {
-            $bagian[] = $cleanup['cabangs'] . ' cabang';
+            $bagian[] = $cleanup['cabangs'].' cabang';
         }
 
         return empty($bagian)
             ? ''
-            : ' (' . implode(', ', $bagian) . ' yang tidak terpakai ikut terhapus)';
+            : ' ('.implode(', ', $bagian).' yang tidak terpakai ikut terhapus)';
     }
 
     public static function normalisasiRuangan($ruangan): string
     {
         $teks = trim((string) ($ruangan ?? ''));
+
         return ($teks === '' || $teks === '-') ? '-' : $teks;
     }
 
@@ -428,6 +516,7 @@ class DetailAset extends Model
     public static function apakahAsetMobil(?string $namaAset): bool
     {
         $norm = mb_strtolower(trim((string) $namaAset), 'UTF-8');
+
         return $norm !== '' && str_contains($norm, 'mobil');
     }
 
@@ -438,6 +527,7 @@ class DetailAset extends Model
     {
         $rNorm = mb_strtolower(trim((string) $ruangan), 'UTF-8');
         $lNorm = mb_strtolower(trim((string) $lokasiSaatIni), 'UTF-8');
+
         return ($rNorm !== '' && str_contains($rNorm, 'gudang'))
             || ($lNorm !== '' && str_contains($lNorm, 'gudang'));
     }
@@ -456,6 +546,7 @@ class DetailAset extends Model
         if (self::apakahAsetMobil($namaAset)) {
             return 'Aset Berjalan';
         }
+
         return 'Aset Tidak Berjalan';
     }
 
@@ -482,11 +573,11 @@ class DetailAset extends Model
         $norm = mb_strtolower(trim(preg_replace('/\s+/', ' ', (string) $statusBerjalan)), 'UTF-8');
 
         return match ($norm) {
-            'aset berjalan'       => 'Aset Berjalan',
+            'aset berjalan' => 'Aset Berjalan',
             'aset tidak berjalan' => 'Aset Tidak Berjalan',
             'aset tidak dipakai',
             'aset tidak terpakai' => 'Aset Tidak Terpakai',
-            default               => trim((string) $statusBerjalan),
+            default => trim((string) $statusBerjalan),
         };
     }
 
@@ -523,10 +614,10 @@ class DetailAset extends Model
     private static function kunciKelompokUnit($itemId, $kategoriId, $cabangId): string
     {
         $itemKey = ($itemId !== null && $itemId !== '') ? (string) (int) $itemId : 'null';
-        $katKey  = ($kategoriId !== null && $kategoriId !== '') ? (string) (int) $kategoriId : 'null';
-        $cabKey  = ($cabangId !== null && $cabangId !== '') ? (string) (int) $cabangId : 'null';
+        $katKey = ($kategoriId !== null && $kategoriId !== '') ? (string) (int) $kategoriId : 'null';
+        $cabKey = ($cabangId !== null && $cabangId !== '') ? (string) (int) $cabangId : 'null';
 
-        return $itemKey . '|' . $katKey . '|' . $cabKey;
+        return $itemKey.'|'.$katKey.'|'.$cabKey;
     }
 
     /**
@@ -559,7 +650,7 @@ class DetailAset extends Model
             (clone $query)
                 ->where(function ($q) use ($total) {
                     $q->whereNull('unit')
-                      ->orWhere('unit', '!=', $total);
+                        ->orWhere('unit', '!=', $total);
                 })
                 ->update(['unit' => $total]);
         }
@@ -587,7 +678,7 @@ class DetailAset extends Model
                     $idsUntukUpdate[] = $item->aset_id;
                 }
             }
-            if (!empty($idsUntukUpdate)) {
+            if (! empty($idsUntukUpdate)) {
                 static::query()->whereIn('aset_id', $idsUntukUpdate)->update(['unit' => $total]);
                 $diperbarui += count($idsUntukUpdate);
             }

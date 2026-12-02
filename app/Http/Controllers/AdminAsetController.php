@@ -2,14 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use App\Models\Cabang;
-use App\Models\Kategori;
-use App\Models\Item;
 use App\Models\DetailAset;
+use App\Models\Item;
+use App\Models\Kategori;
 use App\Models\StatusAset;
 use App\Support\RolePermission;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class AdminAsetController extends Controller
 {
@@ -23,20 +23,25 @@ class AdminAsetController extends Controller
         $query = DetailAset::queryTerfilter(
             $request->input('search'),
             $request->input('filter_tipe'),
-            $request->input('sort')
+            $request->input('sort'),
+            $request->only(['filter_cabang', 'filter_tahun', 'filter_bulan'])
         );
+
+        $totalHarga = DetailAset::totalHargaUnik($query);
+        $daftarTahun = DetailAset::daftarTahunPengadaan();
 
         $detailAsets = $query->paginate(100)->withQueryString();
 
-        return view('admin.data_aset', compact('detailAsets', 'kategoris', 'items', 'cabangs', 'statuses'));
+        return view('admin.data_aset', compact('detailAsets', 'kategoris', 'items', 'cabangs', 'statuses', 'totalHarga', 'daftarTahun'));
     }
 
     private function cekIzin(Request $request, string $aksi, string $pesan)
     {
         $role = Auth::check() ? Auth::user()->role : null;
-        if (!RolePermission::can($role, 'data_aset', $aksi)) {
+        if (! RolePermission::can($role, 'data_aset', $aksi)) {
             return RolePermission::denyResponse($request, $pesan);
         }
+
         return null;
     }
 
@@ -45,6 +50,7 @@ class AdminAsetController extends Controller
         if ($resp = $this->cekIzin($request, 'create', 'Anda tidak memiliki izin menambah Data Aset. Hubungi Master Admin.')) {
             return $resp;
         }
+
         return app(ItemController::class)->storeDetail($request);
     }
 
@@ -53,6 +59,7 @@ class AdminAsetController extends Controller
         if ($resp = $this->cekIzin($request, 'edit', 'Anda tidak memiliki izin mengubah Data Aset. Hubungi Master Admin.')) {
             return $resp;
         }
+
         return app(ItemController::class)->updateDetail($request, $id);
     }
 
@@ -61,6 +68,7 @@ class AdminAsetController extends Controller
         if ($resp = $this->cekIzin($request, 'delete', 'Anda tidak memiliki izin menghapus Data Aset. Hubungi Master Admin.')) {
             return $resp;
         }
+
         return app(ItemController::class)->destroyDetail($request, $id);
     }
 
@@ -69,6 +77,7 @@ class AdminAsetController extends Controller
         if ($resp = $this->cekIzin($request, 'delete', 'Anda tidak memiliki izin menghapus Data Aset. Hubungi Master Admin.')) {
             return $resp;
         }
+
         return app(ItemController::class)->bulkDelete($request);
     }
 
@@ -78,6 +87,7 @@ class AdminAsetController extends Controller
         if ($resp = $this->cekIzin($request, 'create', 'Anda tidak memiliki izin mengimpor Data Aset. Hubungi Master Admin.')) {
             return $resp;
         }
+
         return app(ItemController::class)->importExcel($request);
     }
 
@@ -87,6 +97,7 @@ class AdminAsetController extends Controller
         if ($resp = $this->cekIzin($request, 'create', 'Anda tidak memiliki izin mengunduh template import Data Aset.')) {
             return $resp;
         }
+
         return app(ItemController::class)->downloadTemplateImport($format);
     }
 
@@ -115,6 +126,7 @@ class AdminAsetController extends Controller
         if ($resp = $this->cekIzin($request, 'export', 'Anda tidak memiliki izin mengekspor / mencetak Excel Data Aset. Hubungi Master Admin.')) {
             return $resp;
         }
+
         return app(ItemController::class)->ambilCabangExport($request);
     }
 
@@ -123,6 +135,7 @@ class AdminAsetController extends Controller
         if ($resp = $this->cekIzin($request, 'export', 'Anda tidak memiliki izin mengekspor / mencetak Excel Data Aset. Hubungi Master Admin.')) {
             return $resp;
         }
+
         return app(ItemController::class)->exportExcel($request);
     }
 }
