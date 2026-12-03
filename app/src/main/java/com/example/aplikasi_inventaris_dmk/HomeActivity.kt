@@ -69,6 +69,11 @@ class HomeActivity : AppCompatActivity() {
         PengajuanLocalStore.saveActiveSession(this, userId, userName, userEmail, userRole)
         requestNotificationPermissionAndStartMonitor()
 
+        // Tampilkan informasi versi aplikasi pada header & footer dashboard
+        findViewById<TextView>(R.id.tvHomeHeaderVersion)?.text = "v${BuildConfig.VERSION_NAME}"
+        findViewById<TextView>(R.id.tvHomeAppVersion)?.text =
+            "Aplikasi Inventaris DMK • Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+
         // Cek pembaruan APK otomatis di background saat membuka dashboard utama
         AppUpdateChecker.checkForUpdate(this)
 

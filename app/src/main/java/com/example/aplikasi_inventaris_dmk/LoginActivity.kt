@@ -84,6 +84,10 @@ class LoginActivity : AppCompatActivity() {
             }
         }
 
+        // Tampilkan informasi versi aplikasi secara dinamis dari BuildConfig
+        findViewById<TextView>(R.id.tvLoginAppVersion)?.text =
+            "Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+
         // Cek koneksi & sinkronisasi dengan web begitu APK dibuka
         checkServerConnectionAndSync(allowAutoProbe = true)
 

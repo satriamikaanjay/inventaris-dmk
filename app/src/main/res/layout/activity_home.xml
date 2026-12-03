@@ -33,6 +33,24 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
+        <TextView
+            android:id="@+id/tvHomeHeaderVersion"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="#26FFFFFF"
+            android:paddingStart="7dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="2dp"
+            android:text="v1.0.3"
+            android:textColor="#E2E8F0"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@id/tvAppTitle"
+            app:layout_constraintStart_toEndOf="@id/tvAppTitle"
+            app:layout_constraintTop_toTopOf="@id/tvAppTitle" />
+
         <!-- Ikon Notifikasi / Riwayat -->
         <ImageView
             android:id="@+id/ivNotification"
@@ -597,6 +615,20 @@
                     </LinearLayout>
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
+
+            <!-- Informasi Versi Aplikasi di Dashboard -->
+            <TextView
+                android:id="@+id/tvHomeAppVersion"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginEnd="16dp"
+                android:gravity="center"
+                android:text="Aplikasi Inventaris DMK • Versi 1.0.3"
+                android:textColor="#94A3B8"
+                android:textSize="11sp"
+                android:textStyle="bold" />
 
         </LinearLayout>
     </ScrollView>
