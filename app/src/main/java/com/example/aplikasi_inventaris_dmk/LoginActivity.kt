@@ -87,6 +87,9 @@ class LoginActivity : AppCompatActivity() {
         // Cek koneksi & sinkronisasi dengan web begitu APK dibuka
         checkServerConnectionAndSync(allowAutoProbe = true)
 
+        // Cek pembaruan APK otomatis di background (tidak menghambat UI)
+        AppUpdateChecker.checkForUpdate(this)
+
         // Fitur Show / Hide Password
         ivTogglePassword.setOnClickListener {
             isPasswordVisible = !isPasswordVisible

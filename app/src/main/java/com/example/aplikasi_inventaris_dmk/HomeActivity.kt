@@ -69,6 +69,9 @@ class HomeActivity : AppCompatActivity() {
         PengajuanLocalStore.saveActiveSession(this, userId, userName, userEmail, userRole)
         requestNotificationPermissionAndStartMonitor()
 
+        // Cek pembaruan APK otomatis di background saat membuka dashboard utama
+        AppUpdateChecker.checkForUpdate(this)
+
         // Navigasi ke Inventory (1x klik langsung berpindah)
         val openInventory = {
             val nextIntent = Intent(this, InventoryActivity::class.java).apply {

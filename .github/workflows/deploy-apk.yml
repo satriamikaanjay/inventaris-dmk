@@ -1,0 +1,113 @@
+name: Build and Deploy Release APK to cPanel
+
+on:
+  push:
+    branches:
+      - "Dewi-(user-mobile)"
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Catatan pembaruan (releaseNotes) untuk version.json"
+        required: false
+        default: "Pembaruan fitur dan perbaikan bug terbaru."
+        type: string
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17 (Compatible with AGP 9.3.3)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode Keystore and Create keystore.properties
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Error: Secret KEYSTORE_BASE64 belum diatur di GitHub Repository Secrets." >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > inventaris-dmk-release.jks
+          {
+            printf 'storeFile=inventaris-dmk-release.jks\n'
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: Build Release APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleRelease
+
+      - name: Generate version.json from app/build.gradle.kts
+        env:
+          RELEASE_NOTES: ${{ github.event.inputs.release_notes || 'Pembaruan fitur dan perbaikan bug terbaru.' }}
+        run: |
+          python3 - <<'PYEOF'
+          import json
+          import os
+          import re
+          import sys
+
+          gradle_path = "app/build.gradle.kts"
+          out_dir = "app/build/outputs/apk/sideload"
+          apk_path = os.path.join(out_dir, "Aplikasi-Pengajuan_DMK.apk")
+
+          if not os.path.isfile(apk_path):
+              print(f"Error: APK statis tidak ditemukan di {apk_path}", file=sys.stderr)
+              sys.exit(1)
+
+          with open(gradle_path, "r", encoding="utf-8") as f:
+              content = f.read()
+
+          vc_match = re.search(r'\bversionCode\s*=\s*(\d+)', content)
+          vn_match = re.search(r'\bversionName\s*=\s*"([^"]+)"', content)
+
+          if not vc_match or not vn_match:
+              print("Error: Gagal mengekstrak versionCode atau versionName dari app/build.gradle.kts", file=sys.stderr)
+              sys.exit(1)
+
+          payload = {
+              "versionCode": int(vc_match.group(1)),
+              "versionName": vn_match.group(1),
+              "apkUrl": "https://dmkcargo.id/ga/download/Aplikasi-Pengajuan_DMK.apk",
+              "releaseNotes": os.environ.get("RELEASE_NOTES", "Pembaruan fitur dan perbaikan bug terbaru."),
+          }
+
+          version_json_path = os.path.join(out_dir, "version.json")
+          with open(version_json_path, "w", encoding="utf-8") as f:
+              json.dump(payload, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+
+          print("Generated version.json:")
+          print(json.dumps(payload, indent=2, ensure_ascii=False))
+          PYEOF
+          ls -lh app/build/outputs/apk/sideload/
+
+      - name: Upload APK and version.json to cPanel via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./app/build/outputs/apk/sideload/
+          server-dir: ./
+          dangerous-clean-slate: false
+
+      - name: Cleanup Sensitive Signing Files
+        if: always()
+        run: rm -f inventaris-dmk-release.jks keystore.properties

@@ -13,3 +13,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Keystore & kredensial rilis (JANGAN pernah di-commit ke Git)
+keystore.properties
+keystore-base64.txt
+*.jks
+*.keystore
