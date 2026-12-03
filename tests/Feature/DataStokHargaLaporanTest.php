@@ -9,8 +9,10 @@ use App\Models\User;
 use App\Services\DataStokExcelExportService;
 use App\Services\LaporanDataStokExcelExportService;
 use App\Services\LaporanDataStokService;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class DataStokHargaLaporanTest extends TestCase
@@ -138,6 +140,42 @@ class DataStokHargaLaporanTest extends TestCase
         $this->assertSame('Harga Satuan', $stok->getCell('C7')->getValue());
         $this->assertSame(5000.0, (float) $stok->getCell('C8')->getValue());
         $this->assertSame(100, (int) $stok->getCell('D9')->getCalculatedValue());
+    }
+
+    public function test_web_tidak_error_saat_kolom_harga_belum_ada_di_database(): void
+    {
+        Schema::table('data_stoks', fn (Blueprint $table) => $table->dropColumn('harga'));
+        $this->actingAs($this->buatPengguna('master_admin'));
+        $alamat = '/masteradmin/data-stok/'.$this->lakban->id;
+
+        $this->putJson($alamat, ['nama_barang' => 'Lakban', 'jumlah' => 90, 'harga' => 100000])
+            ->assertStatus(422)
+            ->assertJsonFragment(['success' => false]);
+        $this->from('/masteradmin/data-stok')
+            ->put($alamat, ['nama_barang' => 'Lakban', 'jumlah' => 90, 'harga' => 100000])
+            ->assertRedirect('/masteradmin/data-stok')
+            ->assertSessionHasErrors('harga');
+        $this->assertSame(100, $this->lakban->fresh()->jumlah);
+
+        $this->putJson($alamat, ['nama_barang' => 'Lakban', 'jumlah' => 90, 'harga' => ''])->assertOk();
+        $this->postJson('/masteradmin/data-stok', ['nama_barang' => 'Rafia', 'jumlah' => 5])->assertOk();
+        $this->assertSame(90, $this->lakban->fresh()->jumlah);
+
+        $this->postJson('/masteradmin/laporan-data-stok', [
+            'pemohon' => 'Budi', 'cabang' => 'Surabaya', 'data_stok_id' => $this->lakban->id,
+            'unit_jumlah' => 2, 'tanggal_pengajuan' => '2026-11-02',
+        ])->assertOk();
+
+        foreach (['data-stok', 'data-stok/export-excel', 'laporan-data-stok', 'laporan-data-stok/export-excel', 'laporan-data-stok/export-pdf'] as $halaman) {
+            $this->get('/masteradmin/'.$halaman)->assertOk();
+        }
+
+        // setelah kolom ditambahkan manual, harga langsung bisa disimpan
+        DB::statement(DB::getDriverName() === 'mysql'
+            ? 'ALTER TABLE `data_stoks` ADD `harga` DECIMAL(15,2) NOT NULL DEFAULT 0 AFTER `nama_barang`'
+            : 'ALTER TABLE data_stoks ADD harga DECIMAL(15,2) NOT NULL DEFAULT 0');
+        $this->putJson($alamat, ['nama_barang' => 'Lakban', 'jumlah' => 90, 'harga' => 100000])->assertOk();
+        $this->assertSame(100000.0, $this->lakban->fresh()->harga);
     }
 
     private function buatPermintaan(string $pemohon, string $tanggal, int $jumlah, string $status, float $nilaiEstimasi = 0): void

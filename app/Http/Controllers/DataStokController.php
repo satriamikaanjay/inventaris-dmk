@@ -120,6 +120,10 @@ class DataStokController extends Controller
             'foto_barang.max' => 'Ukuran foto barang maksimal 10 MB sebelum dikompresi.',
         ]);
 
+        if ($resp = $this->cekKolomHarga($request)) {
+            return $resp;
+        }
+
         if ($request->hasFile('foto_barang')) {
             $errFoto = FileUploadSecurity::validateUploadedFile(
                 $request->file('foto_barang'),
@@ -166,11 +170,10 @@ class DataStokController extends Controller
         $stok = DB::transaction(function () use ($validated, $jumlah, $harga, $satuan, $keterangan, $fotoPath) {
             $urutanBerikut = ((int) DataStok::max('urutan')) + 1;
 
-            return DataStok::create([
+            return DataStok::create(($harga > 0 ? ['harga' => $harga] : []) + [
                 'urutan' => $urutanBerikut,
                 'nama_barang' => trim((string) $validated['nama_barang']),
                 'jumlah' => $jumlah,
-                'harga' => $harga,
                 'satuan' => $satuan,
                 'keterangan' => $keterangan !== '' ? $keterangan : null,
                 'foto_barang' => $fotoPath,
@@ -218,6 +221,10 @@ class DataStokController extends Controller
             'foto_barang.mimes' => 'Format foto barang tidak sesuai! Hanya diizinkan gambar (JPG, PNG, WebP, GIF, BMP).',
             'foto_barang.max' => 'Ukuran foto barang maksimal 10 MB sebelum dikompresi.',
         ]);
+
+        if ($resp = $this->cekKolomHarga($request)) {
+            return $resp;
+        }
 
         if ($request->hasFile('foto_barang')) {
             $errFoto = FileUploadSecurity::validateUploadedFile(
@@ -273,10 +280,13 @@ class DataStokController extends Controller
             $fotoBaru = null;
         }
 
-        $stok->update([
+        $dataHarga = $request->has('harga') && DataStok::punyaKolomHarga()
+            ? ['harga' => (float) ($validated['harga'] ?? 0)]
+            : [];
+
+        $stok->update($dataHarga + [
             'nama_barang' => trim((string) $validated['nama_barang']),
             'jumlah' => $jumlahBaru,
-            'harga' => $request->has('harga') ? (float) ($validated['harga'] ?? 0) : $stok->harga,
             'satuan' => $satuanBaru,
             'keterangan' => $ketBaru !== '' ? $ketBaru : null,
             'foto_barang' => $fotoBaru,
@@ -484,6 +494,20 @@ class DataStokController extends Controller
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    private function cekKolomHarga(Request $request)
+    {
+        if ((float) $request->input('harga', 0) <= 0 || DataStok::punyaKolomHarga()) {
+            return null;
+        }
+
+        $pesan = 'Harga belum bisa disimpan karena kolom "harga" belum ada di database. Tambahkan kolom tersebut terlebih dahulu.';
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => false, 'message' => $pesan], 422);
+        }
+
+        return redirect()->back()->withErrors(['harga' => $pesan])->withInput();
     }
 
     private function cekIzin(Request $request, string $aksi, string $pesan)
