@@ -548,12 +548,13 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun openCallCenter() {
-        val phoneNumber = "081234567890"
+        val dialNumber = "+6281234597797"
+        val displayNumber = "+62 812-3459-7797"
         try {
-            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber"))
+            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$dialNumber"))
             startActivity(intent)
         } catch (_: Exception) {
-            Toast.makeText(this, "Call Center: $phoneNumber", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Call Center: $displayNumber", Toast.LENGTH_LONG).show()
         }
     }
 }
