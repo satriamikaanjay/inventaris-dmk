@@ -88,7 +88,7 @@
         .doc-meta-label { width: 132px; font-weight: 700; color: #334155; flex-shrink: 0; }
         .doc-meta-val { font-weight: 600; color: #0f172a; }
 
-        .doc-summary-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+        .doc-summary-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px; }
         .doc-summary-item { border: 1px solid #94a3b8; border-radius: 6px; padding: 9px 10px; background: #ffffff; text-align: center; }
         .doc-summary-item .ds-label { font-size: 9.5px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 3px; }
         .doc-summary-item .ds-val { font-size: 14px; font-weight: 800; color: #0f172a; }
@@ -198,6 +198,11 @@
                     <div class="ds-sub">Akumulasi kuantitas</div>
                 </div>
                 <div class="doc-summary-item">
+                    <div class="ds-label">Total Harga</div>
+                    <div class="ds-val">Rp {{ number_format($ringkasan['total_harga'], 0, ',', '.') }}</div>
+                    <div class="ds-sub">Disetujui: Rp {{ number_format($ringkasan['total_harga_disetujui'], 0, ',', '.') }}</div>
+                </div>
+                <div class="doc-summary-item">
                     <div class="ds-label">Cabang &amp; Pemohon</div>
                     <div class="ds-val">{{ number_format($ringkasan['jumlah_cabang_peminta'], 0, ',', '.') }} Cabang</div>
                     <div class="ds-sub">{{ number_format($ringkasan['jumlah_pemohon'], 0, ',', '.') }} pemohon berbeda</div>
@@ -219,6 +224,8 @@
                         <th>Cabang</th>
                         <th>Barang yang Diminta</th>
                         <th style="text-align: center;">Jumlah &amp; Satuan</th>
+                        <th style="text-align: right;">Harga Satuan</th>
+                        <th style="text-align: right;">Total Harga</th>
                         <th style="text-align: center;">Status</th>
                         <th>Sumber</th>
                         <th>Keterangan</th>
@@ -241,13 +248,15 @@
                             <td style="text-align: center; font-weight: 800; white-space: nowrap;">
                                 {{ number_format($row['jumlah'], 0, ',', '.') }} {{ $row['satuan'] !== '-' ? $row['satuan'] : 'Unit' }}
                             </td>
+                            <td style="text-align: right; white-space: nowrap;">{{ $row['harga_satuan'] > 0 ? 'Rp ' . number_format($row['harga_satuan'], 0, ',', '.') : '-' }}</td>
+                            <td style="text-align: right; white-space: nowrap; font-weight: 700;">{{ $row['total_harga'] > 0 ? 'Rp ' . number_format($row['total_harga'], 0, ',', '.') : '-' }}</td>
                             <td style="text-align: center; font-weight: 700;">{{ $row['status'] === 'Disetujui' ? 'Disetujui (ACC)' : $row['status'] }}</td>
                             <td style="white-space: nowrap;">{{ $row['sumber'] }}</td>
                             <td>{{ $row['keterangan'] }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" style="text-align: center; padding: 24px 12px; font-style: italic; color: #475569;">
+                            <td colspan="12" style="text-align: center; padding: 24px 12px; font-style: italic; color: #475569;">
                                 NIHIL — Belum ada data pengajuan permintaan data stok sesuai filter ({{ $labelFilter }}).
                             </td>
                         </tr>
@@ -257,6 +266,8 @@
                     <tr>
                         <td colspan="6" style="text-align: right;">TOTAL KESELURUHAN ({{ number_format($ringkasan['total_permintaan'], 0, ',', '.') }} PENGAJUAN)</td>
                         <td style="text-align: center;">{{ number_format($ringkasan['total_unit_diminta'], 0, ',', '.') }} Item</td>
+                        <td style="text-align: right;">Tanpa Ditolak:</td>
+                        <td style="text-align: right; white-space: nowrap;">Rp {{ number_format($ringkasan['total_harga'], 0, ',', '.') }}</td>
                         <td colspan="3" style="text-align: center;">{{ $ringkasan['disetujui'] }} Disetujui • {{ $ringkasan['menunggu'] }} Menunggu • {{ $ringkasan['ditolak'] }} Ditolak</td>
                     </tr>
                 </tfoot>

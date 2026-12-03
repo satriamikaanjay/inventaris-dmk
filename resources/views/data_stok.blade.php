@@ -284,6 +284,7 @@
                             </th>
                             <th style="width: 64px; text-align: center;">No</th>
                             <th>Nama Barang</th>
+                            <th style="width: 140px; text-align: right;">Harga Satuan</th>
                             <th style="width: 145px; text-align: center;">Jumlah Stok</th>
                             <th style="width: 120px; text-align: center;">Satuan</th>
                             <th style="width: 120px; text-align: center;">Status</th>
@@ -307,6 +308,8 @@
                                     'urutan'         => (int) ($stok->urutan ?? $nomor),
                                     'nama_barang'    => (string) $stok->nama_barang,
                                     'jumlah'         => (int) $stok->jumlah,
+                                    'harga'          => (float) $stok->harga,
+                                    'harga_fmt'      => $stok->harga > 0 ? 'Rp ' . number_format($stok->harga, 0, ',', '.') : '-',
                                     'satuan'         => $satuanTeks,
                                     'is_kosong'      => $isKosong,
                                     'status_teks'    => $isKosong ? 'Kosong' : 'Tersedia',
@@ -324,6 +327,7 @@
                                     <span class="no-pill">{{ $nomor }}</span>
                                 </td>
                                 <td style="font-weight: 700; color: #0f172a;">{{ $stok->nama_barang }}</td>
+                                <td style="text-align: right; font-weight: 700; color: #065f46; white-space: nowrap;">{{ $stokPayload['harga_fmt'] }}</td>
                                 <td style="text-align: center;">
                                     <span class="jumlah-num {{ $isKosong ? 'is-zero' : '' }}">
                                         {{ $isKosong ? '0 (Kosong)' : number_format($stok->jumlah, 0, ',', '.') }}
@@ -380,7 +384,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" style="text-align: center; padding: 34px 16px; color: #64748b; font-weight: 600;">
+                                <td colspan="9" style="text-align: center; padding: 34px 16px; color: #64748b; font-weight: 600;">
                                     Belum ada data stok yang sesuai dengan pencarian saat ini.
                                 </td>
                             </tr>
@@ -454,6 +458,11 @@
                         </div>
                     </div>
 
+                    <div class="form-group">
+                        <label for="tambah_stok_harga">Harga Satuan (Rp) <span style="color: #64748b; font-weight: 500;">(Harga per barang)</span></label>
+                        <input type="number" id="tambah_stok_harga" name="harga" min="0" step="any" placeholder="Contoh: 15000">
+                    </div>
+
                     <div id="hint-status-tambah-stok" style="padding: 9px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46;">
                         Status stok akan tercatat sebagai Tersedia.
                     </div>
@@ -510,6 +519,10 @@
                     <div class="detail-stok-box full">
                         <div class="detail-stok-label">Nama Barang</div>
                         <div class="detail-stok-val" id="detail-stok-nama">-</div>
+                    </div>
+                    <div class="detail-stok-box full">
+                        <div class="detail-stok-label">Harga Satuan</div>
+                        <div class="detail-stok-val" id="detail-stok-harga">-</div>
                     </div>
                     <div class="detail-stok-box">
                         <div class="detail-stok-label">Jumlah Stok</div>
@@ -578,6 +591,11 @@
                             <label for="edit_stok_satuan">Satuan</label>
                             <input type="text" id="edit_stok_satuan" name="satuan" list="daftar_satuan_stok" maxlength="50" placeholder="Roll, Rim, Ball, Kg, Buah, ...">
                         </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="edit_stok_harga">Harga Satuan (Rp) <span style="color: #64748b; font-weight: 500;">(Harga per barang)</span></label>
+                        <input type="number" id="edit_stok_harga" name="harga" min="0" step="any" placeholder="Contoh: 15000">
                     </div>
 
                     <div id="hint-status-edit-stok" style="padding: 9px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46;">
@@ -706,6 +724,7 @@
 
                 document.getElementById('detail-stok-nomor').textContent = '#' + (data.nomor ?? '-');
                 document.getElementById('detail-stok-nama').textContent = data.nama_barang || '-';
+                document.getElementById('detail-stok-harga').textContent = data.harga_fmt || '-';
                 document.getElementById('detail-stok-jumlah').textContent = data.is_kosong
                     ? '0 (Kosong)'
                     : Number(data.jumlah || 0).toLocaleString('id-ID');
@@ -773,6 +792,7 @@
 
                 document.getElementById('edit_stok_nama_barang').value = data.nama_barang || '';
                 document.getElementById('edit_stok_jumlah').value = data.jumlah !== undefined ? data.jumlah : 0;
+                document.getElementById('edit_stok_harga').value = data.harga > 0 ? data.harga : '';
                 document.getElementById('edit_stok_satuan').value = data.satuan || '-';
                 document.getElementById('edit_stok_keterangan').value = data.keterangan_raw || '';
                 window.perbaruiHintStatusStokForm('edit');

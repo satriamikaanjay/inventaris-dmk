@@ -46,8 +46,8 @@ class DataStokExcelExportService
         if ($s !== '') {
             $query->where(function ($q) use ($s) {
                 $q->where('nama_barang', 'like', "%{$s}%")
-                  ->orWhere('satuan', 'like', "%{$s}%")
-                  ->orWhere('keterangan', 'like', "%{$s}%");
+                    ->orWhere('satuan', 'like', "%{$s}%")
+                    ->orWhere('keterangan', 'like', "%{$s}%");
             });
         }
 
@@ -83,7 +83,7 @@ class DataStokExcelExportService
             throw new \RuntimeException('Tidak ada data stok yang dapat diekspor ke Excel.');
         }
 
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = new Spreadsheet;
         $spreadsheet->getProperties()
             ->setCreator('Sistem Inventaris DMK')
             ->setTitle('Daftar Data Stok Barang DMK')
@@ -100,7 +100,7 @@ class DataStokExcelExportService
 
     public function buatNamaFileExport(): string
     {
-        return 'Daftar_Data_Stok_DMK_' . date('Ymd_His') . '.xlsx';
+        return 'Daftar_Data_Stok_DMK_'.date('Ymd_His').'.xlsx';
     }
 
     /**
@@ -114,10 +114,11 @@ class DataStokExcelExportService
         $lebarKolom = [
             'A' => 8,
             'B' => 32,
-            'C' => 16,
-            'D' => 14,
-            'E' => 15,
-            'F' => 30,
+            'C' => 18,
+            'D' => 16,
+            'E' => 14,
+            'F' => 15,
+            'G' => 30,
         ];
         foreach ($lebarKolom as $kol => $lebar) {
             $sheet->getColumnDimension($kol)->setWidth($lebar);
@@ -150,13 +151,14 @@ class DataStokExcelExportService
 
             $sheet->setCellValue("A{$baris}", $nomor);
             $sheet->setCellValueExplicit("B{$baris}", (string) $stok->nama_barang, DataType::TYPE_STRING);
-            $sheet->setCellValue("C{$baris}", $jumlah);
-            $sheet->setCellValueExplicit("D{$baris}", $satuan, DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit("E{$baris}", $isKosong ? 'Kosong' : 'Tersedia', DataType::TYPE_STRING);
-            $sheet->setCellValueExplicit("F{$baris}", $ket, DataType::TYPE_STRING);
+            $sheet->setCellValue("C{$baris}", (float) $stok->harga);
+            $sheet->setCellValue("D{$baris}", $jumlah);
+            $sheet->setCellValueExplicit("E{$baris}", $satuan, DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("F{$baris}", $isKosong ? 'Kosong' : 'Tersedia', DataType::TYPE_STRING);
+            $sheet->setCellValueExplicit("G{$baris}", $ket, DataType::TYPE_STRING);
 
             if ($isKosong) {
-                $sheet->getStyle("A{$baris}:F{$baris}")->applyFromArray([
+                $sheet->getStyle("A{$baris}:G{$baris}")->applyFromArray([
                     'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FEF2F2']],
                     'font' => ['color' => ['rgb' => '991B1B'], 'bold' => true],
                 ]);
@@ -170,34 +172,36 @@ class DataStokExcelExportService
         $barisTotal = $baris;
         $sheet->getRowDimension($barisTotal)->setRowHeight(22);
 
-        $sheet->getStyle("A8:F{$barisDataAkhir}")->applyFromArray([
-            'font'      => ['name' => 'Calibri', 'size' => 10],
+        $sheet->getStyle("A8:G{$barisDataAkhir}")->applyFromArray([
+            'font' => ['name' => 'Calibri', 'size' => 10],
             'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
-            'borders'   => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '000000']]],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '000000']]],
         ]);
         $sheet->getStyle("A8:A{$barisDataAkhir}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         $sheet->getStyle("B8:B{$barisDataAkhir}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setIndent(1);
-        $sheet->getStyle("C8:E{$barisDataAkhir}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle("F8:F{$barisDataAkhir}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setIndent(1);
-        $sheet->getStyle("C8:C{$barisDataAkhir}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("C8:C{$barisDataAkhir}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        $sheet->getStyle("D8:F{$barisDataAkhir}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle("G8:G{$barisDataAkhir}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setIndent(1);
+        $sheet->getStyle("C8:C{$barisDataAkhir}")->getNumberFormat()->setFormatCode('"Rp "#,##0');
+        $sheet->getStyle("D8:D{$barisDataAkhir}")->getNumberFormat()->setFormatCode('#,##0');
 
         // Baris Total Akumulasi di bawah tabel
-        $sheet->mergeCells("A{$barisTotal}:B{$barisTotal}");
+        $sheet->mergeCells("A{$barisTotal}:C{$barisTotal}");
         $sheet->setCellValue("A{$barisTotal}", 'TOTAL AKUMULASI STOK');
-        $sheet->setCellValue("C{$barisTotal}", "=SUM(C8:C{$barisDataAkhir})");
-        $sheet->setCellValue("D{$barisTotal}", $stoks->count() . ' Jenis');
-        $sheet->setCellValue("E{$barisTotal}", $stoks->where('jumlah', '>', 0)->count() . ' Tersedia');
-        $sheet->setCellValue("F{$barisTotal}", $stoks->where('jumlah', '<=', 0)->count() . ' Kosong');
+        $sheet->setCellValue("D{$barisTotal}", "=SUM(D8:D{$barisDataAkhir})");
+        $sheet->setCellValue("E{$barisTotal}", $stoks->count().' Jenis');
+        $sheet->setCellValue("F{$barisTotal}", $stoks->where('jumlah', '>', 0)->count().' Tersedia');
+        $sheet->setCellValue("G{$barisTotal}", $stoks->where('jumlah', '<=', 0)->count().' Kosong');
 
-        $sheet->getStyle("A{$barisTotal}:F{$barisTotal}")->applyFromArray([
-            'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F1F5F9']],
-            'font'      => ['name' => 'Calibri', 'size' => 10, 'bold' => true, 'color' => ['rgb' => '0F172A']],
+        $sheet->getStyle("A{$barisTotal}:G{$barisTotal}")->applyFromArray([
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F1F5F9']],
+            'font' => ['name' => 'Calibri', 'size' => 10, 'bold' => true, 'color' => ['rgb' => '0F172A']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
-            'borders'   => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '000000']]],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '000000']]],
         ]);
-        $sheet->getStyle("C{$barisTotal}")->getNumberFormat()->setFormatCode('#,##0');
+        $sheet->getStyle("D{$barisTotal}")->getNumberFormat()->setFormatCode('#,##0');
 
-        $sheet->setAutoFilter("A7:F{$barisDataAkhir}");
+        $sheet->setAutoFilter("A7:G{$barisDataAkhir}");
         $sheet->freezePane('A8');
 
         $pageSetup = $sheet->getPageSetup();
@@ -214,53 +218,53 @@ class DataStokExcelExportService
     private function isiKopHeader(Worksheet $sheet, Collection $stoks, array $opsi): void
     {
         $sheet->mergeCells('A2:B5');
-        $sheet->mergeCells('C2:D5');
+        $sheet->mergeCells('C2:E5');
 
         $pencetak = trim((string) ($opsi['pencetak'] ?? '')) ?: 'Sistem Inventaris DMK';
         $tglIndo = $this->formatTanggalIndo(Carbon::now());
 
         $sheet->setCellValue('C2', "DAFTAR DATA STOK\nPERLENGKAPAN KANTOR");
-        $sheet->setCellValue('E2', 'MODUL');
-        $sheet->setCellValue('F2', ': Data Stok Operasional DMK');
-        $sheet->setCellValue('E3', 'DICETAK OLEH');
-        $sheet->setCellValue('F3', ': ' . $pencetak);
-        $sheet->setCellValue('E4', 'TANGGAL');
-        $sheet->setCellValue('F4', ': ' . $tglIndo);
-        $sheet->setCellValue('E5', 'RINGKASAN');
-        $sheet->setCellValue('F5', ': ' . $stoks->count() . ' Jenis Barang (' . number_format((int) $stoks->sum('jumlah'), 0, ',', '.') . ' Unit)');
+        $sheet->setCellValue('F2', 'MODUL');
+        $sheet->setCellValue('G2', ': Data Stok Operasional DMK');
+        $sheet->setCellValue('F3', 'DICETAK OLEH');
+        $sheet->setCellValue('G3', ': '.$pencetak);
+        $sheet->setCellValue('F4', 'TANGGAL');
+        $sheet->setCellValue('G4', ': '.$tglIndo);
+        $sheet->setCellValue('F5', 'RINGKASAN');
+        $sheet->setCellValue('G5', ': '.$stoks->count().' Jenis Barang ('.number_format((int) $stoks->sum('jumlah'), 0, ',', '.').' Unit)');
 
-        $sheet->getStyle('A2:F5')->applyFromArray([
+        $sheet->getStyle('A2:G5')->applyFromArray([
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FFFFFF']],
             'font' => ['name' => 'Calibri', 'size' => 9, 'color' => ['rgb' => '000000']],
         ]);
 
-        $sheet->getStyle('C2:D5')->applyFromArray([
-            'font'      => ['name' => 'Calibri', 'size' => 12, 'bold' => true, 'color' => ['rgb' => '000000']],
+        $sheet->getStyle('C2:E5')->applyFromArray([
+            'font' => ['name' => 'Calibri', 'size' => 12, 'bold' => true, 'color' => ['rgb' => '000000']],
             'alignment' => [
                 'horizontal' => Alignment::HORIZONTAL_CENTER,
-                'vertical'   => Alignment::VERTICAL_CENTER,
-                'wrapText'   => true,
+                'vertical' => Alignment::VERTICAL_CENTER,
+                'wrapText' => true,
             ],
         ]);
-        $sheet->getStyle('E2:E5')->applyFromArray([
-            'font'      => ['name' => 'Calibri', 'size' => 9, 'bold' => true, 'color' => ['rgb' => '000000']],
+        $sheet->getStyle('F2:F5')->applyFromArray([
+            'font' => ['name' => 'Calibri', 'size' => 9, 'bold' => true, 'color' => ['rgb' => '000000']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'vertical' => Alignment::VERTICAL_CENTER],
         ]);
-        $sheet->getStyle('F2:F5')->applyFromArray([
-            'font'      => ['name' => 'Calibri', 'size' => 9, 'color' => ['rgb' => '000000']],
+        $sheet->getStyle('G2:G5')->applyFromArray([
+            'font' => ['name' => 'Calibri', 'size' => 9, 'color' => ['rgb' => '000000']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'vertical' => Alignment::VERTICAL_CENTER],
         ]);
 
         $thinBlack = ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '000000']];
         $sheet->getStyle('A2:B5')->getBorders()->getOutline()->applyFromArray($thinBlack);
-        $sheet->getStyle('C2:D5')->getBorders()->getOutline()->applyFromArray($thinBlack);
-        $sheet->getStyle('E2:F5')->getBorders()->getOutline()->applyFromArray($thinBlack);
-        $sheet->getStyle('E2:F5')->getBorders()->getHorizontal()->applyFromArray($thinBlack);
-        $sheet->getStyle('E2:E5')->getBorders()->getRight()->applyFromArray($thinBlack);
+        $sheet->getStyle('C2:E5')->getBorders()->getOutline()->applyFromArray($thinBlack);
+        $sheet->getStyle('F2:G5')->getBorders()->getOutline()->applyFromArray($thinBlack);
+        $sheet->getStyle('F2:G5')->getBorders()->getHorizontal()->applyFromArray($thinBlack);
+        $sheet->getStyle('F2:F5')->getBorders()->getRight()->applyFromArray($thinBlack);
 
         $logoPath = public_path('dmklogo.png');
         if (is_file($logoPath)) {
-            $drawing = new Drawing();
+            $drawing = new Drawing;
             $drawing->setName('Logo DMK');
             $drawing->setDescription('Logo DMK');
             $drawing->setPath($logoPath);
@@ -278,22 +282,23 @@ class DataStokExcelExportService
         $headers = [
             'A7' => 'No',
             'B7' => 'Nama Barang',
-            'C7' => 'Jumlah Stok',
-            'D7' => 'Satuan',
-            'E7' => 'Status',
-            'F7' => 'Keterangan',
+            'C7' => 'Harga Satuan',
+            'D7' => 'Jumlah Stok',
+            'E7' => 'Satuan',
+            'F7' => 'Status',
+            'G7' => 'Keterangan',
         ];
         foreach ($headers as $cell => $title) {
             $sheet->setCellValue($cell, $title);
         }
 
-        $sheet->getStyle('A7:F7')->applyFromArray([
-            'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => self::HEADER_GREEN_HEX]],
-            'font'      => ['name' => 'Calibri', 'size' => 10, 'bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+        $sheet->getStyle('A7:G7')->applyFromArray([
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => self::HEADER_GREEN_HEX]],
+            'font' => ['name' => 'Calibri', 'size' => 10, 'bold' => true, 'color' => ['rgb' => 'FFFFFF']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
-            'borders'   => [
+            'borders' => [
                 'allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'D9E2EC']],
-                'outline'    => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '000000']],
+                'outline' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '000000']],
             ],
         ]);
     }
@@ -302,6 +307,6 @@ class DataStokExcelExportService
     {
         $bulan = self::BULAN_INDO[(int) $dt->format('n')] ?? $dt->format('F');
 
-        return $dt->format('j') . ' ' . $bulan . ' ' . $dt->format('Y');
+        return $dt->format('j').' '.$bulan.' '.$dt->format('Y');
     }
 }

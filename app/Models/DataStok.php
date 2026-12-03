@@ -14,6 +14,7 @@ class DataStok extends Model
     protected $fillable = [
         'urutan',
         'nama_barang',
+        'harga',
         'jumlah',
         'satuan',
         'keterangan',
@@ -23,5 +24,6 @@ class DataStok extends Model
     protected $casts = [
         'urutan' => 'integer',
         'jumlah' => 'integer',
+        'harga' => 'float',
     ];
 }

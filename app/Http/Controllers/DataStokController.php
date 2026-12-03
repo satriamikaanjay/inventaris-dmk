@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class DataStokController extends Controller
 {
@@ -22,7 +23,7 @@ class DataStokController extends Controller
         $isMasterAdmin = RolePermission::isMasterAdmin($role);
         $bolehLihat = $isMasterAdmin || RolePermission::can($role, 'data_stok', 'view');
 
-        if (!$bolehLihat && ($request->ajax() || $request->wantsJson())) {
+        if (! $bolehLihat && ($request->ajax() || $request->wantsJson())) {
             return RolePermission::denyResponse($request, 'Anda tidak memiliki izin melihat Data Stok. Hubungi Master Admin.');
         }
 
@@ -37,26 +38,26 @@ class DataStokController extends Controller
         $satuanFilter = trim((string) $request->input('satuan', ''));
         $statusFilter = strtolower(trim((string) $request->input('status_stok', '')));
 
-        if (!$bolehLihat) {
+        if (! $bolehLihat) {
             return view('data_stok', [
-                'isMasterAdmin'  => $isMasterAdmin,
-                'routeName'      => $routeName,
-                'updateBaseUrl'  => $updateBaseUrl,
-                'storeUrl'       => $storeUrl,
-                'bulkDeleteUrl'  => $bulkDeleteUrl,
+                'isMasterAdmin' => $isMasterAdmin,
+                'routeName' => $routeName,
+                'updateBaseUrl' => $updateBaseUrl,
+                'storeUrl' => $storeUrl,
+                'bulkDeleteUrl' => $bulkDeleteUrl,
                 'exportExcelUrl' => $exportExcelUrl,
-                'stoks'          => new LengthAwarePaginator([], 0, 100, 1, ['path' => $request->url(), 'query' => $request->query()]),
-                'daftarSatuan'   => collect(),
-                'ringkasan'      => [
-                    'total_jenis'   => 0,
-                    'total_jumlah'  => 0,
+                'stoks' => new LengthAwarePaginator([], 0, 100, 1, ['path' => $request->url(), 'query' => $request->query()]),
+                'daftarSatuan' => collect(),
+                'ringkasan' => [
+                    'total_jenis' => 0,
+                    'total_jumlah' => 0,
                     'stok_tersedia' => 0,
-                    'stok_kosong'   => 0,
+                    'stok_kosong' => 0,
                     'jumlah_satuan' => 0,
                 ],
-                'search'         => $search,
-                'satuanFilter'   => $satuanFilter,
-                'statusFilter'   => $statusFilter,
+                'search' => $search,
+                'satuanFilter' => $satuanFilter,
+                'statusFilter' => $statusFilter,
             ]);
         }
 
@@ -69,10 +70,10 @@ class DataStokController extends Controller
             ->values();
 
         $ringkasan = [
-            'total_jenis'   => $semuaStok->count(),
-            'total_jumlah'  => (int) $semuaStok->sum('jumlah'),
+            'total_jenis' => $semuaStok->count(),
+            'total_jumlah' => (int) $semuaStok->sum('jumlah'),
             'stok_tersedia' => $semuaStok->where('jumlah', '>', 0)->count(),
-            'stok_kosong'   => $semuaStok->where('jumlah', '<=', 0)->count(),
+            'stok_kosong' => $semuaStok->where('jumlah', '<=', 0)->count(),
             'jumlah_satuan' => $daftarSatuan->count(),
         ];
 
@@ -80,18 +81,18 @@ class DataStokController extends Controller
         $stoks = $query->orderBy('urutan')->orderBy('id')->paginate(100)->withQueryString();
 
         return view('data_stok', [
-            'isMasterAdmin'  => $isMasterAdmin,
-            'routeName'      => $routeName,
-            'updateBaseUrl'  => $updateBaseUrl,
-            'storeUrl'       => $storeUrl,
-            'bulkDeleteUrl'  => $bulkDeleteUrl,
+            'isMasterAdmin' => $isMasterAdmin,
+            'routeName' => $routeName,
+            'updateBaseUrl' => $updateBaseUrl,
+            'storeUrl' => $storeUrl,
+            'bulkDeleteUrl' => $bulkDeleteUrl,
             'exportExcelUrl' => $exportExcelUrl,
-            'stoks'          => $stoks,
-            'daftarSatuan'   => $daftarSatuan,
-            'ringkasan'      => $ringkasan,
-            'search'         => $search,
-            'satuanFilter'   => $satuanFilter,
-            'statusFilter'   => $statusFilter,
+            'stoks' => $stoks,
+            'daftarSatuan' => $daftarSatuan,
+            'ringkasan' => $ringkasan,
+            'search' => $search,
+            'satuanFilter' => $satuanFilter,
+            'statusFilter' => $statusFilter,
         ]);
     }
 
@@ -103,17 +104,20 @@ class DataStokController extends Controller
 
         $validated = $request->validate([
             'nama_barang' => 'required|string|max:255',
-            'jumlah'      => 'required|integer|min:0',
-            'satuan'      => 'nullable|string|max:50',
-            'keterangan'  => 'nullable|string|max:255',
+            'jumlah' => 'required|integer|min:0',
+            'harga' => 'nullable|numeric|min:0|max:9999999999999',
+            'satuan' => 'nullable|string|max:50',
+            'keterangan' => 'nullable|string|max:255',
             'foto_barang' => 'nullable|file|mimes:jpg,jpeg,png,webp,gif,bmp|max:10240',
         ], [
             'nama_barang.required' => 'Nama barang wajib diisi.',
-            'jumlah.required'      => 'Jumlah stok wajib diisi.',
-            'jumlah.integer'       => 'Jumlah stok harus berupa angka bulat.',
-            'jumlah.min'           => 'Jumlah stok minimal 0.',
-            'foto_barang.mimes'    => 'Format foto barang tidak sesuai! Hanya diizinkan gambar (JPG, PNG, WebP, GIF, BMP).',
-            'foto_barang.max'      => 'Ukuran foto barang maksimal 10 MB sebelum dikompresi.',
+            'jumlah.required' => 'Jumlah stok wajib diisi.',
+            'jumlah.integer' => 'Jumlah stok harus berupa angka bulat.',
+            'jumlah.min' => 'Jumlah stok minimal 0.',
+            'harga.numeric' => 'Harga barang harus berupa angka.',
+            'harga.min' => 'Harga barang minimal 0.',
+            'foto_barang.mimes' => 'Format foto barang tidak sesuai! Hanya diizinkan gambar (JPG, PNG, WebP, GIF, BMP).',
+            'foto_barang.max' => 'Ukuran foto barang maksimal 10 MB sebelum dikompresi.',
         ]);
 
         if ($request->hasFile('foto_barang')) {
@@ -125,6 +129,7 @@ class DataStokController extends Controller
                 if ($request->ajax() || $request->wantsJson()) {
                     return response()->json(['success' => false, 'message' => $errFoto], 422);
                 }
+
                 return redirect()->back()->withErrors(['foto_barang' => $errFoto])->withInput();
             }
         }
@@ -151,35 +156,39 @@ class DataStokController extends Controller
                 if ($request->ajax() || $request->wantsJson()) {
                     return response()->json(['success' => false, 'message' => $errDecode], 422);
                 }
+
                 return redirect()->back()->withErrors(['foto_barang' => $errDecode])->withInput();
             }
         }
 
-        $stok = DB::transaction(function () use ($validated, $jumlah, $satuan, $keterangan, $fotoPath) {
+        $harga = (float) ($validated['harga'] ?? 0);
+
+        $stok = DB::transaction(function () use ($validated, $jumlah, $harga, $satuan, $keterangan, $fotoPath) {
             $urutanBerikut = ((int) DataStok::max('urutan')) + 1;
 
             return DataStok::create([
-                'urutan'      => $urutanBerikut,
+                'urutan' => $urutanBerikut,
                 'nama_barang' => trim((string) $validated['nama_barang']),
-                'jumlah'      => $jumlah,
-                'satuan'      => $satuan,
-                'keterangan'  => $keterangan !== '' ? $keterangan : null,
+                'jumlah' => $jumlah,
+                'harga' => $harga,
+                'satuan' => $satuan,
+                'keterangan' => $keterangan !== '' ? $keterangan : null,
                 'foto_barang' => $fotoPath,
             ]);
         });
 
-        $satLabel = $stok->satuan !== '-' ? (' ' . $stok->satuan) : '';
+        $satLabel = $stok->satuan !== '-' ? (' '.$stok->satuan) : '';
         $this->catatRiwayat(
-            'Menambahkan data stok baru "' . $stok->nama_barang . '" (Jumlah: ' . $stok->jumlah . $satLabel . ')',
+            'Menambahkan data stok baru "'.$stok->nama_barang.'" (Jumlah: '.$stok->jumlah.$satLabel.')',
             'Berhasil'
         );
 
-        $pesan = 'Data stok "' . $stok->nama_barang . '" berhasil ditambahkan.';
+        $pesan = 'Data stok "'.$stok->nama_barang.'" berhasil ditambahkan.';
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
                 'success' => true,
                 'message' => $pesan,
-                'data'    => $stok,
+                'data' => $stok,
             ]);
         }
 
@@ -194,17 +203,20 @@ class DataStokController extends Controller
 
         $validated = $request->validate([
             'nama_barang' => 'required|string|max:255',
-            'jumlah'      => 'required|integer|min:0',
-            'satuan'      => 'nullable|string|max:50',
-            'keterangan'  => 'nullable|string|max:255',
+            'jumlah' => 'required|integer|min:0',
+            'harga' => 'nullable|numeric|min:0|max:9999999999999',
+            'satuan' => 'nullable|string|max:50',
+            'keterangan' => 'nullable|string|max:255',
             'foto_barang' => 'nullable|file|mimes:jpg,jpeg,png,webp,gif,bmp|max:10240',
         ], [
             'nama_barang.required' => 'Nama barang wajib diisi.',
-            'jumlah.required'      => 'Jumlah stok wajib diisi.',
-            'jumlah.integer'       => 'Jumlah stok harus berupa angka bulat.',
-            'jumlah.min'           => 'Jumlah stok minimal 0.',
-            'foto_barang.mimes'    => 'Format foto barang tidak sesuai! Hanya diizinkan gambar (JPG, PNG, WebP, GIF, BMP).',
-            'foto_barang.max'      => 'Ukuran foto barang maksimal 10 MB sebelum dikompresi.',
+            'jumlah.required' => 'Jumlah stok wajib diisi.',
+            'jumlah.integer' => 'Jumlah stok harus berupa angka bulat.',
+            'jumlah.min' => 'Jumlah stok minimal 0.',
+            'harga.numeric' => 'Harga barang harus berupa angka.',
+            'harga.min' => 'Harga barang minimal 0.',
+            'foto_barang.mimes' => 'Format foto barang tidak sesuai! Hanya diizinkan gambar (JPG, PNG, WebP, GIF, BMP).',
+            'foto_barang.max' => 'Ukuran foto barang maksimal 10 MB sebelum dikompresi.',
         ]);
 
         if ($request->hasFile('foto_barang')) {
@@ -216,6 +228,7 @@ class DataStokController extends Controller
                 if ($request->ajax() || $request->wantsJson()) {
                     return response()->json(['success' => false, 'message' => $errFoto], 422);
                 }
+
                 return redirect()->back()->withErrors(['foto_barang' => $errFoto])->withInput();
             }
         }
@@ -246,14 +259,15 @@ class DataStokController extends Controller
                 if ($request->ajax() || $request->wantsJson()) {
                     return response()->json(['success' => false, 'message' => $errDecode], 422);
                 }
+
                 return redirect()->back()->withErrors(['foto_barang' => $errDecode])->withInput();
             }
-            if (!empty($stok->foto_barang) && $stok->foto_barang !== $hasilFoto) {
+            if (! empty($stok->foto_barang) && $stok->foto_barang !== $hasilFoto) {
                 FotoBarangWebpService::hapus($stok->foto_barang);
             }
             $fotoBaru = $hasilFoto;
         } elseif ($request->boolean('hapus_foto_barang')) {
-            if (!empty($stok->foto_barang)) {
+            if (! empty($stok->foto_barang)) {
                 FotoBarangWebpService::hapus($stok->foto_barang);
             }
             $fotoBaru = null;
@@ -261,32 +275,33 @@ class DataStokController extends Controller
 
         $stok->update([
             'nama_barang' => trim((string) $validated['nama_barang']),
-            'jumlah'      => $jumlahBaru,
-            'satuan'      => $satuanBaru,
-            'keterangan'  => $ketBaru !== '' ? $ketBaru : null,
+            'jumlah' => $jumlahBaru,
+            'harga' => $request->has('harga') ? (float) ($validated['harga'] ?? 0) : $stok->harga,
+            'satuan' => $satuanBaru,
+            'keterangan' => $ketBaru !== '' ? $ketBaru : null,
             'foto_barang' => $fotoBaru,
         ]);
 
-        $satLabel = $stok->satuan !== '-' ? (' ' . $stok->satuan) : '';
+        $satLabel = $stok->satuan !== '-' ? (' '.$stok->satuan) : '';
         $selisih = $jumlahBaru - $jumlahLama;
         if ($selisih > 0) {
-            $aktivitas = 'Menambah / mengubah stok "' . $stok->nama_barang . '" (+' . $selisih . ', dari ' . $jumlahLama . ' menjadi ' . $jumlahBaru . $satLabel . ')';
+            $aktivitas = 'Menambah / mengubah stok "'.$stok->nama_barang.'" (+'.$selisih.', dari '.$jumlahLama.' menjadi '.$jumlahBaru.$satLabel.')';
             $statusLog = 'Berhasil';
         } elseif ($selisih < 0) {
-            $aktivitas = 'Mengurangi / mengubah stok "' . $stok->nama_barang . '" (' . $selisih . ', dari ' . $jumlahLama . ' menjadi ' . $jumlahBaru . $satLabel . ')';
+            $aktivitas = 'Mengurangi / mengubah stok "'.$stok->nama_barang.'" ('.$selisih.', dari '.$jumlahLama.' menjadi '.$jumlahBaru.$satLabel.')';
             $statusLog = $jumlahBaru === 0 ? 'Peringatan' : 'Berhasil';
         } else {
-            $aktivitas = 'Memperbarui / mengubah data stok "' . $stok->nama_barang . '" (Jumlah: ' . $jumlahBaru . $satLabel . ')';
+            $aktivitas = 'Memperbarui / mengubah data stok "'.$stok->nama_barang.'" (Jumlah: '.$jumlahBaru.$satLabel.')';
             $statusLog = 'Berhasil';
         }
         $this->catatRiwayat($aktivitas, $statusLog);
 
-        $pesan = 'Data stok "' . $stok->nama_barang . '" berhasil diperbarui.';
+        $pesan = 'Data stok "'.$stok->nama_barang.'" berhasil diperbarui.';
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
                 'success' => true,
                 'message' => $pesan,
-                'data'    => $stok->fresh(),
+                'data' => $stok->fresh(),
             ]);
         }
 
@@ -302,23 +317,23 @@ class DataStokController extends Controller
         $stok = DataStok::findOrFail($id);
         $nama = (string) $stok->nama_barang;
         $jumlah = (int) $stok->jumlah;
-        $satLabel = ($stok->satuan && $stok->satuan !== '-') ? (' ' . $stok->satuan) : '';
+        $satLabel = ($stok->satuan && $stok->satuan !== '-') ? (' '.$stok->satuan) : '';
         $fotoLama = $stok->foto_barang;
 
         DB::transaction(function () use ($stok) {
             $stok->delete();
         });
 
-        if (!empty($fotoLama)) {
+        if (! empty($fotoLama)) {
             FotoBarangWebpService::hapus($fotoLama);
         }
 
         $this->catatRiwayat(
-            'Menghapus data stok "' . $nama . '" (Jumlah terakhir: ' . $jumlah . $satLabel . ')',
+            'Menghapus data stok "'.$nama.'" (Jumlah terakhir: '.$jumlah.$satLabel.')',
             'Peringatan'
         );
 
-        $pesan = 'Data stok "' . $nama . '" berhasil dihapus.';
+        $pesan = 'Data stok "'.$nama.'" berhasil dihapus.';
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
                 'success' => true,
@@ -352,7 +367,7 @@ class DataStokController extends Controller
                 $request->input('satuan'),
                 $request->input('status_stok')
             );
-            if (!empty($excludedIds)) {
+            if (! empty($excludedIds)) {
                 $q->whereNotIn('id', $excludedIds);
             }
             $ids = $q->pluck('id')->map(fn ($v) => (int) $v)->all();
@@ -385,19 +400,19 @@ class DataStokController extends Controller
                 FotoBarangWebpService::hapus((string) $fp);
             }
 
-            $ringkasanNama = !empty($namaList)
-                ? (' [' . implode(', ', array_slice($namaList, 0, 5)) . (count($namaList) > 5 ? ', ...' : '') . ']')
+            $ringkasanNama = ! empty($namaList)
+                ? (' ['.implode(', ', array_slice($namaList, 0, 5)).(count($namaList) > 5 ? ', ...' : '').']')
                 : '';
 
             $this->catatRiwayat(
-                'Menghapus ' . $jmlTerhapus . ' data stok melalui checklist'
-                . ($selectAll ? ' (semua halaman)' : '')
-                . $ringkasanNama,
+                'Menghapus '.$jmlTerhapus.' data stok melalui checklist'
+                .($selectAll ? ' (semua halaman)' : '')
+                .$ringkasanNama,
                 'Peringatan'
             );
         }
 
-        $pesan = $jmlTerhapus . ' data stok berhasil dihapus.';
+        $pesan = $jmlTerhapus.' data stok berhasil dihapus.';
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
                 'success' => true,
@@ -425,10 +440,10 @@ class DataStokController extends Controller
 
         try {
             $spreadsheet = $service->buatSpreadsheet([
-                'search'      => $search,
-                'satuan'      => $satuan,
+                'search' => $search,
+                'satuan' => $satuan,
                 'status_stok' => $statusStok,
-                'pencetak'    => $pencetak,
+                'pencetak' => $pencetak,
             ]);
         } catch (\RuntimeException $e) {
             if ($request->ajax() || $request->wantsJson()) {
@@ -444,29 +459,29 @@ class DataStokController extends Controller
         $jumlahExport = max(0, $spreadsheet->getActiveSheet()->getHighestRow() - 8);
         $bagianFilter = [];
         if ($search !== '') {
-            $bagianFilter[] = 'cari: "' . $search . '"';
+            $bagianFilter[] = 'cari: "'.$search.'"';
         }
         if ($satuan !== '' && strtolower($satuan) !== 'semua') {
-            $bagianFilter[] = 'satuan: ' . $satuan;
+            $bagianFilter[] = 'satuan: '.$satuan;
         }
         if ($statusStok !== '') {
-            $bagianFilter[] = 'status: ' . $statusStok;
+            $bagianFilter[] = 'status: '.$statusStok;
         }
-        $infoFilter = !empty($bagianFilter) ? (', filter: ' . implode(', ', $bagianFilter)) : '';
+        $infoFilter = ! empty($bagianFilter) ? (', filter: '.implode(', ', $bagianFilter)) : '';
 
         $this->catatRiwayat(
-            'Mencetak / mengekspor Excel Data Stok (' . $jumlahExport . ' jenis barang' . $infoFilter . ')',
+            'Mencetak / mengekspor Excel Data Stok ('.$jumlahExport.' jenis barang'.$infoFilter.')',
             'Informasi'
         );
 
         $namaFile = $service->buatNamaFileExport();
 
         return response()->streamDownload(function () use ($spreadsheet) {
-            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+            $writer = new Xlsx($spreadsheet);
             $writer->save('php://output');
             $spreadsheet->disconnectWorksheets();
         }, $namaFile, [
-            'Content-Type'           => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
@@ -474,7 +489,7 @@ class DataStokController extends Controller
     private function cekIzin(Request $request, string $aksi, string $pesan)
     {
         $role = Auth::check() ? Auth::user()->role : null;
-        if (!RolePermission::isMasterAdmin($role) && !RolePermission::can($role, 'data_stok', $aksi)) {
+        if (! RolePermission::isMasterAdmin($role) && ! RolePermission::can($role, 'data_stok', $aksi)) {
             return RolePermission::denyResponse($request, $pesan);
         }
 
@@ -489,8 +504,8 @@ class DataStokController extends Controller
         if ($s !== '') {
             $query->where(function ($q) use ($s) {
                 $q->where('nama_barang', 'like', "%{$s}%")
-                  ->orWhere('satuan', 'like', "%{$s}%")
-                  ->orWhere('keterangan', 'like', "%{$s}%");
+                    ->orWhere('satuan', 'like', "%{$s}%")
+                    ->orWhere('keterangan', 'like', "%{$s}%");
             });
         }
 
@@ -511,15 +526,15 @@ class DataStokController extends Controller
 
     private function catatRiwayat(string $aktivitas, string $status = 'Berhasil'): void
     {
-        if (!class_exists(RiwayatAktivitas::class)) {
+        if (! class_exists(RiwayatAktivitas::class)) {
             return;
         }
         try {
             RiwayatAktivitas::create([
-                'user_id'   => Auth::id(),
+                'user_id' => Auth::id(),
                 'aktivitas' => $aktivitas,
-                'modul'     => 'Data Stok',
-                'status'    => $status,
+                'modul' => 'Data Stok',
+                'status' => $status,
             ]);
         } catch (\Throwable $e) {
         }

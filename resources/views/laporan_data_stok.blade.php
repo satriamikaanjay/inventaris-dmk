@@ -66,7 +66,7 @@
         .btn-pdf:hover { background: #b91c1c; color: #fff; }
         .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 6px; gap: 5px; }
 
-        .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
         .kpi-card { background: #fff; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--border-color); box-shadow: 0 3px 6px rgba(0, 0, 0, 0.03); display: flex; flex-direction: column; gap: 6px; border-left: 4px solid var(--primary-color); }
         .kpi-card.green { border-left-color: var(--secondary-color); }
         .kpi-card.indigo { border-left-color: #6366f1; }
@@ -220,6 +220,11 @@
                 <span class="kpi-val">{{ number_format($ringkasan['total_unit_diminta'], 0, ',', '.') }} Item</span>
                 <span class="kpi-sub">Akumulasi jumlah permintaan barang</span>
             </div>
+            <div class="kpi-card green">
+                <span class="kpi-label">Total Harga</span>
+                <span class="kpi-val" id="total-harga-stok">Rp {{ number_format($ringkasan['total_harga'], 0, ',', '.') }}</span>
+                <span class="kpi-sub">Disetujui/Selesai: Rp {{ number_format($ringkasan['total_harga_disetujui'], 0, ',', '.') }} • Ditolak tidak dihitung</span>
+            </div>
             <div class="kpi-card indigo">
                 <span class="kpi-label">Cabang &amp; Pemohon</span>
                 <span class="kpi-val">{{ number_format($ringkasan['jumlah_cabang_peminta'], 0, ',', '.') }} Cabang</span>
@@ -268,26 +273,60 @@
                         </select>
                     </div>
                     <div class="form-group">
+                        <label for="inp-lap-stok-tahun">Pilih Tahun</label>
+                        <select id="inp-lap-stok-tahun" name="tahun" onchange="pilihPeriodeLaporanStok(this.form)">
+                            <option value="">-- Semua Tahun --</option>
+                            @foreach($daftarTahun as $thn)
+                                <option value="{{ $thn }}" {{ $filter['tahun'] === (string) $thn ? 'selected' : '' }}>{{ $thn }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="inp-lap-stok-bulan">Pilih Bulan</label>
+                        <select id="inp-lap-stok-bulan" name="bulan" onchange="pilihPeriodeLaporanStok(this.form)">
+                            <option value="">-- Semua Bulan --</option>
+                            @foreach(['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'] as $i => $namaBulan)
+                                <option value="{{ $i + 1 }}" {{ $filter['bulan'] === (string) ($i + 1) ? 'selected' : '' }}>{{ $namaBulan }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="inp-lap-stok-minggu">Pilih Minggu</label>
+                        <select id="inp-lap-stok-minggu" name="minggu" onchange="pilihPeriodeLaporanStok(this.form)">
+                            <option value="">-- Semua Minggu --</option>
+                            @foreach([1 => 'Minggu 1 (tgl 1-7)', 2 => 'Minggu 2 (tgl 8-14)', 3 => 'Minggu 3 (tgl 15-21)', 4 => 'Minggu 4 (tgl 22-28)', 5 => 'Minggu 5 (tgl 29-akhir)'] as $nomorMinggu => $labelMinggu)
+                                <option value="{{ $nomorMinggu }}" {{ $filter['minggu'] === (string) $nomorMinggu ? 'selected' : '' }}>{{ $labelMinggu }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-group">
                         <label for="inp-lap-stok-dari">Dari Tanggal</label>
-                        <input type="date" id="inp-lap-stok-dari" name="dari" value="{{ $filter['dari'] }}">
+                        <input type="date" id="inp-lap-stok-dari" name="dari" value="{{ $filter['dari'] }}" onchange="kosongkanPilihanPeriodeLaporanStok()">
                     </div>
                     <div class="form-group">
                         <label for="inp-lap-stok-sampai">Sampai Tanggal</label>
-                        <input type="date" id="inp-lap-stok-sampai" name="sampai" value="{{ $filter['sampai'] }}">
+                        <input type="date" id="inp-lap-stok-sampai" name="sampai" value="{{ $filter['sampai'] }}" onchange="kosongkanPilihanPeriodeLaporanStok()">
                     </div>
                 </div>
 
                 <div class="filter-actions">
                     <div class="preset-pills">
                         @php
-                            $hariIni = date('Y-m-d');
-                            $tujuhHariLalu = date('Y-m-d', strtotime('-6 days'));
-                            $awalBulan = date('Y-m-01');
+                            $periodeCepat = [
+                                'Hari Ini'        => [now(), now()],
+                                'Minggu Ini'      => [now()->startOfWeek(), now()->endOfWeek()],
+                                'Minggu Lalu'     => [now()->subWeek()->startOfWeek(), now()->subWeek()->endOfWeek()],
+                                '7 Hari Terakhir' => [now()->subDays(6), now()],
+                                'Bulan Ini'       => [now()->startOfMonth(), now()],
+                                'Bulan Lalu'      => [now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()->endOfMonth()],
+                                'Tahun Ini'       => [now()->startOfYear(), now()],
+                            ];
+                            $filterTetap = array_filter(\Illuminate\Support\Arr::only($filter, ['q', 'cabang', 'barang', 'status']), fn ($nilai) => $nilai !== '');
                         @endphp
                         <span style="font-size: 12px; font-weight: 700; color: #64748b; margin-right: 4px;">Cepat:</span>
-                        <a href="{{ route($routeName, ['dari' => $hariIni, 'sampai' => $hariIni]) }}" class="pill-btn {{ ($filter['dari'] === $hariIni && $filter['sampai'] === $hariIni) ? 'active' : '' }}">Hari Ini</a>
-                        <a href="{{ route($routeName, ['dari' => $tujuhHariLalu, 'sampai' => $hariIni]) }}" class="pill-btn {{ ($filter['dari'] === $tujuhHariLalu && $filter['sampai'] === $hariIni) ? 'active' : '' }}">7 Hari Terakhir</a>
-                        <a href="{{ route($routeName, ['dari' => $awalBulan, 'sampai' => $hariIni]) }}" class="pill-btn {{ ($filter['dari'] === $awalBulan && $filter['sampai'] === $hariIni) ? 'active' : '' }}">Bulan Ini</a>
+                        @foreach($periodeCepat as $labelCepat => [$mulaiCepat, $akhirCepat])
+                            <a href="{{ route($routeName, $filterTetap + ['dari' => $mulaiCepat->toDateString(), 'sampai' => $akhirCepat->toDateString()]) }}" class="pill-btn {{ ($filter['dari'] === $mulaiCepat->toDateString() && $filter['sampai'] === $akhirCepat->toDateString()) ? 'active' : '' }}">{{ $labelCepat }}</a>
+                        @endforeach
                         <a href="{{ route($routeName) }}" class="pill-btn {{ empty(array_filter(array_diff_key($filter, ['cakupan' => '']))) ? 'active' : '' }}">Semua</a>
                     </div>
                     <div style="display: flex; gap: 8px;">
@@ -316,6 +355,8 @@
                             <th>Pemohon (Siapa)</th>
                             <th>Cabang Pemohon</th>
                             <th>Barang Diminta &amp; Jumlah</th>
+                            <th style="text-align: right;">Harga Satuan</th>
+                            <th style="text-align: right;">Total Harga</th>
                             <th>Tanggal Minta</th>
                             <th>Status</th>
                             <th style="text-align: center;">Aksi</th>
@@ -364,6 +405,12 @@
                                         <div class="sisa-stok-tag">{{ \Illuminate\Support\Str::limit($item['keterangan'], 55) }}</div>
                                     @endif
                                 </td>
+                                <td style="text-align: right; white-space: nowrap;">
+                                    {{ $item['harga_satuan'] > 0 ? 'Rp ' . number_format($item['harga_satuan'], 0, ',', '.') : '-' }}
+                                </td>
+                                <td style="text-align: right; white-space: nowrap; font-weight: 800; color: {{ $stLow === 'ditolak' ? '#94a3b8' : '#065f46' }}; {{ $stLow === 'ditolak' ? 'text-decoration: line-through;' : '' }}">
+                                    {{ $item['total_harga'] > 0 ? 'Rp ' . number_format($item['total_harga'], 0, ',', '.') : '-' }}
+                                </td>
                                 <td style="white-space: nowrap;">
                                     <div style="font-weight: 700; color: #0f172a;">{{ $item['tanggal_label'] }}</div>
                                     @if($item['waktu_input'] !== '')
@@ -381,7 +428,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" style="text-align: center; padding: 40px 18px; color: #64748b;">
+                                <td colspan="10" style="text-align: center; padding: 40px 18px; color: #64748b;">
                                     <div style="font-size: 14px; font-weight: 700; color: #334155; margin-bottom: 4px;">Belum ada data pengajuan permintaan data stok</div>
                                     <div style="font-size: 12.5px;">Permintaan yang masuk dari APK Mobile atau dicatat melalui tombol <strong>+ Catat Permintaan</strong> akan otomatis muncul di sini.</div>
                                 </td>
@@ -576,6 +623,23 @@
                 }
             };
 
+            function formatRupiahStok(nilai) {
+                const angka = Number(nilai || 0);
+                return angka > 0 ? 'Rp ' + Math.round(angka).toLocaleString('id-ID') : '-';
+            }
+
+            window.pilihPeriodeLaporanStok = function (form) {
+                document.getElementById('inp-lap-stok-dari').value = '';
+                document.getElementById('inp-lap-stok-sampai').value = '';
+                form.submit();
+            };
+
+            window.kosongkanPilihanPeriodeLaporanStok = function () {
+                ['tahun', 'bulan', 'minggu'].forEach(function (nama) {
+                    document.getElementById('inp-lap-stok-' + nama).value = '';
+                });
+            };
+
             window.bukaModalDetailPermintaan = function (btnEl) {
                 if (!btnEl) return;
                 let item = null;
@@ -609,6 +673,8 @@
                         '<div class="detail-box-item"><div class="detail-box-label">Cabang Pemohon</div><div class="detail-box-val">' + escapeHtml(item.cabang) + '</div></div>' +
                         '<div class="detail-box-item"><div class="detail-box-label">Barang Diminta</div><div class="detail-box-val">' + escapeHtml(item.nama_barang) + ' — ' + escapeHtml(String(item.jumlah)) + ' ' + escapeHtml(satTampil) + '</div></div>' +
                         '<div class="detail-box-item"><div class="detail-box-label">Tanggal Permintaan</div><div class="detail-box-val">' + escapeHtml(item.tanggal_label) + (item.waktu_input ? ' (' + escapeHtml(item.waktu_input) + ' WIB)' : '') + '</div></div>' +
+                        '<div class="detail-box-item"><div class="detail-box-label">Harga Satuan</div><div class="detail-box-val">' + formatRupiahStok(item.harga_satuan) + '</div></div>' +
+                        '<div class="detail-box-item"><div class="detail-box-label">Total Harga</div><div class="detail-box-val" style="color:#065f46;">' + formatRupiahStok(item.total_harga) + '</div></div>' +
                         '<div class="detail-box-item"><div class="detail-box-label">Prioritas</div><div class="detail-box-val">' + escapeHtml(item.prioritas) + '</div></div>' +
                         '<div class="detail-box-item"><div class="detail-box-label">Sisa Stok Gudang</div><div class="detail-box-val">' + sisaStokHtml + '</div></div>' +
                         '<div class="detail-box-item full"><div class="detail-box-label">Keterangan / Keperluan</div><div class="detail-box-val" style="font-weight:500;">' + escapeHtml(item.keterangan || '-') + '</div></div>' +
@@ -686,7 +752,10 @@
                         barang: document.getElementById('inp-lap-stok-barang')?.value || '',
                         status: document.getElementById('inp-lap-stok-status')?.value || '',
                         dari: document.getElementById('inp-lap-stok-dari')?.value || '',
-                        sampai: document.getElementById('inp-lap-stok-sampai')?.value || ''
+                        sampai: document.getElementById('inp-lap-stok-sampai')?.value || '',
+                        tahun: document.getElementById('inp-lap-stok-tahun')?.value || '',
+                        bulan: document.getElementById('inp-lap-stok-bulan')?.value || '',
+                        minggu: document.getElementById('inp-lap-stok-minggu')?.value || ''
                     };
                     Object.keys(paramsMap).forEach(function (k) {
                         const v = String(paramsMap[k] || '').trim();

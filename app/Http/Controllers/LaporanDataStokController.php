@@ -20,8 +20,7 @@ class LaporanDataStokController extends Controller
     public function __construct(
         private readonly LaporanDataStokService $laporanService,
         private readonly LaporanDataStokExcelExportService $excelExportService,
-    ) {
-    }
+    ) {}
 
     public function index(Request $request)
     {
@@ -30,7 +29,7 @@ class LaporanDataStokController extends Controller
         $isMasterAdmin = RolePermission::isMasterAdmin($role);
         $bolehLihat = $isMasterAdmin || RolePermission::can($role, 'laporan_data_stok', 'view');
 
-        if (!$bolehLihat && ($request->ajax() || $request->wantsJson())) {
+        if (! $bolehLihat && ($request->ajax() || $request->wantsJson())) {
             return RolePermission::denyResponse($request, 'Anda tidak memiliki izin melihat Laporan Data Stok. Hubungi Master Admin.');
         }
 
@@ -44,25 +43,34 @@ class LaporanDataStokController extends Controller
             ? DataStok::orderBy('urutan')->orderBy('id')->get(['id', 'nama_barang', 'jumlah', 'satuan'])
             : collect();
 
-        if (!$bolehLihat) {
+        if (! $bolehLihat) {
             return view('laporan_data_stok', [
-                'isMasterAdmin'    => $isMasterAdmin,
-                'routeName'        => $routeNames['index'],
-                'exportExcelUrl'   => route($routeNames['excel']),
-                'exportPdfUrl'     => route($routeNames['pdf']),
-                'storeUrl'         => route($routeNames['store']),
-                'statusBaseUrl'    => url($isMasterAdmin ? '/masteradmin/laporan-data-stok' : '/admin/laporan-data-stok'),
-                'filter'           => $filter,
-                'labelFilter'      => $this->laporanService->buatDeskripsiFilter($filter),
-                'ringkasan'        => $this->laporanService->susunRingkasan(collect()),
-                'permintaanRows'   => new LengthAwarePaginator([], 0, 50, 1, ['path' => $request->url(), 'query' => $request->query()]),
-                'daftarCabang'     => $daftarCabang,
+                'isMasterAdmin' => $isMasterAdmin,
+                'routeName' => $routeNames['index'],
+                'exportExcelUrl' => route($routeNames['excel']),
+                'exportPdfUrl' => route($routeNames['pdf']),
+                'storeUrl' => route($routeNames['store']),
+                'statusBaseUrl' => url($isMasterAdmin ? '/masteradmin/laporan-data-stok' : '/admin/laporan-data-stok'),
+                'filter' => $filter,
+                'labelFilter' => $this->laporanService->buatDeskripsiFilter($filter),
+                'ringkasan' => $this->laporanService->susunRingkasan(collect()),
+                'permintaanRows' => new LengthAwarePaginator([], 0, 50, 1, ['path' => $request->url(), 'query' => $request->query()]),
+                'daftarCabang' => $daftarCabang,
                 'daftarStokMaster' => $daftarStokMaster,
                 'daftarBarangOpsi' => collect(),
+                'daftarTahun' => collect([(int) now()->year]),
             ]);
         }
 
         $semuaPermintaan = $this->laporanService->ambilDaftarPermintaan();
+        $daftarTahun = $semuaPermintaan->pluck('tanggal_minta')
+            ->map(fn ($t) => (int) substr((string) $t, 0, 4))
+            ->push((int) now()->year, (int) $filter['tahun'])
+            ->filter()
+            ->unique()
+            ->sortDesc()
+            ->values();
+
         $daftarBarangOpsi = $semuaPermintaan->pluck('nama_barang')
             ->merge($daftarStokMaster->pluck('nama_barang'))
             ->map(fn ($b) => trim((string) $b))
@@ -86,19 +94,20 @@ class LaporanDataStokController extends Controller
         );
 
         return view('laporan_data_stok', [
-            'isMasterAdmin'    => $isMasterAdmin,
-            'routeName'        => $routeNames['index'],
-            'exportExcelUrl'   => route($routeNames['excel']),
-            'exportPdfUrl'     => route($routeNames['pdf']),
-            'storeUrl'         => route($routeNames['store']),
-            'statusBaseUrl'    => url($isMasterAdmin ? '/masteradmin/laporan-data-stok' : '/admin/laporan-data-stok'),
-            'filter'           => $filter,
-            'labelFilter'      => $this->laporanService->buatDeskripsiFilter($filter),
-            'ringkasan'        => $ringkasan,
-            'permintaanRows'   => $paginated,
-            'daftarCabang'     => $daftarCabang,
+            'isMasterAdmin' => $isMasterAdmin,
+            'routeName' => $routeNames['index'],
+            'exportExcelUrl' => route($routeNames['excel']),
+            'exportPdfUrl' => route($routeNames['pdf']),
+            'storeUrl' => route($routeNames['store']),
+            'statusBaseUrl' => url($isMasterAdmin ? '/masteradmin/laporan-data-stok' : '/admin/laporan-data-stok'),
+            'filter' => $filter,
+            'labelFilter' => $this->laporanService->buatDeskripsiFilter($filter),
+            'ringkasan' => $ringkasan,
+            'permintaanRows' => $paginated,
+            'daftarCabang' => $daftarCabang,
             'daftarStokMaster' => $daftarStokMaster,
             'daftarBarangOpsi' => $daftarBarangOpsi,
+            'daftarTahun' => $daftarTahun,
         ]);
     }
 
@@ -111,27 +120,27 @@ class LaporanDataStokController extends Controller
         AdminPengajuanController::pastikanTabelTersedia();
 
         $validated = $request->validate([
-            'pemohon'           => 'required|string|max:150',
-            'divisi'            => 'nullable|string|max:120',
-            'cabang'            => 'required|string|max:120',
-            'data_stok_id'      => 'nullable|integer',
-            'nama_barang'       => 'nullable|string|max:255',
-            'unit_jumlah'       => 'required|integer|min:1',
-            'satuan'            => 'nullable|string|max:50',
+            'pemohon' => 'required|string|max:150',
+            'divisi' => 'nullable|string|max:120',
+            'cabang' => 'required|string|max:120',
+            'data_stok_id' => 'nullable|integer',
+            'nama_barang' => 'nullable|string|max:255',
+            'unit_jumlah' => 'required|integer|min:1',
+            'satuan' => 'nullable|string|max:50',
             'tanggal_pengajuan' => 'required|date',
-            'prioritas'         => 'nullable|string|max:40',
-            'status'            => 'nullable|string|in:Menunggu,Disetujui',
-            'keterangan'        => 'nullable|string|max:500',
+            'prioritas' => 'nullable|string|max:40',
+            'status' => 'nullable|string|in:Menunggu,Disetujui',
+            'keterangan' => 'nullable|string|max:500',
         ], [
-            'pemohon.required'           => 'Nama pemohon wajib diisi.',
-            'cabang.required'            => 'Cabang pemohon wajib dipilih atau diisi.',
-            'unit_jumlah.required'       => 'Jumlah permintaan wajib diisi.',
-            'unit_jumlah.min'            => 'Jumlah permintaan minimal 1.',
+            'pemohon.required' => 'Nama pemohon wajib diisi.',
+            'cabang.required' => 'Cabang pemohon wajib dipilih atau diisi.',
+            'unit_jumlah.required' => 'Jumlah permintaan wajib diisi.',
+            'unit_jumlah.min' => 'Jumlah permintaan minimal 1.',
             'tanggal_pengajuan.required' => 'Tanggal permintaan wajib diisi.',
         ]);
 
         $stokObj = null;
-        if (!empty($validated['data_stok_id']) && Schema::hasTable('data_stoks')) {
+        if (! empty($validated['data_stok_id']) && Schema::hasTable('data_stoks')) {
             $stokObj = DataStok::find((int) $validated['data_stok_id']);
         }
 
@@ -143,10 +152,11 @@ class LaporanDataStokController extends Controller
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'Pilih atau ketik nama barang stok yang diminta.'], 422);
             }
+
             return redirect()->back()->withErrors(['nama_barang' => 'Pilih atau ketik nama barang stok yang diminta.'])->withInput();
         }
 
-        if (!$stokObj && Schema::hasTable('data_stoks')) {
+        if (! $stokObj && Schema::hasTable('data_stoks')) {
             $stokObj = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [mb_strtolower($namaBarang)])->first();
         }
 
@@ -170,48 +180,50 @@ class LaporanDataStokController extends Controller
         $isMaster = RolePermission::isMasterAdmin($roleUser);
 
         $dataInsert = [
-            'nomor_pengajuan'     => $nomorPengajuan,
-            'jenis'               => 'permintaan',
-            'user_id'             => Auth::id(),
-            'aset_id'             => null,
-            'data_stok_id'        => $stokObj ? $stokObj->id : null,
-            'kode_aset'           => $stokObj ? ('STK-' . str_pad((string) $stokObj->id, 3, '0', STR_PAD_LEFT)) : 'STK-UMUM',
-            'nama_aset'           => $namaBarang,
-            'kategori_nama'       => 'Data Stok',
-            'unit_jumlah'         => max(1, (int) $validated['unit_jumlah']),
-            'satuan'              => $satuan,
-            'pemohon'             => trim((string) $validated['pemohon']),
-            'divisi'              => trim((string) ($validated['divisi'] ?? '-')) ?: '-',
-            'cabang_asal'         => $cabangNama,
-            'ruangan_asal'        => '-',
-            'cabang_tujuan_id'    => $cabangObj?->id,
-            'cabang_tujuan'       => $cabangNama,
-            'ruangan_tujuan'      => '-',
-            'tanggal_pengajuan'   => $validated['tanggal_pengajuan'],
-            'prioritas'           => trim((string) ($validated['prioritas'] ?? 'Normal')) ?: 'Normal',
-            'keterangan'          => trim((string) ($validated['keterangan'] ?? '-')) ?: '-',
-            'sumber'              => $isMaster ? 'Master Admin' : 'Admin Web',
-            'status'              => $statusAwal,
+            'nomor_pengajuan' => $nomorPengajuan,
+            'jenis' => 'permintaan',
+            'user_id' => Auth::id(),
+            'aset_id' => null,
+            'data_stok_id' => $stokObj ? $stokObj->id : null,
+            'kode_aset' => $stokObj ? ('STK-'.str_pad((string) $stokObj->id, 3, '0', STR_PAD_LEFT)) : 'STK-UMUM',
+            'nama_aset' => $namaBarang,
+            'kategori_nama' => 'Data Stok',
+            'unit_jumlah' => max(1, (int) $validated['unit_jumlah']),
+            // total harga dikunci saat dicatat agar laporan lama tidak berubah ketika harga master diubah
+            'nilai_estimasi' => (float) ($stokObj?->harga ?? 0) * max(1, (int) $validated['unit_jumlah']),
+            'satuan' => $satuan,
+            'pemohon' => trim((string) $validated['pemohon']),
+            'divisi' => trim((string) ($validated['divisi'] ?? '-')) ?: '-',
+            'cabang_asal' => $cabangNama,
+            'ruangan_asal' => '-',
+            'cabang_tujuan_id' => $cabangObj?->id,
+            'cabang_tujuan' => $cabangNama,
+            'ruangan_tujuan' => '-',
+            'tanggal_pengajuan' => $validated['tanggal_pengajuan'],
+            'prioritas' => trim((string) ($validated['prioritas'] ?? 'Normal')) ?: 'Normal',
+            'keterangan' => trim((string) ($validated['keterangan'] ?? '-')) ?: '-',
+            'sumber' => $isMaster ? 'Master Admin' : 'Admin Web',
+            'status' => $statusAwal,
             'stok_sudah_dipotong' => false,
-            'created_at'          => now(),
-            'updated_at'          => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
         ];
 
         $idBaru = DB::table('pengajuan_asets')->insertGetId($dataInsert);
         $rowObj = (object) array_merge(['id' => $idBaru], $dataInsert);
         $stokNote = AdminPengajuanController::terapkanPotongStokJikaPermintaanDisetujui($rowObj, $statusAwal);
 
-        $satLabel = $satuan !== '-' ? (' ' . $satuan) : '';
+        $satLabel = $satuan !== '-' ? (' '.$satuan) : '';
         $this->catatRiwayat(
-            'Mencatat pengajuan permintaan stok "' . $namaBarang . '" (' . $dataInsert['unit_jumlah'] . $satLabel . ') oleh ' . $dataInsert['pemohon'] . ' — Cabang ' . $cabangNama . ' (' . $nomorPengajuan . ')' . ($stokNote ? ' [' . $stokNote . ']' : '')
+            'Mencatat pengajuan permintaan stok "'.$namaBarang.'" ('.$dataInsert['unit_jumlah'].$satLabel.') oleh '.$dataInsert['pemohon'].' — Cabang '.$cabangNama.' ('.$nomorPengajuan.')'.($stokNote ? ' ['.$stokNote.']' : '')
         );
 
-        $pesan = 'Pengajuan permintaan stok ' . $nomorPengajuan . ' berhasil dicatat.' . ($stokNote ? ' ' . $stokNote : '');
+        $pesan = 'Pengajuan permintaan stok '.$nomorPengajuan.' berhasil dicatat.'.($stokNote ? ' '.$stokNote : '');
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
                 'success' => true,
                 'message' => $pesan,
-                'id'      => $idBaru,
+                'id' => $idBaru,
             ]);
         }
 
@@ -226,42 +238,43 @@ class LaporanDataStokController extends Controller
             || RolePermission::can($role, 'laporan_data_stok', 'create')
             || RolePermission::can($role, 'pengajuan_permintaan', 'view');
 
-        if (!$bolehVerifikasi) {
+        if (! $bolehVerifikasi) {
             return RolePermission::denyResponse($request, 'Anda tidak memiliki izin memverifikasi pengajuan permintaan stok. Hubungi Master Admin.');
         }
 
         AdminPengajuanController::pastikanTabelTersedia();
         $row = DB::table('pengajuan_asets')->where('id', $id)->first();
-        if (!$row) {
+        if (! $row) {
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'Data pengajuan permintaan tidak ditemukan.'], 404);
             }
+
             return redirect()->back()->withErrors(['permission' => 'Data pengajuan permintaan tidak ditemukan.']);
         }
 
         $statusBaru = ucfirst(strtolower(trim((string) $request->input('status', 'Disetujui'))));
-        if (!in_array($statusBaru, ['Menunggu', 'Disetujui', 'Ditolak', 'Selesai'], true)) {
+        if (! in_array($statusBaru, ['Menunggu', 'Disetujui', 'Ditolak', 'Selesai'], true)) {
             $statusBaru = 'Disetujui';
         }
         $catatan = trim((string) $request->input('catatan_admin', $row->catatan_admin ?? ''));
 
         DB::table('pengajuan_asets')->where('id', $id)->update([
-            'status'        => $statusBaru,
+            'status' => $statusBaru,
             'catatan_admin' => $catatan !== '' ? $catatan : $row->catatan_admin,
-            'updated_at'    => now(),
+            'updated_at' => now(),
         ]);
 
         $stokNote = AdminPengajuanController::terapkanPotongStokJikaPermintaanDisetujui($row, $statusBaru);
         $labelAksi = $statusBaru === 'Disetujui' ? 'Menyetujui (ACC)' : ($statusBaru === 'Ditolak' ? 'Menolak' : 'Menyelesaikan');
         $this->catatRiwayat(
-            $labelAksi . ' permintaan stok "' . ($row->nama_aset ?: '-') . '" dari ' . ($row->pemohon ?: 'User') . ' (' . $row->nomor_pengajuan . ')' . ($stokNote ? ' — ' . $stokNote : '')
+            $labelAksi.' permintaan stok "'.($row->nama_aset ?: '-').'" dari '.($row->pemohon ?: 'User').' ('.$row->nomor_pengajuan.')'.($stokNote ? ' — '.$stokNote : '')
         );
 
-        $pesan = 'Status permintaan ' . $row->nomor_pengajuan . ' diperbarui menjadi ' . ($statusBaru === 'Disetujui' ? 'Disetujui (ACC)' : $statusBaru) . '.' . ($stokNote ? ' ' . $stokNote : '');
+        $pesan = 'Status permintaan '.$row->nomor_pengajuan.' diperbarui menjadi '.($statusBaru === 'Disetujui' ? 'Disetujui (ACC)' : $statusBaru).'.'.($stokNote ? ' '.$stokNote : '');
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
-                'success'   => true,
-                'message'   => $pesan,
+                'success' => true,
+                'message' => $pesan,
                 'stok_note' => $stokNote,
             ]);
         }
@@ -281,13 +294,13 @@ class LaporanDataStokController extends Controller
         $labelFilter = $this->laporanService->buatDeskripsiFilter($filter);
 
         $spreadsheet = $this->excelExportService->buatSpreadsheet($rows, $ringkasan, [
-            'pencetak'     => Auth::user()->nama_lengkap ?? (Auth::user()->name ?? 'Admin'),
+            'pencetak' => Auth::user()->nama_lengkap ?? (Auth::user()->name ?? 'Admin'),
             'label_filter' => $labelFilter,
-            'filter'       => $filter,
+            'filter' => $filter,
         ]);
 
         $this->catatRiwayat(
-            'Mencetak / mengekspor Excel Laporan Data Stok (' . $rows->count() . ' permintaan • ' . $labelFilter . ')'
+            'Mencetak / mengekspor Excel Laporan Data Stok ('.$rows->count().' permintaan • '.$labelFilter.')'
         );
 
         $namaFile = $this->excelExportService->buatNamaFileExport();
@@ -297,7 +310,7 @@ class LaporanDataStokController extends Controller
             $writer->save('php://output');
             $spreadsheet->disconnectWorksheets();
         }, $namaFile, [
-            'Content-Type'           => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
@@ -320,19 +333,19 @@ class LaporanDataStokController extends Controller
 
         // [KUIZ-PDF] Catat audit trail ke tabel riwayat_aktivitas setiap kali user mencetak PDF
         $this->catatRiwayat(
-            'Mencetak PDF Laporan Data Stok (' . $rows->count() . ' permintaan • ' . $labelFilter . ')'
+            'Mencetak PDF Laporan Data Stok ('.$rows->count().' permintaan • '.$labelFilter.')'
         );
 
         // [KUIZ-PDF] Render view cetak resmi 'laporan_data_stok_pdf.blade.php' (format A4 Landscape via CSS @media print + window.print())
         return view('laporan_data_stok_pdf', [
             'isMasterAdmin' => $isMasterAdmin,
-            'backUrl'       => route($isMasterAdmin ? 'laporan_stok.index' : 'admin.laporan_stok.index', $request->only(['q', 'cabang', 'barang', 'status', 'dari', 'sampai', 'cakupan'])),
-            'rows'          => $rows,
-            'ringkasan'     => $ringkasan,
-            'filter'        => $filter,
-            'labelFilter'   => $labelFilter,
-            'pencetak'      => $pencetak,
-            'autoPrint'     => $request->boolean('autoprint'),
+            'backUrl' => route($isMasterAdmin ? 'laporan_stok.index' : 'admin.laporan_stok.index', $request->only(['q', 'cabang', 'barang', 'status', 'dari', 'sampai', 'tahun', 'bulan', 'minggu', 'cakupan'])),
+            'rows' => $rows,
+            'ringkasan' => $ringkasan,
+            'filter' => $filter,
+            'labelFilter' => $labelFilter,
+            'pencetak' => $pencetak,
+            'autoPrint' => $request->boolean('autoprint'),
         ]);
     }
 
@@ -348,15 +361,32 @@ class LaporanDataStokController extends Controller
             [$dari, $sampai] = [$sampai, $dari];
         }
 
+        $tahun = $this->angkaDalamRentang($request->input('tahun'), 2000, 2100);
+        $bulan = $this->angkaDalamRentang($request->input('bulan'), 1, 12);
+        $minggu = $this->angkaDalamRentang($request->input('minggu'), 1, 5);
+
+        // pilihan tahun / bulan / minggu lebih diutamakan daripada isian tanggal manual
+        [$dari, $sampai] = $this->laporanService->rentangPeriode($tahun, $bulan, $minggu) ?? [$dari, $sampai];
+
         return [
-            'q'       => trim((string) $request->input('q', '')),
-            'cabang'  => trim((string) $request->input('cabang', '')),
-            'barang'  => trim((string) $request->input('barang', '')),
-            'status'  => trim((string) $request->input('status', '')),
-            'dari'    => $dari,
-            'sampai'  => $sampai,
+            'q' => trim((string) $request->input('q', '')),
+            'cabang' => trim((string) $request->input('cabang', '')),
+            'barang' => trim((string) $request->input('barang', '')),
+            'status' => trim((string) $request->input('status', '')),
+            'dari' => $dari,
+            'sampai' => $sampai,
+            'tahun' => $tahun,
+            'bulan' => $bulan,
+            'minggu' => $minggu,
             'cakupan' => trim((string) $request->input('cakupan', 'semua')) ?: 'semua',
         ];
+    }
+
+    private function angkaDalamRentang(mixed $nilai, int $minimal, int $maksimal): string
+    {
+        $angka = filter_var($nilai, FILTER_VALIDATE_INT, ['options' => ['min_range' => $minimal, 'max_range' => $maksimal]]);
+
+        return $angka === false ? '' : (string) $angka;
     }
 
     /**
@@ -368,7 +398,7 @@ class LaporanDataStokController extends Controller
             return [
                 'index' => 'laporan_stok.index',
                 'excel' => 'laporan_stok.export.excel',
-                'pdf'   => 'laporan_stok.export.pdf',
+                'pdf' => 'laporan_stok.export.pdf',
                 'store' => 'laporan_stok.store',
             ];
         }
@@ -376,7 +406,7 @@ class LaporanDataStokController extends Controller
         return [
             'index' => 'admin.laporan_stok.index',
             'excel' => 'admin.laporan_stok.export.excel',
-            'pdf'   => 'admin.laporan_stok.export.pdf',
+            'pdf' => 'admin.laporan_stok.export.pdf',
             'store' => 'admin.laporan_stok.store',
         ];
     }
@@ -384,11 +414,13 @@ class LaporanDataStokController extends Controller
     private function cekIzin(Request $request, string $aksi, string $pesan, bool $redirectToIndexOnNonAjax = false)
     {
         $role = Auth::check() ? Auth::user()->role : null;
-        if (!RolePermission::isMasterAdmin($role) && !RolePermission::can($role, 'laporan_data_stok', $aksi)) {
-            if ($redirectToIndexOnNonAjax && !$request->ajax() && !$request->wantsJson() && !$request->expectsJson()) {
+        if (! RolePermission::isMasterAdmin($role) && ! RolePermission::can($role, 'laporan_data_stok', $aksi)) {
+            if ($redirectToIndexOnNonAjax && ! $request->ajax() && ! $request->wantsJson() && ! $request->expectsJson()) {
                 $routeName = RolePermission::isMasterAdmin($role) ? 'laporan_stok.index' : 'admin.laporan_stok.index';
+
                 return redirect()->route($routeName)->withErrors(['permission' => $pesan]);
             }
+
             return RolePermission::denyResponse($request, $pesan);
         }
 
@@ -397,15 +429,15 @@ class LaporanDataStokController extends Controller
 
     private function catatRiwayat(string $aktivitas, string $status = 'Berhasil'): void
     {
-        if (!class_exists(RiwayatAktivitas::class)) {
+        if (! class_exists(RiwayatAktivitas::class)) {
             return;
         }
         try {
             RiwayatAktivitas::create([
-                'user_id'   => Auth::id(),
+                'user_id' => Auth::id(),
                 'aktivitas' => $aktivitas,
-                'modul'     => 'Laporan Data Stok',
-                'status'    => $status,
+                'modul' => 'Laporan Data Stok',
+                'status' => $status,
             ]);
         } catch (\Throwable $e) {
         }

@@ -1134,6 +1134,9 @@ class AdminPengajuanController extends Controller
             }
         }
         $nilaiEstimasi = max(0, (float) preg_replace('/[^0-9.]/', '', (string) $request->input('nilai_estimasi', 0)));
+        if ($nilaiEstimasi <= 0 && $stokObj) {
+            $nilaiEstimasi = (float) $stokObj->harga * $unitJumlah;
+        }
 
         $keteranganInput = trim((string) $request->input('keterangan', '-')) ?: '-';
 
