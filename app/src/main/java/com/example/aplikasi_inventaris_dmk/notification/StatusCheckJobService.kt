@@ -14,13 +14,37 @@ class StatusCheckJobService : JobService() {
     private var currentCall: Call<PengajuanUserResponse>? = null
 
     override fun onStartJob(params: JobParameters?): Boolean {
-        // Cek pembaruan versi APK secara periodik saat job berjalan di background
-        com.example.aplikasi_inventaris_dmk.AppUpdateChecker.checkForUpdateInBackground(applicationContext)
+        // Job khusus pengecekan pembaruan APK: jalan tanpa perlu login dan selesai setelah request selesai
+        if (params?.jobId == StatusPollScheduler.UPDATE_JOB_ID) {
+            com.example.aplikasi_inventaris_dmk.AppUpdateChecker.checkForUpdateInBackground(
+                context = applicationContext,
+                ignoreThrottle = true
+            ) {
+                try {
+                    StatusPollScheduler.scheduleNextUpdateAlarm(
+                        applicationContext,
+                        StatusPollScheduler.UPDATE_ALARM_INTERVAL_MS
+                    )
+                } finally {
+                    jobFinished(params, false)
+                }
+            }
+            return true
+        }
 
         val session = PengajuanLocalStore.getActiveSession(this)
         if (session == null || !session.isLoggedIn) {
-            return false
+            com.example.aplikasi_inventaris_dmk.AppUpdateChecker.checkForUpdateInBackground(
+                context = applicationContext,
+                ignoreThrottle = true
+            ) {
+                jobFinished(params, false)
+            }
+            return true
         }
+
+        // Cek pembaruan versi APK secara periodik saat job pengajuan berjalan di background
+        com.example.aplikasi_inventaris_dmk.AppUpdateChecker.checkForUpdateInBackground(applicationContext)
 
         val uid = if (session.userId > 0) session.userId else null
         currentCall = ApiClient.instance.getUserPengajuan(uid, session.userName)

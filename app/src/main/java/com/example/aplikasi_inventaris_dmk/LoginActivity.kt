@@ -30,6 +30,7 @@ import com.example.aplikasi_inventaris_dmk.network.ServerConfigDialog
 import com.example.aplikasi_inventaris_dmk.network.UserAccessStatusResponse
 import com.example.aplikasi_inventaris_dmk.notification.NotificationHelper
 import com.example.aplikasi_inventaris_dmk.notification.PengajuanNotificationService
+import com.example.aplikasi_inventaris_dmk.notification.StatusPollScheduler
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
@@ -49,12 +50,15 @@ class LoginActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ApiClient.init(applicationContext)
+        // Aktifkan pengecekan pembaruan APK otomatis di background TANPA perlu login dulu
+        StatusPollScheduler.scheduleAppUpdateCheck(this)
 
+        val fromUpdateNotifEarly = intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT, false)
         val isBlockedLogout = intent.getBooleanExtra("FORCE_BLOCKED_LOGOUT", false)
         if (!isBlockedLogout) {
             val savedSession = PengajuanLocalStore.getActiveSession(this)
             if (savedSession != null && savedSession.isLoggedIn && savedSession.rememberMe) {
-                navigateToHomeFromSession(savedSession)
+                navigateToHomeFromSession(savedSession, openUpdatePrompt = fromUpdateNotifEarly)
                 return
             } else if (savedSession != null && !savedSession.rememberMe) {
                 // Jika sebelumnya login tanpa "Ingat saya", bersihkan sesi saat kembali membuka halaman login

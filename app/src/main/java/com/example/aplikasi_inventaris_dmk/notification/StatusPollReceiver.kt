@@ -14,9 +14,30 @@ class StatusPollReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
+            // Selalu aktifkan pengecekan pembaruan APK setelah HP menyala ulang, tanpa perlu login
+            StatusPollScheduler.scheduleAppUpdateCheck(context, 30_000L)
             val session = PengajuanLocalStore.getActiveSession(context)
             if (session != null && session.isLoggedIn) {
                 StatusPollScheduler.scheduleAll(context, 5_000L)
+            }
+            return
+        }
+
+        if (intent?.action == StatusPollScheduler.ACTION_CHECK_APP_UPDATE) {
+            val pendingResult = goAsync()
+            val appContext = context.applicationContext
+            com.example.aplikasi_inventaris_dmk.AppUpdateChecker.checkForUpdateInBackground(
+                context = appContext,
+                ignoreThrottle = true
+            ) {
+                try {
+                    StatusPollScheduler.scheduleNextUpdateAlarm(
+                        appContext,
+                        StatusPollScheduler.UPDATE_ALARM_INTERVAL_MS
+                    )
+                } finally {
+                    pendingResult.finish()
+                }
             }
             return
         }

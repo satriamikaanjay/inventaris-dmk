@@ -137,13 +137,24 @@ object AppUpdateChecker {
     }
 
     /**
-     * Dipanggil dari layanan latar belakang (PengajuanNotificationService / StatusCheckJobService)
-     * agar notifikasi pop-up seperti WhatsApp langsung muncul meskipun aplikasi tidak sedang dibuka.
+     * Dipanggil dari layanan latar belakang (PengajuanNotificationService / StatusCheckJobService / StatusPollReceiver)
+     * agar notifikasi pop-up seperti WhatsApp langsung muncul meskipun aplikasi tidak sedang dibuka
+     * dan TANPA mengharuskan pengguna login terlebih dahulu.
      */
-    fun checkForUpdateInBackground(context: Context) {
+    fun checkForUpdateInBackground(
+        context: Context,
+        ignoreThrottle: Boolean = false,
+        onComplete: (() -> Unit)? = null
+    ) {
         val now = System.currentTimeMillis()
-        if ((now - lastBackgroundCheckAt) < BACKGROUND_THROTTLE_MS) return
-        if (!isChecking.compareAndSet(false, true)) return
+        if (!ignoreThrottle && (now - lastBackgroundCheckAt) < BACKGROUND_THROTTLE_MS) {
+            onComplete?.invoke()
+            return
+        }
+        if (!isChecking.compareAndSet(false, true)) {
+            onComplete?.invoke()
+            return
+        }
 
         lastBackgroundCheckAt = now
         val appContext = context.applicationContext
@@ -158,6 +169,7 @@ object AppUpdateChecker {
                 Log.d(TAG, "Pengecekan pembaruan background dilewati: ${e.message}")
             } finally {
                 isChecking.set(false)
+                onComplete?.invoke()
             }
         }
     }

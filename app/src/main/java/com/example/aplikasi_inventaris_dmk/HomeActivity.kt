@@ -30,6 +30,7 @@ import com.example.aplikasi_inventaris_dmk.network.ServerConfigDialog
 import com.example.aplikasi_inventaris_dmk.network.UserAccessStatusResponse
 import com.example.aplikasi_inventaris_dmk.notification.NotificationHelper
 import com.example.aplikasi_inventaris_dmk.notification.PengajuanNotificationService
+import com.example.aplikasi_inventaris_dmk.notification.StatusPollScheduler
 import java.util.Locale
 import retrofit2.Call
 import retrofit2.Callback
@@ -67,6 +68,7 @@ class HomeActivity : AppCompatActivity() {
         readUserIntent(intent)
         bindUserHeader()
         PengajuanLocalStore.saveActiveSession(this, userId, userName, userEmail, userRole)
+        StatusPollScheduler.scheduleAppUpdateCheck(this)
         requestNotificationPermissionAndStartMonitor()
 
         // Tampilkan informasi versi aplikasi pada header & footer dashboard (klik untuk cek update manual)

@@ -14,6 +14,10 @@ object StatusPollScheduler {
 
     private const val ALARM_REQUEST_CODE = 8801
     private const val JOB_ID = 8802
+    private const val UPDATE_ALARM_REQUEST_CODE = 8811
+    const val UPDATE_JOB_ID = 8812
+    const val ACTION_CHECK_APP_UPDATE = "com.example.aplikasi_inventaris_dmk.ACTION_CHECK_APP_UPDATE"
+    const val UPDATE_ALARM_INTERVAL_MS = 2 * 60 * 1000L
     private const val PREF_POLL = "StatusPollMeta"
     private const val KEY_LAST_POLL_MS = "last_poll_ms"
 
@@ -30,7 +34,63 @@ object StatusPollScheduler {
         return (System.currentTimeMillis() - last) < thresholdMs
     }
 
+    /**
+     * Menjadwalkan pengecekan pembaruan APK di background TANPA memerlukan sesi login.
+     * Tidak dibatalkan saat logout sehingga pengguna tetap menerima notifikasi pop-up update
+     * meskipun belum login atau aplikasi sedang ditutup.
+     */
+    fun scheduleAppUpdateCheck(context: Context, delayMs: Long = UPDATE_ALARM_INTERVAL_MS) {
+        NotificationHelper.ensureChannels(context)
+        scheduleNextUpdateAlarm(context, delayMs)
+        schedulePeriodicUpdateJob(context)
+    }
+
+    fun scheduleNextUpdateAlarm(context: Context, delayMs: Long = UPDATE_ALARM_INTERVAL_MS) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, StatusPollReceiver::class.java).apply {
+            action = ACTION_CHECK_APP_UPDATE
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            UPDATE_ALARM_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val triggerAt = System.currentTimeMillis() + delayMs
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            } else {
+                alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun schedulePeriodicUpdateJob(context: Context) {
+        val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
+        val component = ComponentName(context, StatusCheckJobService::class.java)
+
+        val builder = JobInfo.Builder(UPDATE_JOB_ID, component)
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setPersisted(true)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            builder.setPeriodic(15 * 60 * 1000L, 5 * 60 * 1000L)
+        } else {
+            builder.setPeriodic(15 * 60 * 1000L)
+        }
+
+        try {
+            scheduler.schedule(builder.build())
+        } catch (_: Exception) {
+        }
+    }
+
     fun scheduleAll(context: Context, delayMs: Long = 10_000L) {
+        scheduleAppUpdateCheck(context)
+
         val session = PengajuanLocalStore.getActiveSession(context)
         if (session == null || !session.isLoggedIn) return
 
