@@ -95,6 +95,9 @@ class PengajuanNotificationService : Service() {
     }
 
     private fun pollServerNow() {
+        // Cek pembaruan versi APK di background (maksimal 1x per menit) agar notif pop-up langsung masuk
+        com.example.aplikasi_inventaris_dmk.AppUpdateChecker.checkForUpdateInBackground(applicationContext)
+
         val session = PengajuanLocalStore.getActiveSession(this)
         if (session == null || !session.isLoggedIn) {
             stopSelf()

@@ -18,6 +18,7 @@ import androidx.core.app.TaskStackBuilder
 import androidx.core.content.ContextCompat
 import com.example.aplikasi_inventaris_dmk.HistoryActivity
 import com.example.aplikasi_inventaris_dmk.HomeActivity
+import com.example.aplikasi_inventaris_dmk.LoginActivity
 import com.example.aplikasi_inventaris_dmk.R
 import com.example.aplikasi_inventaris_dmk.network.PengajuanItem
 import com.example.aplikasi_inventaris_dmk.network.PengajuanLocalStore
@@ -26,8 +27,11 @@ object NotificationHelper {
 
     const val CHANNEL_STATUS_ID = "pengajuan_status_channel"
     const val CHANNEL_MONITOR_ID = "pengajuan_monitor_channel"
+    const val CHANNEL_UPDATE_ID = "app_update_channel"
     const val MONITOR_NOTIF_ID = 9001
+    const val UPDATE_NOTIF_ID = 9002
     const val ACTION_STATUS_UPDATED = "com.example.aplikasi_inventaris_dmk.STATUS_UPDATED"
+    const val EXTRA_OPEN_UPDATE_PROMPT = "OPEN_UPDATE_PROMPT"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -61,6 +65,21 @@ object NotificationHelper {
                 setSound(null, null)
             }
             nm.createNotificationChannel(monitorChannel)
+
+            // 3. Channel Pembaruan Aplikasi (Pop-up Heads-up seperti WhatsApp)
+            val updateChannel = NotificationChannel(
+                CHANNEL_UPDATE_ID,
+                "Pembaruan Aplikasi",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Notifikasi pop-up saat versi terbaru Aplikasi Inventaris DMK tersedia."
+                enableLights(true)
+                lightColor = Color.parseColor("#1C4E8F")
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 300, 150, 300)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            nm.createNotificationChannel(updateChannel)
         }
     }
 
@@ -236,6 +255,85 @@ object NotificationHelper {
 
         try {
             NotificationManagerCompat.from(context).notify(notifId, builder.build())
+        } catch (_: SecurityException) {
+        }
+    }
+
+    /**
+     * Menampilkan notifikasi pop-up (heads-up seperti WhatsApp) di panel atas Android
+     * saat ada pembaruan APK terbaru.
+     */
+    fun showAppUpdateNotification(
+        context: Context,
+        versionName: String,
+        releaseNotes: String
+    ) {
+        ensureChannels(context)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        val session = PengajuanLocalStore.getActiveSession(context)
+        val targetIntent = if (session != null && session.isLoggedIn) {
+            Intent(context, HomeActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("USER_ID", session.userId)
+                putExtra("USER_NAME", session.userName)
+                putExtra("USER_EMAIL", session.userEmail)
+                putExtra("USER_ROLE", session.userRole)
+                putExtra(EXTRA_OPEN_UPDATE_PROMPT, true)
+            }
+        } else {
+            Intent(context, LoginActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_UPDATE_PROMPT, true)
+            }
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            UPDATE_NOTIF_ID,
+            targetIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val largeIcon = try {
+            BitmapFactory.decodeResource(context.resources, R.drawable.logo)
+        } catch (_: Exception) {
+            null
+        }
+
+        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val title = "Pembaruan Aplikasi Tersedia (v$versionName)"
+        val shortText = "Versi baru v$versionName siap dipasang. Ketuk untuk update sekarang."
+        val bigText = "$shortText\n\nCatatan pembaruan:\n$releaseNotes"
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_UPDATE_ID)
+            .setSmallIcon(R.drawable.ic_notif_status)
+            .setColor(Color.parseColor("#1C4E8F"))
+            .setContentTitle(title)
+            .setContentText(shortText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .setAutoCancel(true)
+            .setSound(soundUri)
+            .setVibrate(longArrayOf(0, 300, 150, 300))
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(pendingIntent)
+
+        if (largeIcon != null) {
+            builder.setLargeIcon(largeIcon)
+        }
+
+        try {
+            NotificationManagerCompat.from(context).notify(UPDATE_NOTIF_ID, builder.build())
         } catch (_: SecurityException) {
         }
     }

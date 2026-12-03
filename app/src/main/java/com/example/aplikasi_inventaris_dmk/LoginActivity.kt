@@ -1,8 +1,11 @@
 package com.example.aplikasi_inventaris_dmk
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.method.HideReturnsTransformationMethod
 import android.text.method.PasswordTransformationMethod
@@ -13,9 +16,11 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.cardview.widget.CardView
+import androidx.core.content.ContextCompat
 import com.example.aplikasi_inventaris_dmk.network.ApiClient
 import com.example.aplikasi_inventaris_dmk.network.CategoryListResponse
 import com.example.aplikasi_inventaris_dmk.network.LoginResponse
@@ -23,6 +28,7 @@ import com.example.aplikasi_inventaris_dmk.network.PengajuanLocalStore
 import com.example.aplikasi_inventaris_dmk.network.ServerAutoDiscovery
 import com.example.aplikasi_inventaris_dmk.network.ServerConfigDialog
 import com.example.aplikasi_inventaris_dmk.network.UserAccessStatusResponse
+import com.example.aplikasi_inventaris_dmk.notification.NotificationHelper
 import com.example.aplikasi_inventaris_dmk.notification.PengajuanNotificationService
 import retrofit2.Call
 import retrofit2.Callback
@@ -31,6 +37,9 @@ import retrofit2.Response
 class LoginActivity : AppCompatActivity() {
 
     private var isPasswordVisible = false
+    private val requestNotificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* izin notifikasi ditangani sistem */ }
 
     private lateinit var cardServerStatus: CardView
     private lateinit var viewServerDot: View
@@ -84,15 +93,31 @@ class LoginActivity : AppCompatActivity() {
             }
         }
 
-        // Tampilkan informasi versi aplikasi secara dinamis dari BuildConfig
-        findViewById<TextView>(R.id.tvLoginAppVersion)?.text =
-            "Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+        // Pastikan izin notifikasi aktif di Android 13+ agar notifikasi pembaruan APK bisa muncul
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                requestNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
+        // Tampilkan informasi versi aplikasi secara dinamis dari BuildConfig (klik untuk cek update manual)
+        findViewById<TextView>(R.id.tvLoginAppVersion)?.apply {
+            text = "Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+            setOnClickListener {
+                AppUpdateChecker.checkForUpdate(this@LoginActivity, forcePrompt = true, manualTrigger = true)
+            }
+        }
 
         // Cek koneksi & sinkronisasi dengan web begitu APK dibuka
         checkServerConnectionAndSync(allowAutoProbe = true)
 
         // Cek pembaruan APK otomatis di background (tidak menghambat UI)
-        AppUpdateChecker.checkForUpdate(this)
+        val fromUpdateNotif = intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT, false)
+        AppUpdateChecker.checkForUpdate(this, forcePrompt = fromUpdateNotif)
 
         // Fitur Show / Hide Password
         ivTogglePassword.setOnClickListener {
@@ -149,6 +174,15 @@ class LoginActivity : AppCompatActivity() {
                 btnLogin = btnLogin,
                 allowAutoDiscoverRetry = true
             )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT, false)) {
+            intent.removeExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT)
+            AppUpdateChecker.checkForUpdate(this, forcePrompt = true)
         }
     }
 
@@ -332,23 +366,34 @@ class LoginActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val fromUpdateNotif = intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT, false)
+        if (fromUpdateNotif) {
+            intent.removeExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT)
+        }
         val isBlockedLogout = intent.getBooleanExtra("FORCE_BLOCKED_LOGOUT", false)
         if (!isBlockedLogout) {
             val savedSession = PengajuanLocalStore.getActiveSession(this)
             if (savedSession != null && savedSession.isLoggedIn && savedSession.rememberMe) {
-                navigateToHomeFromSession(savedSession)
+                navigateToHomeFromSession(savedSession, openUpdatePrompt = fromUpdateNotif)
                 return
             }
         }
         checkServerConnectionAndSync(allowAutoProbe = true)
+        AppUpdateChecker.checkForUpdate(this, forcePrompt = fromUpdateNotif)
     }
 
-    private fun navigateToHomeFromSession(session: com.example.aplikasi_inventaris_dmk.network.ActiveUserSession) {
+    private fun navigateToHomeFromSession(
+        session: com.example.aplikasi_inventaris_dmk.network.ActiveUserSession,
+        openUpdatePrompt: Boolean = false
+    ) {
         val homeIntent = Intent(this, HomeActivity::class.java).apply {
             putExtra("USER_ID", session.userId)
             putExtra("USER_NAME", session.userName)
             putExtra("USER_EMAIL", session.userEmail)
             putExtra("USER_ROLE", session.userRole)
+            if (openUpdatePrompt) {
+                putExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT, true)
+            }
         }
         startActivity(homeIntent)
         finish()

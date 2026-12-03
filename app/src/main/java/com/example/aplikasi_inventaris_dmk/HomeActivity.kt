@@ -69,13 +69,25 @@ class HomeActivity : AppCompatActivity() {
         PengajuanLocalStore.saveActiveSession(this, userId, userName, userEmail, userRole)
         requestNotificationPermissionAndStartMonitor()
 
-        // Tampilkan informasi versi aplikasi pada header & footer dashboard
-        findViewById<TextView>(R.id.tvHomeHeaderVersion)?.text = "v${BuildConfig.VERSION_NAME}"
-        findViewById<TextView>(R.id.tvHomeAppVersion)?.text =
-            "Aplikasi Inventaris DMK • Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+        // Tampilkan informasi versi aplikasi pada header & footer dashboard (klik untuk cek update manual)
+        val manualCheckClick = View.OnClickListener {
+            AppUpdateChecker.checkForUpdate(this, forcePrompt = true, manualTrigger = true)
+        }
+        findViewById<TextView>(R.id.tvHomeHeaderVersion)?.apply {
+            text = "v${BuildConfig.VERSION_NAME}"
+            setOnClickListener(manualCheckClick)
+        }
+        findViewById<TextView>(R.id.tvHomeAppVersion)?.apply {
+            text = "Aplikasi Inventaris DMK • Versi ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
+            setOnClickListener(manualCheckClick)
+        }
 
         // Cek pembaruan APK otomatis di background saat membuka dashboard utama
-        AppUpdateChecker.checkForUpdate(this)
+        val fromUpdateNotif = intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT, false)
+        if (fromUpdateNotif) {
+            intent.removeExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT)
+        }
+        AppUpdateChecker.checkForUpdate(this, forcePrompt = fromUpdateNotif)
 
         // Navigasi ke Inventory (1x klik langsung berpindah)
         val openInventory = {
@@ -170,6 +182,10 @@ class HomeActivity : AppCompatActivity() {
         bindUserHeader()
         PengajuanLocalStore.saveActiveSession(this, userId, userName, userEmail, userRole)
         PengajuanNotificationService.startMonitoring(this)
+        if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT, false)) {
+            intent.removeExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT)
+            AppUpdateChecker.checkForUpdate(this, forcePrompt = true)
+        }
     }
 
     override fun onStart() {
@@ -193,6 +209,11 @@ class HomeActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         syncWithWebServer(allowAutoDiscover = true)
+        val fromUpdateNotif = intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT, false)
+        if (fromUpdateNotif) {
+            intent.removeExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT)
+        }
+        AppUpdateChecker.checkForUpdate(this, forcePrompt = fromUpdateNotif)
     }
 
     private fun syncWithWebServer(allowAutoDiscover: Boolean = true) {

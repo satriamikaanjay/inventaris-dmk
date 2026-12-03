@@ -14,6 +14,9 @@ class StatusCheckJobService : JobService() {
     private var currentCall: Call<PengajuanUserResponse>? = null
 
     override fun onStartJob(params: JobParameters?): Boolean {
+        // Cek pembaruan versi APK secara periodik saat job berjalan di background
+        com.example.aplikasi_inventaris_dmk.AppUpdateChecker.checkForUpdateInBackground(applicationContext)
+
         val session = PengajuanLocalStore.getActiveSession(this)
         if (session == null || !session.isLoggedIn) {
             return false

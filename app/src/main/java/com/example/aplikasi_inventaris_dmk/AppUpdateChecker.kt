@@ -15,6 +15,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.example.aplikasi_inventaris_dmk.notification.NotificationHelper
 import okhttp3.CacheControl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -31,6 +32,10 @@ object AppUpdateChecker {
     private const val VERSION_JSON_URL = "https://dmkcargo.id/ga/download/version.json"
     private const val APK_FILE_NAME = "Aplikasi-Pengajuan_DMK.apk"
     private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+    private const val PREFS_NAME = "app_update_prefs"
+    private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_version_code"
+    private const val FOREGROUND_THROTTLE_MS = 15_000L
+    private const val BACKGROUND_THROTTLE_MS = 60_000L
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -38,6 +43,15 @@ object AppUpdateChecker {
 
     @Volatile
     private var dismissedVersionCode: Int = -1
+
+    @Volatile
+    private var isDialogShowing: Boolean = false
+
+    @Volatile
+    private var lastForegroundCheckAt: Long = 0L
+
+    @Volatile
+    private var lastBackgroundCheckAt: Long = 0L
 
     @Volatile
     private var activeDownloadId: Long = -1L
@@ -53,42 +67,65 @@ object AppUpdateChecker {
         val versionCode: Int,
         val versionName: String,
         val apkUrl: String,
-        val releaseNotes: String
+        val releaseNotes: String,
     )
 
     /**
-     * Memeriksa pembaruan aplikasi secara asynchronous di background thread.
-     * Jika perangkat offline atau terjadi error jaringan/parsing, akan diabaikan secara aman tanpa crash.
+     * Memeriksa pembaruan aplikasi secara asynchronous saat layar Login/Dashboard aktif.
+     * - Jika ada versi baru, menampilkan notifikasi heads-up (sekali per versi) dan popup AlertDialog.
+     * - Jika manualTrigger = true (user menekan teks versi), memberi tahu walau sudah versi terbaru.
      */
-    fun checkForUpdate(activity: Activity) {
+    fun checkForUpdate(
+        activity: Activity,
+        forcePrompt: Boolean = false,
+        manualTrigger: Boolean = false
+    ) {
+        val now = System.currentTimeMillis()
+        if (!forcePrompt && !manualTrigger && (now - lastForegroundCheckAt) < FOREGROUND_THROTTLE_MS) {
+            return
+        }
         if (!isChecking.compareAndSet(false, true)) return
+
+        lastForegroundCheckAt = now
         val activityRef = WeakReference(activity)
+        val appContext = activity.applicationContext
 
         executor.execute {
             try {
-                val request = Request.Builder()
-                    .url(VERSION_JSON_URL)
-                    .cacheControl(CacheControl.FORCE_NETWORK)
-                    .header("Accept", "application/json")
-                    .get()
-                    .build()
-
-                val updateInfo = httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use null
-                    val body = response.body?.string()?.trim().orEmpty()
-                    if (body.isEmpty()) return@use null
-                    parseUpdateInfo(body)
+                val updateInfo = fetchRemoteUpdateInfo()
+                if (updateInfo == null) {
+                    if (manualTrigger) {
+                        mainHandler.post {
+                            Toast.makeText(
+                                appContext,
+                                "Gagal memeriksa pembaruan. Pastikan internet aktif.",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                    return@execute
                 }
 
-                if (updateInfo != null &&
-                    updateInfo.versionCode > BuildConfig.VERSION_CODE &&
-                    updateInfo.versionCode != dismissedVersionCode
-                ) {
-                    mainHandler.post {
-                        val targetActivity = activityRef.get()
-                        if (targetActivity != null && !targetActivity.isFinishing && !targetActivity.isDestroyed) {
-                            showUpdateDialog(targetActivity, updateInfo)
+                if (updateInfo.versionCode > BuildConfig.VERSION_CODE) {
+                    notifyIfNewVersion(appContext, updateInfo)
+                    val shouldShowDialog = forcePrompt ||
+                        manualTrigger ||
+                        (updateInfo.versionCode != dismissedVersionCode)
+                    if (shouldShowDialog) {
+                        mainHandler.post {
+                            val targetActivity = activityRef.get()
+                            if (targetActivity != null && !targetActivity.isFinishing && !targetActivity.isDestroyed) {
+                                showUpdateDialog(targetActivity, updateInfo)
+                            }
                         }
+                    }
+                } else if (manualTrigger) {
+                    mainHandler.post {
+                        Toast.makeText(
+                            appContext,
+                            "Aplikasi sudah menggunakan versi terbaru (v${BuildConfig.VERSION_NAME})",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 }
             } catch (e: Exception) {
@@ -96,6 +133,61 @@ object AppUpdateChecker {
             } finally {
                 isChecking.set(false)
             }
+        }
+    }
+
+    /**
+     * Dipanggil dari layanan latar belakang (PengajuanNotificationService / StatusCheckJobService)
+     * agar notifikasi pop-up seperti WhatsApp langsung muncul meskipun aplikasi tidak sedang dibuka.
+     */
+    fun checkForUpdateInBackground(context: Context) {
+        val now = System.currentTimeMillis()
+        if ((now - lastBackgroundCheckAt) < BACKGROUND_THROTTLE_MS) return
+        if (!isChecking.compareAndSet(false, true)) return
+
+        lastBackgroundCheckAt = now
+        val appContext = context.applicationContext
+
+        executor.execute {
+            try {
+                val updateInfo = fetchRemoteUpdateInfo()
+                if (updateInfo != null && updateInfo.versionCode > BuildConfig.VERSION_CODE) {
+                    notifyIfNewVersion(appContext, updateInfo)
+                }
+            } catch (e: Exception) {
+                Log.d(TAG, "Pengecekan pembaruan background dilewati: ${e.message}")
+            } finally {
+                isChecking.set(false)
+            }
+        }
+    }
+
+    private fun fetchRemoteUpdateInfo(): UpdateInfo? {
+        val request = Request.Builder()
+            .url(VERSION_JSON_URL)
+            .cacheControl(CacheControl.FORCE_NETWORK)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+
+        return httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val body = response.body?.string()?.trim().orEmpty()
+            if (body.isEmpty()) return@use null
+            parseUpdateInfo(body)
+        }
+    }
+
+    private fun notifyIfNewVersion(context: Context, info: UpdateInfo) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lastNotified = prefs.getInt(KEY_LAST_NOTIFIED_VERSION, -1)
+        if (info.versionCode > lastNotified) {
+            prefs.edit().putInt(KEY_LAST_NOTIFIED_VERSION, info.versionCode).apply()
+            NotificationHelper.showAppUpdateNotification(
+                context = context,
+                versionName = info.versionName,
+                releaseNotes = info.releaseNotes
+            )
         }
     }
 
@@ -126,6 +218,7 @@ object AppUpdateChecker {
     }
 
     private fun showUpdateDialog(activity: Activity, info: UpdateInfo) {
+        if (isDialogShowing) return
         try {
             val message = buildString {
                 append("Versi baru v${info.versionName} tersedia ")
@@ -134,6 +227,7 @@ object AppUpdateChecker {
                 append(info.releaseNotes)
             }
 
+            isDialogShowing = true
             AlertDialog.Builder(activity)
                 .setTitle("Pembaruan Tersedia")
                 .setMessage(message)
@@ -144,8 +238,12 @@ object AppUpdateChecker {
                 .setNegativeButton("Nanti") { _, _ ->
                     dismissedVersionCode = info.versionCode
                 }
+                .setOnDismissListener {
+                    isDialogShowing = false
+                }
                 .show()
         } catch (e: Exception) {
+            isDialogShowing = false
             Log.w(TAG, "Gagal menampilkan dialog pembaruan: ${e.message}")
         }
     }
