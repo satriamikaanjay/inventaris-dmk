@@ -22,6 +22,7 @@ class KonfirmasiLogoutTest extends TestCase
                 ->assertSee('id="dialog-konfirmasi-logout"', false)
                 ->assertSee('Yakin keluar dari akun?')
                 ->assertSee('id="nav-network-status"', false)
+                ->assertSee('window.pengukurJaringan = ', false)
                 ->assertDontSee('nav-loading-subtitle', false);
         }
     }

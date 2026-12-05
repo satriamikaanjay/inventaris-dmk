@@ -1501,6 +1501,8 @@
     <input type="hidden" id="json-old-role-server" value="{{ json_encode($oldRoleLogin) }}">
     <input type="hidden" id="json-attempt-recorded-middleware" value="{{ json_encode($sudahDicatatMiddleware) }}">
 
+    @include('layouts.pengukur_jaringan')
+
     <script>
         const MAX_ADMIN_ATTEMPTS = 3;
         const STORAGE_KEY_CLIENT_ID = 'admin_login_client_id';
@@ -1868,16 +1870,6 @@
         let timerProgresLogin = null;
         let waktuMulaiLogin = 0;
 
-        function deteksiInfoJaringanLogin() {
-            const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-            if (!conn) return '';
-            return [
-                (conn.effectiveType || '').toUpperCase(),
-                conn.downlink > 0 ? `${conn.downlink} Mbps` : '',
-                conn.rtt > 0 ? `${conn.rtt} ms` : ''
-            ].filter(Boolean).join(' • ');
-        }
-
         function tampilkanLoadingProsesLogin(roleTarget) {
             const overlay = document.getElementById('login-auth-loader');
             if (!overlay) return;
@@ -1892,7 +1884,8 @@
             const barEl = document.getElementById('login-top-progress-bar');
 
             if (titleEl) titleEl.textContent = `Memverifikasi Akun ${labelRole}...`;
-            if (netStatusEl) netStatusEl.textContent = deteksiInfoJaringanLogin() || 'Memeriksa jaringan...';
+            window.pengukurJaringan.mulai();
+            if (netStatusEl) netStatusEl.textContent = window.pengukurJaringan.teks();
             if (netDotEl) netDotEl.style.background = '#10b981';
 
             overlay.classList.add('active');
@@ -1913,10 +1906,10 @@
                 const detik = (durasiMs / 1000).toFixed(1);
                 if (durasiMs > 4200) {
                     if (titleEl) titleEl.textContent = 'Koneksi lambat...';
-                    if (netStatusEl) netStatusEl.textContent = [deteksiInfoJaringanLogin(), `${detik} dtk`].filter(Boolean).join(' • ');
+                    if (netStatusEl) netStatusEl.textContent = `${window.pengukurJaringan.teks()} • ${detik} dtk`;
                     if (netDotEl) netDotEl.style.background = '#f59e0b';
                 } else if (netStatusEl) {
-                    netStatusEl.textContent = deteksiInfoJaringanLogin() || `Waktu muat ${detik} dtk`;
+                    netStatusEl.textContent = window.pengukurJaringan.teks();
                 }
             }, 140);
         }

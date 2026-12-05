@@ -977,6 +977,7 @@
 </sidebar>
 @include('layouts.mobile')
 @include('layouts.konfirmasi_logout')
+@include('layouts.pengukur_jaringan')
 
 <div id="global-page-nav-loader" class="nav-loading-overlay" aria-live="polite" aria-busy="true">
     <div class="nav-top-progress-track">
@@ -1887,16 +1888,6 @@
             return false;
         }
 
-        function deteksiInfoKoneksiJaringan() {
-            const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-            if (!conn) return '';
-            return [
-                (conn.effectiveType || '').toUpperCase(),
-                conn.downlink > 0 ? `${conn.downlink} Mbps` : '',
-                conn.rtt > 0 ? `${conn.rtt} ms` : ''
-            ].filter(Boolean).join(' • ');
-        }
-
         function apakahRequestHarusTampilkanLoader(urlInput, methodInput) {
             const strUrl = String(urlInput || '');
             const method = String(methodInput || 'GET').toUpperCase();
@@ -1951,7 +1942,8 @@
             const barEl = document.getElementById('nav-top-progress-bar');
 
             if (titleEl) titleEl.textContent = judulKustom || 'Memuat Halaman...';
-            if (netStatusEl) netStatusEl.textContent = deteksiInfoKoneksiJaringan() || 'Memeriksa jaringan...';
+            window.pengukurJaringan.mulai();
+            if (netStatusEl) netStatusEl.textContent = window.pengukurJaringan.teks();
             if (netDotEl) netDotEl.style.background = '#10b981';
 
             overlay.classList.add('active');
@@ -1972,10 +1964,10 @@
                 const detik = (durasiMs / 1000).toFixed(1);
                 if (durasiMs > 4500) {
                     if (titleEl) titleEl.textContent = 'Koneksi lambat...';
-                    if (netStatusEl) netStatusEl.textContent = [deteksiInfoKoneksiJaringan(), `${detik} dtk`].filter(Boolean).join(' • ');
+                    if (netStatusEl) netStatusEl.textContent = `${window.pengukurJaringan.teks()} • ${detik} dtk`;
                     if (netDotEl) netDotEl.style.background = '#f59e0b';
                 } else if (netStatusEl) {
-                    netStatusEl.textContent = deteksiInfoKoneksiJaringan() || `Waktu muat ${detik} dtk`;
+                    netStatusEl.textContent = window.pengukurJaringan.teks();
                 }
             }, 150);
         };
