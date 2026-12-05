@@ -498,18 +498,7 @@
                 <div style="padding: 18px 20px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; font-weight: 700; color: #1e293b; font-size: 14px;">
                     Distribusi Aset per Cabang
                 </div>
-                <div class="custom-scroll" style="max-height: 450px; overflow-y: auto; padding: 0 20px;">
-                    <table style="width: 100%; font-size: 13px; border-collapse: collapse;">
-                        @forelse($asetPerCabang as $cabang)
-                        <tr style="border-bottom: 1px solid #f1f5f9;">
-                            <td style="padding: 14px 0; font-weight: 600; color: #475569;">{{ $cabang->cabang->nama_cabang ?? 'Tanpa Cabang' }}</td>
-                            <td style="padding: 14px 0; text-align: right; font-weight: 700; color: #10b981;">{{ $cabang->total }} Aset</td>
-                        </tr>
-                        @empty
-                        <tr><td colspan="2" style="padding: 30px 0; text-align: center; color: #94a3b8;">Belum ada distribusi aset.</td></tr>
-                        @endforelse
-                    </table>
-                </div>
+                @include('layouts.dashboard_grafik_cabang')
             </div>
 
             <div style="background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 2px 4px rgba(0,0,0,0.02); overflow: hidden;">

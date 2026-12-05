@@ -59,6 +59,16 @@ class DataAsetHargaLaporanTest extends TestCase
         }
     }
 
+    public function test_dashboard_menampilkan_grafik_distribusi_aset_per_cabang_terurut(): void
+    {
+        foreach (['master_admin' => '/masteradmin', 'admin' => '/admin/dashboard'] as $role => $url) {
+            $this->actingAs($this->buatPengguna($role))
+                ->get($url)
+                ->assertOk()
+                ->assertSeeInOrder(['title="Surabaya: 3 aset (75,0% dari total)"', 'width: 100%;', 'title="Sidoarjo: 1 aset (25,0% dari total)"', 'width: 33.33%;'], false);
+        }
+    }
+
     public function test_hapus_semua_halaman_hanya_menghapus_aset_cabang_terfilter(): void
     {
         $this->actingAs($this->buatPengguna('master_admin'))
