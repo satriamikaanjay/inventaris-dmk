@@ -175,23 +175,32 @@ class PembayaranKendaraanController extends Controller
      */
     public static function hitungRingkasanJatuhTempo(): array
     {
+        $daftar = self::daftarJatuhTempo();
+        $item = collect($daftar);
+
+        return [
+            'total_kendaraan_urgent' => $item->pluck('aset_id')->unique()->count(),
+            'total_item_urgent'      => $item->count(),
+            'total_lewat'            => $item->where('status_kode', 'lewat')->count(),
+            'total_segera'           => $item->where('status_kode', 'segera')->count(),
+            'contoh'                 => array_slice($daftar, 0, 3),
+        ];
+    }
+
+    /**
+     * Seluruh pajak / KIR yang sudah lewat atau jatuh tempo <= 30 hari, paling mendesak lebih dulu.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function daftarJatuhTempo(?int $cabangId = null): array
+    {
         self::pastikanTabelTersedia();
 
-        $totalKendaraanUrgent = 0;
-        $totalItemUrgent = 0;
-        $totalLewat = 0;
-        $totalSegera = 0;
         $daftarUrgent = [];
 
         try {
             if (!Schema::hasTable('pembayaran_kendaraans') || !Schema::hasTable('detail_aset')) {
-                return [
-                    'total_kendaraan_urgent' => 0,
-                    'total_item_urgent'      => 0,
-                    'total_lewat'            => 0,
-                    'total_segera'           => 0,
-                    'contoh'                 => [],
-                ];
+                return [];
             }
 
             $rows = PembayaranKendaraan::with([
@@ -203,7 +212,7 @@ class PembayaranKendaraanController extends Controller
 
             foreach ($rows as $row) {
                 $aset = $row->detailAset;
-                if (!$aset) {
+                if (!$aset || ($cabangId !== null && (int) $aset->cabang_id !== $cabangId)) {
                     continue;
                 }
                 $katNama = mb_strtolower((string) ($aset->kategori->nama_kategori ?? ''));
@@ -217,7 +226,6 @@ class PembayaranKendaraanController extends Controller
                     ['label' => 'KIR', 'tgl' => $row->kir_selanjutnya],
                 ];
 
-                $kendaraanIniUrgent = false;
                 $namaItem = trim((string) ($aset->item->nama_aset ?? 'Kendaraan'));
                 $merk = trim((string) ($aset->merk ?? ''));
                 $namaTampil = ($merk !== '' && $merk !== '-') ? ($namaItem . ' — ' . $merk) : $namaItem;
@@ -228,13 +236,6 @@ class PembayaranKendaraanController extends Controller
                     }
                     $st = self::hitungStatusJatuhTempo($c['tgl']);
                     if ($st['kode'] === 'lewat' || $st['kode'] === 'segera') {
-                        $kendaraanIniUrgent = true;
-                        $totalItemUrgent++;
-                        if ($st['kode'] === 'lewat') {
-                            $totalLewat++;
-                        } else {
-                            $totalSegera++;
-                        }
                         $daftarUrgent[] = [
                             'aset_id'     => (int) $aset->aset_id,
                             'kode_aset'   => (string) ($aset->kode_aset ?? '-'),
@@ -248,23 +249,13 @@ class PembayaranKendaraanController extends Controller
                         ];
                     }
                 }
-
-                if ($kendaraanIniUrgent) {
-                    $totalKendaraanUrgent++;
-                }
             }
 
             usort($daftarUrgent, fn ($a, $b) => ($a['sisa_hari'] <=> $b['sisa_hari']));
         } catch (\Throwable $e) {
         }
 
-        return [
-            'total_kendaraan_urgent' => $totalKendaraanUrgent,
-            'total_item_urgent'      => $totalItemUrgent,
-            'total_lewat'            => $totalLewat,
-            'total_segera'           => $totalSegera,
-            'contoh'                 => array_slice($daftarUrgent, 0, 3),
-        ];
+        return $daftarUrgent;
     }
 
     private function formatKartuKendaraan(DetailAset $aset, ?PembayaranKendaraan $bayar, bool $isMasterAdmin): array

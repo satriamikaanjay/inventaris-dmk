@@ -38,45 +38,8 @@ use App\Http\Controllers\PembayaranKendaraanController;
         ->middleware('login.attempt')
         ->name('login.proses');
 
-    Route::get('/masteradmin', function () {
-        $totalPengguna  = \App\Models\User::count();
-        $jmlMasterAdmin = \App\Models\User::where('role', 'master_admin')->orWhere('role', 'Master Admin')->count();
-        $jmlAdmin       = \App\Models\User::where('role', 'admin')->orWhere('role', 'Admin')->count();
-        $jmlUser        = \App\Models\User::where('role', 'user')->orWhere('role', 'User')->count();
-
-        $totalAset     = \App\Models\DetailAset::count();
-        $asetPerCabang = \App\Models\DetailAset::with('cabang')
-                            ->select('cabang_id', DB::raw('count(*) as total'))
-                            ->groupBy('cabang_id')
-                            ->get();
-
-        $totalCabang = \App\Models\Cabang::count();
-
-        $statusRusak = ['Perbaikan', 'Rusak Ringan', 'Rusak Sedang', 'Rusak Berat', 'Rusak Parah'];
-        $totalMendekatiServis = \App\Models\DetailAset::whereIn('status_aset', $statusRusak)->count();
-
-        $rawDetailServis = \App\Models\DetailAset::with(['cabang', 'item'])->whereIn('status_aset', $statusRusak)->get();
-
-        $servisDetail = [];
-        foreach($rawDetailServis as $aset) {
-            $namaCabang = $aset->cabang->nama_cabang ?? 'Tanpa Cabang';
-            if(!isset($servisDetail[$namaCabang])) {
-                $servisDetail[$namaCabang] = [];
-            }
-            $namaItem = $aset->item->nama_aset ?? 'Aset Tdk Diketahui';
-            $servisDetail[$namaCabang][] = $namaItem . ' (' . ($aset->kode_aset ?? '-') . ') - ' . $aset->status_aset;
-        }
-
-        $totalKategori   = \App\Models\Kategori::count();
-        $totalMasterAset = \App\Models\Item::count();
-
-        return view('masteradmin.dashboard', compact(
-            'totalPengguna', 'jmlMasterAdmin', 'jmlAdmin', 'jmlUser',
-            'totalAset', 'asetPerCabang',
-            'totalCabang',
-            'totalMendekatiServis', 'servisDetail',
-            'totalKategori', 'totalMasterAset'
-        ));
+    Route::get('/masteradmin', function (Illuminate\Http\Request $request, App\Services\DashboardRingkasan $dashboard) {
+        return view('masteradmin.dashboard', $dashboard->susun($request->user(), $request->query('cabang')));
     })->middleware(['auth', 'role:master_admin'])->name('masteradmin.dashboard');
 
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');

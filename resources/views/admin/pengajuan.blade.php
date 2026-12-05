@@ -1171,6 +1171,8 @@
         <span id="teks-banner-pengajuan-baru">Pengajuan baru masuk dari User!</span>
     </div>
 
+    @include('layouts.pengajuan_paginasi')
+
     <input type="hidden" id="json-jenis-aktif-pengajuan" value="{{ json_encode($jenisAktif) }}">
     <input type="hidden" id="json-data-awal-pengajuan" value="{{ json_encode($semuaItemFormatted) }}">
     <input type="hidden" id="json-url-poll-pengajuan" value="{{ json_encode(route('admin.pengajuan.index')) }}">
@@ -1462,6 +1464,8 @@
                     return true;
                 });
 
+                const barisHalaman = window.paginasiPengajuan(jKey, rows, keyword + '|' + statusFilter, tbody);
+
                 if (rows.length === 0) {
                     tbody.innerHTML =
                         '\x3ctr class="baris-kosong-pengajuan"\x3e' +
@@ -1470,7 +1474,7 @@
                             '\x3c/td\x3e' +
                         '\x3c/tr\x3e';
                 } else {
-                    tbody.innerHTML = rows.map(buatBarisTabelHtml).join('');
+                    tbody.innerHTML = barisHalaman.map(buatBarisTabelHtml).join('');
                 }
             });
 

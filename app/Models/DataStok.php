@@ -10,6 +10,9 @@ class DataStok extends Model
 {
     use HasFactory;
 
+    /** Stok dengan jumlah sampai batas ini dianggap menipis dan perlu direstok. */
+    public const BATAS_STOK_MENIPIS = 5;
+
     protected $table = 'data_stoks';
 
     protected $fillable = [
