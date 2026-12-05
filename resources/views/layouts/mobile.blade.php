@@ -851,17 +851,13 @@
 
         html body .nav-loading-card {
             width: calc(100vw - 32px) !important;
-            max-width: 320px !important;
+            max-width: 260px !important;
             padding: 20px 18px !important;
             border-radius: 14px !important;
         }
 
         html body .nav-loading-title {
             font-size: 14px !important;
-        }
-
-        html body .nav-loading-subtitle {
-            font-size: 11.5px !important;
         }
 
         html body .custom-pagination-wrap nav > div:last-child {

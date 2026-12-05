@@ -171,3 +171,5 @@
         return false;
     }
 </script>
+
+@include('layouts.konfirmasi_logout')

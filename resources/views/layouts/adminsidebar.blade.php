@@ -495,10 +495,9 @@
     .nav-loading-card {
         background: #ffffff;
         border: 1px solid #e2e8f0;
-        border-top: 4px solid var(--primary-color);
-        border-radius: 18px;
-        padding: 28px 34px;
-        max-width: 390px;
+        border-radius: 14px;
+        padding: 22px 26px;
+        max-width: 260px;
         width: calc(100% - 32px);
         text-align: center;
         box-shadow: 0 22px 45px rgba(15, 23, 42, 0.28);
@@ -507,7 +506,7 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 14px;
+        gap: 12px;
         pointer-events: none;
     }
 
@@ -517,8 +516,8 @@
 
     .nav-spinner-wrap {
         position: relative;
-        width: 58px;
-        height: 58px;
+        width: 38px;
+        height: 38px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -534,42 +533,15 @@
         animation: navSpinRing 0.75s linear infinite;
     }
 
-    .nav-spinner-ring-inner {
-        position: absolute;
-        inset: 9px;
-        border-radius: 50%;
-        border: 3px solid transparent;
-        border-bottom-color: var(--secondary-color);
-        animation: navSpinRingReverse 1.1s linear infinite;
-    }
-
-    .nav-spinner-icon {
-        color: var(--primary-color);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
     @keyframes navSpinRing {
         to { transform: rotate(360deg); }
     }
 
-    @keyframes navSpinRingReverse {
-        to { transform: rotate(-360deg); }
-    }
-
     .nav-loading-title {
-        font-size: 16px;
-        font-weight: 800;
+        font-size: 14px;
+        font-weight: 700;
         color: #0f172a;
         letter-spacing: -0.2px;
-    }
-
-    .nav-loading-subtitle {
-        font-size: 12.5px;
-        font-weight: 500;
-        color: #64748b;
-        line-height: 1.5;
     }
 
     .nav-network-pill {
@@ -1004,6 +976,7 @@
     </div>
 </sidebar>
 @include('layouts.mobile')
+@include('layouts.konfirmasi_logout')
 
 <div id="global-page-nav-loader" class="nav-loading-overlay" aria-live="polite" aria-busy="true">
     <div class="nav-top-progress-track">
@@ -1012,22 +985,11 @@
     <div class="nav-loading-card">
         <div class="nav-spinner-wrap">
             <div class="nav-spinner-ring"></div>
-            <div class="nav-spinner-ring-inner"></div>
-            <div class="nav-spinner-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path>
-                </svg>
-            </div>
         </div>
-        <div>
-            <div id="nav-loading-title" class="nav-loading-title">Memuat Data Halaman...</div>
-            <div id="nav-loading-subtitle" class="nav-loading-subtitle" style="margin-top: 4px;">
-                Sedang menyiapkan dan memuat data dari server, mohon tunggu...
-            </div>
-        </div>
+        <div id="nav-loading-title" class="nav-loading-title">Memuat...</div>
         <div class="nav-network-pill">
             <span id="nav-network-dot" class="nav-network-dot"></span>
-            <span id="nav-network-status">Menyesuaikan kecepatan jaringan...</span>
+            <span id="nav-network-status">Memeriksa jaringan...</span>
         </div>
     </div>
 </div>
@@ -1927,14 +1889,12 @@
 
         function deteksiInfoKoneksiJaringan() {
             const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-            if (conn) {
-                const tipe = (conn.effectiveType || '').toUpperCase();
-                const rtt = typeof conn.rtt === 'number' && conn.rtt > 0 ? `${conn.rtt} ms` : '';
-                if (tipe || rtt) {
-                    return `Jaringan ${tipe || 'Aktif'}${rtt ? ' • Ping ' + rtt : ''}`;
-                }
-            }
-            return 'Menunggu respons jaringan server...';
+            if (!conn) return '';
+            return [
+                (conn.effectiveType || '').toUpperCase(),
+                conn.downlink > 0 ? `${conn.downlink} Mbps` : '',
+                conn.rtt > 0 ? `${conn.rtt} ms` : ''
+            ].filter(Boolean).join(' • ');
         }
 
         function apakahRequestHarusTampilkanLoader(urlInput, methodInput) {
@@ -1978,7 +1938,7 @@
             return strUrl.includes('_bulk_delete_aset') || strUrl.includes('_clear_riwayat_scoped');
         }
 
-        window.tampilkanLoadingPindahHalaman = function (judulKustom, subjudulKustom) {
+        window.tampilkanLoadingPindahHalaman = function (judulKustom) {
             const overlay = document.getElementById('global-page-nav-loader');
             if (!overlay) return;
 
@@ -1986,14 +1946,12 @@
             waktuMulaiNavigasi = Date.now();
 
             const titleEl = document.getElementById('nav-loading-title');
-            const subEl = document.getElementById('nav-loading-subtitle');
             const netStatusEl = document.getElementById('nav-network-status');
             const netDotEl = document.getElementById('nav-network-dot');
             const barEl = document.getElementById('nav-top-progress-bar');
 
-            if (titleEl) titleEl.textContent = judulKustom || 'Memuat Data Halaman...';
-            if (subEl) subEl.textContent = subjudulKustom || 'Sedang menyiapkan dan memuat data dari server, mohon tunggu...';
-            if (netStatusEl) netStatusEl.textContent = deteksiInfoKoneksiJaringan();
+            if (titleEl) titleEl.textContent = judulKustom || 'Memuat Halaman...';
+            if (netStatusEl) netStatusEl.textContent = deteksiInfoKoneksiJaringan() || 'Memeriksa jaringan...';
             if (netDotEl) netDotEl.style.background = '#10b981';
 
             overlay.classList.add('active');
@@ -2011,14 +1969,13 @@
                     if (barEl) barEl.style.width = progresSaatIni.toFixed(1) + '%';
                 }
 
+                const detik = (durasiMs / 1000).toFixed(1);
                 if (durasiMs > 4500) {
-                    if (titleEl) titleEl.textContent = 'Koneksi Jaringan Sedang Lambat...';
-                    if (subEl) subEl.textContent = 'Permintaan Anda sedang diproses oleh server. Halaman akan terbuka otomatis begitu data selesai dimuat.';
-                    if (netStatusEl) netStatusEl.textContent = `Waktu tunggu: ${(durasiMs / 1000).toFixed(1)} dtk • Mohon tetap tunggu`;
+                    if (titleEl) titleEl.textContent = 'Koneksi lambat...';
+                    if (netStatusEl) netStatusEl.textContent = [deteksiInfoKoneksiJaringan(), `${detik} dtk`].filter(Boolean).join(' • ');
                     if (netDotEl) netDotEl.style.background = '#f59e0b';
-                } else if (durasiMs > 1600) {
-                    if (subEl) subEl.textContent = 'Sedang memuat data halaman dari server sesuai kecepatan jaringan Anda...';
-                    if (netStatusEl) netStatusEl.textContent = `Memuat data (${(durasiMs / 1000).toFixed(1)} dtk)...`;
+                } else if (netStatusEl) {
+                    netStatusEl.textContent = deteksiInfoKoneksiJaringan() || `Waktu muat ${detik} dtk`;
                 }
             }, 150);
         };
@@ -2045,7 +2002,7 @@
         };
 
         if (document.readyState === 'loading') {
-            window.tampilkanLoadingPindahHalaman('Memuat Data Halaman...', 'Sedang menyiapkan dan memuat data dari server, mohon tunggu...');
+            window.tampilkanLoadingPindahHalaman('Memuat Halaman...');
         }
 
         if (typeof window.fetch === 'function') {
@@ -2058,7 +2015,7 @@
                 if (gunakanLoader) {
                     jumlahRequestDataAktif++;
                     if (!sedangPindahHalaman) {
-                        window.tampilkanLoadingPindahHalaman('Memuat Data...', 'Sedang memproses dan memuat data dari server, mohon tunggu...');
+                        window.tampilkanLoadingPindahHalaman('Memuat Data...');
                     }
                 }
 
@@ -2090,7 +2047,7 @@
                 if (gunakanLoader) {
                     jumlahRequestDataAktif++;
                     if (!sedangPindahHalaman) {
-                        window.tampilkanLoadingPindahHalaman('Memuat Data...', 'Sedang memproses dan memuat data dari server, mohon tunggu...');
+                        window.tampilkanLoadingPindahHalaman('Memuat Data...');
                     }
                     this.addEventListener('loadend', function () {
                         jumlahRequestDataAktif = Math.max(0, jumlahRequestDataAktif - 1);
@@ -2178,7 +2135,7 @@
             setTimeout(function () {
                 if (!e.defaultPrevented && !sedangPindahHalaman) {
                     sedangUnloadHalaman = true;
-                    window.tampilkanLoadingPindahHalaman('Memproses & Memuat Data...', 'Mohon tunggu, permintaan sedang diproses oleh server.');
+                    window.tampilkanLoadingPindahHalaman('Memproses & Memuat Data...');
                 }
             }, 0);
         }, false);
@@ -2187,7 +2144,7 @@
             if (Date.now() < sedangUnduhFileSampai) return;
             sedangUnloadHalaman = true;
             if (!sedangPindahHalaman) {
-                window.tampilkanLoadingPindahHalaman('Memuat Data Halaman...', 'Sedang memuat data dari server, mohon tunggu...');
+                window.tampilkanLoadingPindahHalaman('Memuat Halaman...');
             }
         });
 

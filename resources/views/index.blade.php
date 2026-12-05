@@ -1115,10 +1115,9 @@
             background: #ffffff;
             color: #0f172a;
             border: 1px solid #e2e8f0;
-            border-top: 4px solid var(--dmk-blue);
-            border-radius: 18px;
-            padding: 30px 34px;
-            max-width: 395px;
+            border-radius: 14px;
+            padding: 22px 26px;
+            max-width: 260px;
             width: calc(100% - 32px);
             text-align: center;
             box-shadow: 0 24px 48px rgba(0, 0, 0, 0.35);
@@ -1127,7 +1126,7 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 14px;
+            gap: 12px;
             pointer-events: none;
         }
 
@@ -1137,8 +1136,8 @@
 
         .login-spinner-wrap {
             position: relative;
-            width: 60px;
-            height: 60px;
+            width: 38px;
+            height: 38px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1154,42 +1153,15 @@
             animation: loginSpinRing 0.75s linear infinite;
         }
 
-        .login-spinner-ring-inner {
-            position: absolute;
-            inset: 9px;
-            border-radius: 50%;
-            border: 3px solid transparent;
-            border-bottom-color: #10b981;
-            animation: loginSpinRingReverse 1.1s linear infinite;
-        }
-
-        .login-spinner-icon {
-            color: #008ce2;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
         @keyframes loginSpinRing {
             to { transform: rotate(360deg); }
         }
 
-        @keyframes loginSpinRingReverse {
-            to { transform: rotate(-360deg); }
-        }
-
         .login-auth-title {
-            font-size: 16px;
-            font-weight: 800;
+            font-size: 14px;
+            font-weight: 700;
             color: #0d2642;
             letter-spacing: -0.2px;
-        }
-
-        .login-auth-subtitle {
-            font-size: 12.5px;
-            font-weight: 500;
-            color: #64748b;
-            line-height: 1.5;
         }
 
         .login-network-pill {
@@ -1475,23 +1447,11 @@
         <div class="login-auth-card">
             <div class="login-spinner-wrap">
                 <div class="login-spinner-ring"></div>
-                <div class="login-spinner-ring-inner"></div>
-                <div class="login-spinner-icon">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                        <path d="M9 12l2 2 4-4"></path>
-                    </svg>
-                </div>
             </div>
-            <div>
-                <div id="login-auth-title" class="login-auth-title">Memverifikasi Data Login...</div>
-                <div id="login-auth-subtitle" class="login-auth-subtitle" style="margin-top: 4px;">
-                    Sedang mengecek email dan kata sandi ke server, mohon tunggu dan jangan klik berulang.
-                </div>
-            </div>
+            <div id="login-auth-title" class="login-auth-title">Memuat...</div>
             <div class="login-network-pill">
                 <span id="login-network-dot" class="login-network-dot"></span>
-                <span id="login-network-status">Menyesuaikan kecepatan jaringan...</span>
+                <span id="login-network-status">Memeriksa jaringan...</span>
             </div>
         </div>
     </div>
@@ -1910,14 +1870,12 @@
 
         function deteksiInfoJaringanLogin() {
             const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-            if (conn) {
-                const tipe = (conn.effectiveType || '').toUpperCase();
-                const rtt = typeof conn.rtt === 'number' && conn.rtt > 0 ? `${conn.rtt} ms` : '';
-                if (tipe || rtt) {
-                    return `Jaringan ${tipe || 'Aktif'}${rtt ? ' • Ping ' + rtt : ''}`;
-                }
-            }
-            return 'Menghubungkan ke server autentikasi...';
+            if (!conn) return '';
+            return [
+                (conn.effectiveType || '').toUpperCase(),
+                conn.downlink > 0 ? `${conn.downlink} Mbps` : '',
+                conn.rtt > 0 ? `${conn.rtt} ms` : ''
+            ].filter(Boolean).join(' • ');
         }
 
         function tampilkanLoadingProsesLogin(roleTarget) {
@@ -1929,14 +1887,12 @@
 
             const labelRole = roleTarget === 'admin' ? 'Admin' : 'Master Admin';
             const titleEl = document.getElementById('login-auth-title');
-            const subEl = document.getElementById('login-auth-subtitle');
             const netStatusEl = document.getElementById('login-network-status');
             const netDotEl = document.getElementById('login-network-dot');
             const barEl = document.getElementById('login-top-progress-bar');
 
             if (titleEl) titleEl.textContent = `Memverifikasi Akun ${labelRole}...`;
-            if (subEl) subEl.textContent = 'Sedang mengecek email dan kata sandi ke server, mohon tunggu dan jangan klik berulang.';
-            if (netStatusEl) netStatusEl.textContent = deteksiInfoJaringanLogin();
+            if (netStatusEl) netStatusEl.textContent = deteksiInfoJaringanLogin() || 'Memeriksa jaringan...';
             if (netDotEl) netDotEl.style.background = '#10b981';
 
             overlay.classList.add('active');
@@ -1954,14 +1910,13 @@
                     if (barEl) barEl.style.width = progres.toFixed(1) + '%';
                 }
 
+                const detik = (durasiMs / 1000).toFixed(1);
                 if (durasiMs > 4200) {
-                    if (titleEl) titleEl.textContent = 'Koneksi Jaringan Sedang Lambat...';
-                    if (subEl) subEl.textContent = 'Server masih memverifikasi data login Anda. Halaman akan otomatis berpindah setelah pengecekan selesai.';
-                    if (netStatusEl) netStatusEl.textContent = `Waktu tunggu: ${(durasiMs / 1000).toFixed(1)} dtk • Mohon tetap tunggu`;
+                    if (titleEl) titleEl.textContent = 'Koneksi lambat...';
+                    if (netStatusEl) netStatusEl.textContent = [deteksiInfoJaringanLogin(), `${detik} dtk`].filter(Boolean).join(' • ');
                     if (netDotEl) netDotEl.style.background = '#f59e0b';
-                } else if (durasiMs > 1500) {
-                    if (subEl) subEl.textContent = 'Mengecek kecocokan kredensial dan menyiapkan sesi halaman sesuai kecepatan jaringan...';
-                    if (netStatusEl) netStatusEl.textContent = `Memverifikasi (${(durasiMs / 1000).toFixed(1)} dtk)...`;
+                } else if (netStatusEl) {
+                    netStatusEl.textContent = deteksiInfoJaringanLogin() || `Waktu muat ${detik} dtk`;
                 }
             }, 140);
         }
