@@ -6,7 +6,6 @@
     $urlKendaraan = $isMaster ? route('pembayaran_kendaraan.index') : route('admin.pembayaran_kendaraan.index');
     $urlPengajuan = $isMaster ? route('masteradmin.pengajuan.index') : route('admin.pengajuan.index');
     $urlRiwayat = $isMaster ? route('riwayat_aktivitas.index') : route('admin.riwayat_aktivitas.index');
-    $namaPengguna = auth()->user()->nama_lengkap ?? 'Pengguna';
     $totalTugas = $jatuhTempo->count() + $stokMenipis->count();
     $sekarang = now(\App\Services\DashboardRingkasan::ZONA_WAKTU);
     $hariIni = $sekarang->copy()->locale('id')->translatedFormat('l, d M Y');
@@ -17,7 +16,8 @@
 @endphp
 
 <style>
-    .dash-atas { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px; }
+    .dash-atas { position: fixed; top: var(--kend-promo-bar-h, 0px); left: var(--sidebar-width, 270px); right: 0; z-index: 90; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; padding: 14px 25px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05); }
+    .dash-panel { scroll-margin-top: 130px; }
     .dash-atas h1 { font-size: 26px; font-weight: 700; color: #1a3157; }
     .dash-tanggal { font-size: 14px; color: #475569; margin-top: 2px; }
     .dash-alat { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -25,9 +25,7 @@
     .dash-alat input { width: 230px; max-width: 100%; }
     .dash-lonceng { position: relative; display: inline-flex; padding: 8px; color: #334155; }
     .dash-lonceng span { position: absolute; top: 0; right: 0; background: #b91c1c; color: #fff; border-radius: 999px; font-size: 10px; font-weight: 700; padding: 1px 5px; }
-    .dash-profil { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #1e293b; }
-    .dash-avatar { width: 34px; height: 34px; border-radius: 50%; background: #1a4f91; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; }
-    .dash-update { width: 100%; text-align: right; font-size: 12px; color: #64748b; }
+    .dash-update { font-size: 12px; color: #64748b; }
 
     .dash-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
     .dash-kpi { display: block; text-decoration: none; background: #fff; border: 1px solid #e2e8f0; border-top: 6px solid var(--aksen); border-radius: 10px; padding: 16px 18px; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06); }
@@ -82,6 +80,11 @@
         .dash-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .dash-tengah, .dash-bawah { grid-template-columns: minmax(0, 1fr); }
     }
+    @media (max-width: 768px) {
+        /* Di HP sudah ada topbar menu, jadi header dashboard ikut bergulir. */
+        .dash-atas { position: static; padding: 0; border: none; box-shadow: none; background: transparent; }
+        .dash-atas-ruang { display: none; }
+    }
     @media (max-width: 520px) {
         .dash-kpi-grid { gap: 10px; }
         .dash-kpi-nilai { font-size: 26px; }
@@ -110,13 +113,22 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>
             @if($totalTugas > 0)<span>{{ $totalTugas }}</span>@endif
         </a>
-        <div class="dash-profil">
-            <div class="dash-avatar">{{ strtoupper(substr($namaPengguna, 0, 1)) }}</div>
-            {{ $namaPengguna }}
-        </div>
         <div class="dash-update">Update: {{ $sekarang->format('H:i') }} WIB</div>
     </div>
 </div>
+<div class="dash-atas-ruang" aria-hidden="true"></div>
+<script>
+    (function () {
+        const header = document.querySelector('.dash-atas');
+        const ruang = document.querySelector('.dash-atas-ruang');
+        // Tinggi header berubah saat isinya turun baris, jadi ruang di bawahnya mengikuti.
+        const samakan = function () {
+            ruang.style.height = Math.max(0, header.offsetHeight - 25) + 'px';
+        };
+        samakan();
+        if (window.ResizeObserver) new ResizeObserver(samakan).observe(header);
+    })();
+</script>
 
 <div class="dash-kpi-grid">
     <a class="dash-kpi" href="{{ $urlAset }}{{ $cabangAktif ? '?filter_cabang='.$cabangAktif->id : '' }}" style="--aksen: #3b6ea5; --angka: #1a3157;">
