@@ -49,6 +49,7 @@ use App\Http\Controllers\PembayaranKendaraanController;
     Route::get('/barcode-aset', [\App\Http\Controllers\ItemController::class, 'barcodeIndex'])->middleware(['auth', 'role:master_admin'])->name('barcode_aset.index');
 
     Route::get('/kategori-aset', function (Illuminate\Http\Request $request) {
+        \App\Models\Kategori::selaraskanKategoriMurni();
 
         $kategoris = \App\Models\Kategori::paginate(10, ['*'], 'kategori_page')->withQueryString();
 

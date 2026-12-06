@@ -40,7 +40,14 @@ class DashboardTest extends TestCase
         DataStok::create(['urutan' => 1, 'nama_barang' => 'Oli Mesin', 'jumlah' => 2, 'satuan' => 'Botol']);
         DataStok::create(['urutan' => 2, 'nama_barang' => 'Kertas HVS', 'jumlah' => 80, 'satuan' => 'Rim']);
 
-        foreach ([['perpindahan', 'Menunggu'], ['servis', 'Menunggu'], ['permintaan', 'Menunggu'], ['peleburan', 'Disetujui']] as $i => [$jenis, $status]) {
+        foreach ([
+            ['perpindahan', 'Menunggu'],
+            ['servis', 'Menunggu'],
+            ['lainnya_aset', 'Menunggu'],
+            ['permintaan', 'Menunggu'],
+            ['lainnya_stok', 'Menunggu'],
+            ['peleburan', 'Disetujui'],
+        ] as $i => [$jenis, $status]) {
             DB::table('pengajuan_asets')->insert(['nomor_pengajuan' => "AJU-{$i}", 'jenis' => $jenis, 'status' => $status, 'cabang_asal' => 'Surabaya', 'created_at' => now(), 'updated_at' => now()]);
         }
 
@@ -54,9 +61,22 @@ class DashboardTest extends TestCase
                 ->assertViewHas('totalAset', 3)
                 ->assertViewHas('totalPerluServis', 2)
                 ->assertViewHas('totalKendaraanJatuhTempo', 1)
-                ->assertViewHas('pengajuan', fn (array $data) => $data['hari_ini'] === 4 && $data['total_menunggu'] === 3 && $data['rincian']['Pengajuan Stok & Lainnya'] === 1)
+                ->assertViewHas('pengajuan', fn (array $data) => $data['hari_ini'] === 6
+                    && $data['total_menunggu'] === 5
+                    && count($data['rincian']) === 6
+                    && $data['rincian']['Pengajuan Perpindahan'] === 1
+                    && $data['rincian']['Pengajuan Peleburan'] === 0
+                    && $data['rincian']['Pengajuan Servis'] === 1
+                    && $data['rincian']['Pengajuan Lainnya (Data Aset)'] === 1
+                    && $data['rincian']['Pengajuan Permintaan (Data Stok)'] === 1
+                    && $data['rincian']['Pengajuan Lainnya (Data Stok)'] === 1)
                 ->assertViewHas('pengadaan', fn (array $data) => $data['total_barang'] === 2 && $data['total_nilai'] === 1200000.0 && $data['bulan'][2]['jumlah'] === 2)
                 ->assertViewHas('aktivitas', fn (array $data) => $data['hari_ini'] >= 1)
+                ->assertSee('Pengajuan Lainnya (Data Aset)')
+                ->assertSee('Pengajuan Permintaan (Data Stok)')
+                ->assertSee('Pengajuan Lainnya (Data Stok)')
+                ->assertSee('?jenis=semua', false)
+                ->assertSee('Lihat Semua')
                 ->assertSee('Stok Menipis: Oli Mesin (Sisa 2 Botol)')
                 ->assertDontSee('Kertas HVS')
                 ->assertSee('Mobil Pickup')
@@ -68,6 +88,59 @@ class DashboardTest extends TestCase
                 ->assertViewHas('totalKendaraanJatuhTempo', 0)
                 ->assertViewHas('pengajuan', fn (array $data) => $data['total_menunggu'] === 0);
         }
+    }
+
+    public function test_kategori_data_aset_murni_lima_kategori_sesuai_file_baru(): void
+    {
+        $katRt = Kategori::create(['nama_kategori' => 'Alat Rumah Tangga', 'kode_kategori' => 'E']);
+        $katDekor = Kategori::create(['nama_kategori' => 'Dekorasi', 'kode_kategori' => 'G']);
+        $katKantor = Kategori::create(['nama_kategori' => 'Alat Kantor', 'kode_kategori' => 'H']);
+        $cabang = Cabang::create(['nama_cabang' => 'DMK Tower']);
+
+        $apar = Item::create(['kategori_id' => $katRt->id, 'nama_aset' => 'APAR', 'awal_serial' => '-', 'urutan' => 15, 'warna_seri' => '#10b981']);
+        $banner = Item::create(['kategori_id' => $katDekor->id, 'nama_aset' => 'BANNER', 'awal_serial' => '-', 'urutan' => 2, 'warna_seri' => '#10b981']);
+        $keyBca = Item::create(['kategori_id' => $katKantor->id, 'nama_aset' => 'KEY BCA', 'awal_serial' => '-', 'urutan' => 2, 'warna_seri' => '#10b981']);
+
+        $this->buatAset($apar, $cabang, 'E.15/25062023/418', 'Baik', '2023-06-25', 180000);
+        $this->buatAset($banner, $cabang, 'G.02/25062023/419', 'Baik', '2023-06-25', 45000);
+        $this->buatAset($keyBca, $cabang, 'H.02/25062023/483', 'Baik', '2023-06-25', 50000);
+
+        $csvContent = implode("\n", [
+            'Kode Aset,Nama Aset,Kategori,Cabang,Merk / Tipe,Harga Beli (IDR),Unit,Tgl Pengadaan,Status Aset,,,,Ruangan,No. Berita Acara (B.A)',
+            ',,,,,,,,Baik,Rusak,,,,',
+            ',,,,,,,,,Ringan,Sedang,Berat,,',
+            'A.02/25/06/2023/001,BANGUNAN,TANAH DAN BANGUNAN,DMK Labohan Bajo,RUKO,100000000,1,2023-06-25,V,,,,Lantai 1,BA.001',
+            'C.01/25/06/2023/002,CPU,ELEKTRONIK,DMK Solo,LENOVO,1800000,1,2023-06-25,V,,,,Ruang Admin,BA.002',
+            'D.01/25/06/2023/003,MOBIL,KENDARAAN OPERASINAL,DMK Solo,SUZUKI APV,170000000,1,2023-06-25,V,,,,Garasi,BA.003',
+            'E.15/25/06/2023/004,APAR,ALAT LOGISTIK,DMK Juanda,Yamato,180000,1,2023-06-25,V,,,,Tangga,BA.004',
+            'G.02/25/06/2023/005,BANNER,FURNITURE,DMK Juanda,Lion Parcell,45000,1,2023-06-25,V,,,,VIP,BA.005',
+            'H.02/25/06/2023/006,KEY BCA,ALAT LOGISTIK,DMK Juanda,KEY BCA,50000,1,2023-06-25,V,,,,HRD,BA.006',
+        ]);
+
+        $tmpCsv = storage_path('app/aset_new_' . uniqid() . '.csv');
+        file_put_contents($tmpCsv, $csvContent);
+        try {
+            (new \App\Imports\AsetImport())->import($tmpCsv, 'csv');
+        } finally {
+            @unlink($tmpCsv);
+        }
+
+        $namaKategoriDb = Kategori::orderBy('kode_kategori')->pluck('nama_kategori', 'kode_kategori')->all();
+        $this->assertSame([
+            'A' => 'Tanah dan Bangunan',
+            'B' => 'Furniture',
+            'C' => 'Elektronik',
+            'D' => 'Kendaraan Operasional',
+            'F' => 'Alat Logistik',
+        ], $namaKategoriDb);
+
+        $this->assertDatabaseMissing('kategoris', ['nama_kategori' => 'Alat Rumah Tangga']);
+        $this->assertDatabaseMissing('kategoris', ['nama_kategori' => 'Dekorasi']);
+        $this->assertDatabaseMissing('kategoris', ['nama_kategori' => 'Alat Kantor']);
+
+        $this->assertSame('Alat Logistik', $apar->fresh()->kategori->nama_kategori);
+        $this->assertSame('Furniture', $banner->fresh()->kategori->nama_kategori);
+        $this->assertSame('Alat Logistik', $keyBca->fresh()->kategori->nama_kategori);
     }
 
     public function test_dashboard_kosong_tetap_tampil_dan_halaman_pengajuan_memuat_paginasi(): void

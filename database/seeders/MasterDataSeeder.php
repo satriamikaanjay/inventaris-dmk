@@ -15,9 +15,12 @@ class MasterDataSeeder extends Seeder
 {
     public function run(): void
     {
-        $kategori1 = Kategori::firstOrCreate(['kode_kategori' => 'ELK'], ['nama_kategori' => 'Elektronik']);
-        $kategori2 = Kategori::firstOrCreate(['kode_kategori' => 'FUR'], ['nama_kategori' => 'Furniture']);
-        $kategori3 = Kategori::firstOrCreate(['kode_kategori' => 'KND'], ['nama_kategori' => 'Kendaraan']);
+        Kategori::selaraskanKategoriMurni();
+        $kategoriTanah = Kategori::ambilAtauBuatKategoriMurni('Tanah dan Bangunan', 'A');
+        $kategori2 = Kategori::ambilAtauBuatKategoriMurni('Furniture', 'B');
+        $kategori1 = Kategori::ambilAtauBuatKategoriMurni('Elektronik', 'C');
+        $kategori3 = Kategori::ambilAtauBuatKategoriMurni('Kendaraan Operasional', 'D');
+        $kategoriLogistik = Kategori::ambilAtauBuatKategoriMurni('Alat Logistik', 'F');
 
         Lokasi::firstOrCreate(['kode_lokasi' => 'SRV01'], ['nama_lokasi' => 'Ruang Server Lt. 3']);
         Lokasi::firstOrCreate(['kode_lokasi' => 'DIR01'], ['nama_lokasi' => 'Ruang Direksi']);

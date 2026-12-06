@@ -1449,7 +1449,7 @@
                             </div>
                             <ul style="margin: 10px 0 0 16px; padding: 0; font-size: 11px; color: #475569; line-height: 1.55;">
                                 <li>Kolom wajib: <b>Kode Aset</b>, <b>Nama Aset</b>, <b>Cabang</b>, <b>Harga</b>, <b>Unit</b>, <b>Tgl Pengadaan</b>, <b>Ruangan</b>, dan status (<b>Baik</b>/<b>Ringan</b>/<b>Sedang</b>/<b>Berat</b>).</li>
-                                <li>Kode Aset diawali huruf kategori + titik + angka (mis. <code>C.01</code>): A=Tanah/Bangunan, B=Furniture, C=Elektronik, D=Kendaraan, E=Alat RT, F=Logistik, G=Dekorasi, H=Alat Kantor.</li>
+                                <li>Kategori resmi Data Aset: <b>A</b>=Tanah dan Bangunan, <b>B</b>=Furniture, <b>C</b>=Elektronik, <b>D</b>=Kendaraan Operasional, <b>F</b>=Alat Logistik (otomatis menyesuaikan kolom <b>Kategori</b> pada file).</li>
                                 <li>Pada file Excel multi-sheet, judul sheet wajib diawali <code>Inventaris</code> (mis. <code>Inventaris DMK</code> atau <code>Inventaris DMK (Juanda)</code>).</li>
                             </ul>
                         </div>

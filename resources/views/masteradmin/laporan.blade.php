@@ -61,6 +61,7 @@
 
     try {
         if (class_exists(\App\Models\Kategori::class)) {
+            \App\Models\Kategori::selaraskanKategoriMurni();
             $daftarKategoriLaporan = \App\Models\Kategori::orderBy('nama_kategori')->get()->map(fn($k) => [
                 'id'   => (string) $k->id,
                 'kode' => (string) ($k->kode_kategori ?? ''),

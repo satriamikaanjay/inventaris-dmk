@@ -41,6 +41,7 @@ class TrackingPengadaanController extends Controller
             }
             return redirect()->route($routeName)->withErrors(['permission' => $pesanTolak]);
         }
+        Kategori::selaraskanKategoriMurni();
         $cabangs = Cabang::orderBy('nama_cabang')->get(['id', 'nama_cabang']);
         $kategoris = Kategori::orderBy('nama_kategori')->get(['id', 'nama_kategori', 'kode_kategori']);
         $statusWarnaMap = StatusAset::all()

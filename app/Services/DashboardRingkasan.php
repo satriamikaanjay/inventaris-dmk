@@ -72,13 +72,24 @@ class DashboardRingkasan
         ];
     }
 
+    public const JENIS_PENGAJUAN = [
+        'perpindahan' => 'Pengajuan Perpindahan',
+        'peleburan' => 'Pengajuan Peleburan',
+        'servis' => 'Pengajuan Servis',
+        'lainnya_aset' => 'Pengajuan Lainnya (Data Aset)',
+        'permintaan' => 'Pengajuan Permintaan (Data Stok)',
+        'lainnya_stok' => 'Pengajuan Lainnya (Data Stok)',
+    ];
+
     /**
-     * @return array{hari_ini: int, total_menunggu: int, rincian: array<string, int>}
+     * @return array{hari_ini: int, total_menunggu: int, total_semua: int, rincian: array<string, int>, rincian_semua: array<string, int>, jenis_per_label: array<string, string>}
      */
     private function ringkasanPengajuan(bool $boleh, ?string $namaCabang): array
     {
-        $rincian = ['Pengajuan Perpindahan' => 0, 'Pengajuan Peleburan' => 0, 'Pengajuan Servis' => 0, 'Pengajuan Stok & Lainnya' => 0];
+        $rincian = array_fill_keys(array_values(self::JENIS_PENGAJUAN), 0);
+        $rincianSemua = array_fill_keys(array_values(self::JENIS_PENGAJUAN), 0);
         $hariIni = 0;
+        $totalSemua = 0;
 
         if ($boleh) {
             AdminPengajuanController::pastikanTabelTersedia();
@@ -88,26 +99,32 @@ class DashboardRingkasan
                 : collect();
 
             foreach ($baris as $row) {
+                $totalSemua++;
                 $masuk = $row->created_at ?? $row->tanggal_pengajuan ?? null;
                 if ($masuk && Carbon::parse($masuk)->timezone(self::ZONA_WAKTU)->isSameDay(now(self::ZONA_WAKTU))) {
                     $hariIni++;
                 }
 
+                $jenisKode = AdminPengajuanController::normalisasiJenisUntukWeb($row->jenis ?? null, $row);
+                $label = self::JENIS_PENGAJUAN[$jenisKode] ?? self::JENIS_PENGAJUAN['perpindahan'];
+                $rincianSemua[$label]++;
+
                 if (AdminPengajuanController::normalisasiStatusUntukWeb($row->status ?? null) !== 'Menunggu') {
                     continue;
                 }
 
-                $label = match (AdminPengajuanController::normalisasiJenisUntukWeb($row->jenis ?? null, $row)) {
-                    'perpindahan' => 'Pengajuan Perpindahan',
-                    'peleburan' => 'Pengajuan Peleburan',
-                    'servis' => 'Pengajuan Servis',
-                    default => 'Pengajuan Stok & Lainnya',
-                };
                 $rincian[$label]++;
             }
         }
 
-        return ['hari_ini' => $hariIni, 'total_menunggu' => array_sum($rincian), 'rincian' => $rincian];
+        return [
+            'hari_ini' => $hariIni,
+            'total_menunggu' => array_sum($rincian),
+            'total_semua' => $totalSemua,
+            'rincian' => $rincian,
+            'rincian_semua' => $rincianSemua,
+            'jenis_per_label' => array_flip(self::JENIS_PENGAJUAN),
+        ];
     }
 
     /**

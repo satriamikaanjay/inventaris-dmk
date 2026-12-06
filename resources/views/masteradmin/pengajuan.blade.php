@@ -33,9 +33,13 @@
     $daftarJenisStok = ['permintaan', 'lainnya_stok'];
     $daftarJenisValid = array_merge($daftarJenisAset, $daftarJenisStok);
     $rawJenisQuery = (string) request()->query('jenis', request()->query('pengajuan', 'perpindahan'));
-    $jenisAktif = \App\Http\Controllers\AdminPengajuanController::normalisasiJenisUntukWeb($rawJenisQuery);
-    if (!in_array($jenisAktif, $daftarJenisValid, true)) {
-        $jenisAktif = 'perpindahan';
+    if (strtolower(trim($rawJenisQuery)) === 'semua') {
+        $jenisAktif = 'semua';
+    } else {
+        $jenisAktif = \App\Http\Controllers\AdminPengajuanController::normalisasiJenisUntukWeb($rawJenisQuery);
+        if (!in_array($jenisAktif, $daftarJenisValid, true)) {
+            $jenisAktif = 'perpindahan';
+        }
     }
 
     $labelNamaPengajuan = [
@@ -48,6 +52,7 @@
     ];
 
     $labelJudulSection = [
+        'semua'        => 'Semua Pengajuan (Data Aset & Data Stok)',
         'perpindahan'  => 'Pengajuan Perpindahan (Data Aset)',
         'peleburan'    => 'Pengajuan Peleburan (Data Aset)',
         'servis'       => 'Pengajuan Servis (Data Aset)',
@@ -57,6 +62,7 @@
     ];
 
     $deskripsiPengajuan = [
+        'semua'        => 'Daftar gabungan seluruh bentuk pengajuan Data Aset dan Data Stok dalam satu tampilan terpadu.',
         'perpindahan'  => 'Daftar ajuan perpindahan ruangan/cabang Data Aset dari User. Master Admin dapat memverifikasi dan memantau secara real-time.',
         'peleburan'    => 'Daftar ajuan peleburan/penghapusan Data Aset rusak berat dari User. Master Admin dapat memverifikasi dan memantau secara real-time.',
         'servis'       => 'Daftar ajuan servis/perbaikan Data Aset bermasalah dari User. Master Admin dapat memverifikasi dan memantau secara real-time.',
@@ -83,16 +89,16 @@
         'lainnya_stok' => $semuaItemFormatted->where('jenis', 'lainnya_stok')->count(),
     ];
 
-    $itemsKategoriAktif = $semuaItemFormatted->where('jenis', $jenisAktif);
-    $totalSemua = $itemsKategoriAktif->count();
-    $totalMenunggu = $itemsKategoriAktif->where('status', 'Menunggu')->count();
-    $totalDisetujui = $itemsKategoriAktif->whereIn('status', ['Disetujui', 'Selesai'])->count();
-    $totalDitolak = $itemsKategoriAktif->where('status', 'Ditolak')->count();
-
     $grandTotalSemua = $semuaItemFormatted->count();
     $grandTotalMenunggu = $semuaItemFormatted->where('status', 'Menunggu')->count();
     $grandTotalDisetujui = $semuaItemFormatted->whereIn('status', ['Disetujui', 'Selesai'])->count();
     $grandTotalDitolak = $semuaItemFormatted->where('status', 'Ditolak')->count();
+
+    $itemsKategoriAktif = $jenisAktif === 'semua' ? $semuaItemFormatted : $semuaItemFormatted->where('jenis', $jenisAktif);
+    $totalSemua = $itemsKategoriAktif->count();
+    $totalMenunggu = $itemsKategoriAktif->where('status', 'Menunggu')->count();
+    $totalDisetujui = $itemsKategoriAktif->whereIn('status', ['Disetujui', 'Selesai'])->count();
+    $totalDitolak = $itemsKategoriAktif->where('status', 'Ditolak')->count();
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -992,7 +998,20 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                 <input type="text" id="input-cari-pengajuan" placeholder="Cari no. ajuan, nama user, aset / barang stok, ruangan, cabang..." oninput="renderSemuaTabelPengajuan()">
             </div>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                @php
+                    $teksBadgeSemua = $grandTotalMenunggu > 0 ? ($grandTotalSemua . ' (' . $grandTotalMenunggu . ' baru)') : (string) $grandTotalSemua;
+                @endphp
+                <button type="button"
+                        class="btn-tab-pengajuan {{ $jenisAktif === 'semua' ? 'active' : '' }} {{ $grandTotalMenunggu > 0 ? 'has-pending' : '' }}"
+                        data-tab-jenis="semua"
+                        onclick="bukaTabPengajuan('semua')"
+                        style="padding: 8px 14px;">
+                    <span>Lihat Semua Pengajuan</span>
+                    <span class="tab-badge-count {{ $grandTotalMenunggu > 0 ? 'badge-merah-aktif' : '' }}"
+                          id="badge-tab-pengajuan-semua"
+                          title="Total {{ $grandTotalSemua }} ajuan ({{ $grandTotalMenunggu }} menunggu verifikasi)">{{ $teksBadgeSemua }}</span>
+                </button>
                 <select id="filter-status-pengajuan" class="filter-select" onchange="renderSemuaTabelPengajuan()">
                     <option value="Semua">Semua Status</option>
                     <option value="Menunggu">Menunggu Keputusan</option>
@@ -1002,6 +1021,32 @@
                 </select>
             </div>
         </div>
+
+        <section id="section-pengajuan-semua"
+                 class="pengajuan-section {{ $jenisAktif === 'semua' ? 'active' : '' }}"
+                 data-section-jenis="semua">
+            <div class="section-head-row">
+                <h2 class="pengajuan-section-title">{{ $labelJudulSection['semua'] }}</h2>
+                <p class="pengajuan-section-desc">{{ $deskripsiPengajuan['semua'] }}</p>
+            </div>
+
+            <div class="table-container">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>NO. AJUAN</th>
+                            <th>TANGGAL</th>
+                            <th>USER PEMOHON</th>
+                            <th>ASET / BARANG STOK &amp; RINCIAN</th>
+                            <th>STATUS</th>
+                            <th style="text-align: center;">AKSI</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-pengajuan-semua">
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
         @foreach($daftarJenisValid as $jKey)
             @php
@@ -1067,6 +1112,7 @@
 
     <script>
         const NAMA_KATEGORI_PENGAJUAN = {
+            semua: 'Semua Pengajuan (Data Aset & Data Stok)',
             perpindahan: 'Pengajuan Perpindahan (Data Aset)',
             peleburan: 'Pengajuan Peleburan (Data Aset)',
             servis: 'Pengajuan Servis (Data Aset)',
@@ -1186,9 +1232,13 @@
                     '\x3cbutton type="button" class="btn-aksi-sm" style="background:#2563eb;color:#fff;border:none;" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Selesai\', this)"\x3e✓ Selesai\x3c/button\x3e';
             }
 
+            const jenisTagHtml = item.jenis_label
+                ? '\x3cdiv style="font-size: 11px; font-weight: 600; color: #64748b; margin-top: 2px;"\x3e' + escHtml(item.jenis_label) + '\x3c/div\x3e'
+                : '';
+
             return (
                 '\x3ctr class="' + rowClass + '" data-id="' + escHtml(item.id) + '" data-status="' + escHtml(item.status) + '"\x3e' +
-                    '\x3ctd style="font-weight: 800; color: var(--primary-color); white-space: nowrap;"\x3e' + escHtml(item.nomor_pengajuan) + '\x3c/td\x3e' +
+                    '\x3ctd style="font-weight: 800; color: var(--primary-color); white-space: nowrap;"\x3e' + escHtml(item.nomor_pengajuan) + jenisTagHtml + '\x3c/td\x3e' +
                     '\x3ctd style="white-space: nowrap;"\x3e' + escHtml(item.tanggal_formatted || '-') + '\x3c/td\x3e' +
                     '\x3ctd\x3e' +
                         '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(item.pemohon || '-') + '\x3c/div\x3e' +
@@ -1241,7 +1291,7 @@
                 if (totalPerJenis[j] !== undefined) {
                     totalPerJenis[j]++;
                 }
-                const isKategoriAktif = (j === jenisAktifSekarang);
+                const isKategoriAktif = (jenisAktifSekarang === 'semua') || (j === jenisAktifSekarang);
                 if (isKategoriAktif) {
                     aktifSemua++;
                 }
@@ -1303,6 +1353,17 @@
                 }
             });
 
+            const badgeTabSemua = document.getElementById('badge-tab-pengajuan-semua');
+            const btnTabSemua = document.querySelector('.btn-tab-pengajuan[data-tab-jenis="semua"]');
+            if (badgeTabSemua) {
+                badgeTabSemua.textContent = totalMenunggu > 0 ? (totalSemua + ' (' + totalMenunggu + ' baru)') : String(totalSemua);
+                badgeTabSemua.title = 'Total ' + totalSemua + ' ajuan (' + totalMenunggu + ' menunggu verifikasi)';
+                badgeTabSemua.classList.toggle('badge-merah-aktif', totalMenunggu > 0);
+            }
+            if (btnTabSemua) {
+                btnTabSemua.classList.toggle('has-pending', totalMenunggu > 0);
+            }
+
             if (typeof window.perbaruiBadgePengajuanSidebar === 'function') {
                 window.perbaruiBadgePengajuanSidebar({
                     total_pending: totalMenunggu,
@@ -1315,12 +1376,12 @@
             const keyword = (document.getElementById('input-cari-pengajuan')?.value || '').toLowerCase().trim();
             const statusFilter = document.getElementById('filter-status-pengajuan')?.value || 'Semua';
 
-            DAFTAR_JENIS_VALID_JS.forEach(function (jKey) {
+            DAFTAR_JENIS_VALID_JS.concat(['semua']).forEach(function (jKey) {
                 const tbody = document.getElementById('tbody-pengajuan-' + jKey);
                 if (!tbody) return;
 
                 const rows = daftarPengajuanGlobal.filter(function (item) {
-                    if (String(item.jenis || '').toLowerCase() !== jKey) return false;
+                    if (jKey !== 'semua' && String(item.jenis || '').toLowerCase() !== jKey) return false;
                     if (statusFilter !== 'Semua') {
                         const itemStLower = String(item.status || '').toLowerCase();
                         const filterStLower = statusFilter.toLowerCase();
@@ -1333,6 +1394,7 @@
                     if (keyword) {
                         const haystack = [
                             item.nomor_pengajuan,
+                            item.jenis_label,
                             item.tanggal_formatted,
                             item.pemohon,
                             item.divisi,
@@ -1850,7 +1912,7 @@
             } else if (jenis === 'stok_lainnya') {
                 jenis = 'lainnya_stok';
             }
-            if (DAFTAR_JENIS_VALID_JS.indexOf(jenis) === -1) {
+            if (jenis !== 'semua' && DAFTAR_JENIS_VALID_JS.indexOf(jenis) === -1) {
                 jenis = 'perpindahan';
             }
 

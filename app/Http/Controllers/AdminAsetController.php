@@ -15,6 +15,7 @@ class AdminAsetController extends Controller
 {
     public function index(Request $request)
     {
+        Kategori::selaraskanKategoriMurni();
         $kategoris = Kategori::orderBy('nama_kategori')->get();
         $items = Item::orderBy('kategori_id')->orderBy('urutan')->get();
         $statuses = StatusAset::all();

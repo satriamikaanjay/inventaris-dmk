@@ -50,8 +50,9 @@
     .dash-tombol { font-size: 12px; font-weight: 600; text-decoration: none; background: #fff; border: 1px solid #94a3b8; color: #334155; border-radius: 6px; padding: 6px 14px; white-space: nowrap; }
     .dash-tombol.hijau { border-color: #5b9a8b; color: #1f6f5c; }
 
-    .dash-baris { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 13.5px; color: #334155; }
-    .dash-baris strong { color: #0f172a; }
+    .dash-baris { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6.5px 8px; margin: 0 -8px; border-radius: 6px; font-size: 13px; color: #334155; text-decoration: none; transition: background 0.15s ease, color 0.15s ease; }
+    .dash-baris:hover { background: #f1f5f9; color: #1a4f91; }
+    .dash-baris strong { color: #0f172a; font-weight: 700; }
     .dash-total { display: flex; justify-content: space-between; align-items: center; background: #eef2f7; border-radius: 8px; padding: 10px 12px; margin-top: 8px; font-size: 13.5px; font-weight: 700; color: #0f172a; }
     .dash-tautan { font-size: 12.5px; font-weight: 600; color: #1a4f91; text-decoration: none; }
 
@@ -179,11 +180,17 @@
     <section class="dash-panel">
         <h2>Ringkasan Pengajuan Menunggu</h2>
         @foreach($pengajuan['rincian'] as $label => $jumlah)
-            <div class="dash-baris"><span>{{ $label }}:</span><strong>{{ $jumlah }}</strong></div>
+            @php
+                $kodeJenisBaris = $pengajuan['jenis_per_label'][$label] ?? 'perpindahan';
+            @endphp
+            <a class="dash-baris" href="{{ $urlPengajuan }}?jenis={{ $kodeJenisBaris }}">
+                <span>{{ $label }}:</span>
+                <strong>{{ $jumlah }}</strong>
+            </a>
         @endforeach
         <div class="dash-total">
             <span>Total Menunggu: {{ $pengajuan['total_menunggu'] }}</span>
-            <a class="dash-tautan" href="{{ $urlPengajuan }}">Lihat Semua</a>
+            <a class="dash-tautan" href="{{ $urlPengajuan }}?jenis=semua">Lihat Semua</a>
         </div>
     </section>
 </div>

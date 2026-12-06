@@ -17,6 +17,7 @@ class AdminKategoriController extends Controller
 {
     public function index(Request $request)
     {
+        \App\Models\Kategori::selaraskanKategoriMurni();
         $kategoris = AdminKategori::all();
         $itemsQuery = AdminItem::with('kategori');
 

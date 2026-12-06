@@ -45,19 +45,11 @@ class AsetImport
     private const WAJIB = ['nama', 'harga', 'unit', 'tgl', 'ruangan', 'baik', 'ringan', 'sedang', 'berat'];
 
     private const BATAS_KOLOM = 30;
-    private const KATEGORI_PER_HURUF = [
-        'A' => 'Tanah dan Bangunan',
-        'B' => 'Furniture',
-        'C' => 'Elektronik',
-        'D' => 'Kendaraan Operasional',
-        'E' => 'Alat Rumah Tangga',
-        'F' => 'Alat Logistik',
-        'G' => 'Dekorasi',
-        'H' => 'Alat Kantor',
-    ];
+    private const KATEGORI_PER_HURUF = Kategori::KATEGORI_MURNI;
 
     private const KOREKSI_CABANG = [
         'labohan bajo' => 'Labuan Bajo',
+        'dmk labohan bajo' => 'DMK Labuan Bajo',
     ];
 
     private array $cabangCache = [];
@@ -146,7 +138,7 @@ class AsetImport
             ['2. Khusus Excel (.xlsx/.xls), jika ingin memisah per tab/sheet, beri nama sheet berawalan "Inventaris", misal: "Inventaris DMK (Juanda)".'],
             ['3. Kolom wajib: Kode Aset, Nama Aset, Cabang (jika nama sheet tidak memakai tanda kurung), Harga Beli, Unit, Tgl Pengadaan, Ruangan, serta kolom status (Baik / Ringan / Sedang / Berat).'],
             ['4. Format Kode Aset diawali huruf kategori + titik + nomor urut (contoh: C.01 atau C.01/20261116/1).'],
-            ['5. Pemetaan huruf kategori otomatis: A=Tanah dan Bangunan, B=Furniture, C=Elektronik, D=Kendaraan Operasional, E=Alat Rumah Tangga, F=Alat Logistik, G=Dekorasi, H=Alat Kantor. Huruf lain mengambil dari kolom "Kategori".'],
+            ['5. Kategori resmi Data Aset (5 kategori murni): A=Tanah dan Bangunan, B=Furniture, C=Elektronik, D=Kendaraan Operasional, F=Alat Logistik (otomatis menyesuaikan kolom "Kategori" pada file).'],
             ['6. Isi huruf "V" atau angka "1" pada salah satu kolom status (Baik, Ringan, Sedang, atau Berat).'],
             ['7. Format Tgl Pengadaan: YYYY-MM-DD (contoh: 2026-11-16) atau tanggal Excel standar.'],
             ['8. Hapus atau timpa 2 baris contoh pada sheet "Inventaris DMK" sebelum mengunggah data asli (sheet panduan ini otomatis diabaikan sistem).'],
@@ -171,15 +163,23 @@ class AsetImport
 
         if ($isCsv) {
             $reader = IOFactory::createReader('Csv');
+            $reader->setReadEmptyCells(false);
             if ($reader instanceof Csv) {
                 $reader->setInputEncoding(Csv::GUESS_ENCODING);
+                $isiCsv = @file_get_contents($path);
+                if ($isiCsv === false) {
+                    throw new \RuntimeException('File CSV tidak dapat dibaca.');
+                }
+                $spreadsheet = $reader->loadSpreadsheetFromString($isiCsv);
+            } else {
+                $spreadsheet = $reader->load($path);
             }
         } else {
             $reader = IOFactory::createReader($ext === 'xls' ? 'Xls' : 'Xlsx');
+            // [KUIZ-IMPORT] Optimasi memori: lewati sel kosong agar proses parsing lebih cepat
+            $reader->setReadEmptyCells(false);
+            $spreadsheet = $reader->load($path);
         }
-        // [KUIZ-IMPORT] Optimasi memori: lewati sel kosong agar proses parsing lebih cepat
-        $reader->setReadEmptyCells(false);
-        $spreadsheet = $reader->load($path);
 
         $cabangDariNamaFile = $isCsv && $namaFileAsli !== null
             ? $this->namaCabangDariSheet(pathinfo($namaFileAsli, PATHINFO_FILENAME))
@@ -209,6 +209,8 @@ class AsetImport
         $this->contohDuplikat = [];
 
         DB::transaction(function () use ($spreadsheet, $isCsv, $cabangDariNamaFile, &$ringkasan) {
+            Kategori::selaraskanKategoriMurni();
+
             $semua = [];
             foreach ($spreadsheet->getAllSheets() as $sheet) {
                 // [KUIZ-IMPORT] Khusus Excel multi-sheet: hanya proses sheet yang judulnya diawali kata "Inventaris" (sheet Panduan otomatis dilewati)
@@ -253,7 +255,9 @@ class AsetImport
     {
         $hasil = [];
         $peta  = $this->petaKolom($sheet);
-        $cabangSheet   = $isCsv ? $cabangDariNamaFile : $this->namaCabangDariSheet($sheet->getTitle());
+        $cabangSheet   = $isCsv
+            ? ($cabangDariNamaFile ?? $this->namaCabangDariKopSheet($sheet))
+            : ($this->namaCabangDariSheet($sheet->getTitle()) ?? $this->namaCabangDariKopSheet($sheet));
         $barisTerakhir = $sheet->getHighestDataRow();
 
         for ($baris = $peta['_header'] + 1; $baris <= $barisTerakhir; $baris++) {
@@ -394,13 +398,9 @@ class AsetImport
         $cabang = $this->ambilCabang($b['nama_cabang']);
         $ringkasan[$cabang->nama_cabang] = ($ringkasan[$cabang->nama_cabang] ?? 0) + 1;
 
-        $namaKategori = self::KATEGORI_PER_HURUF[$kode['huruf']]
-            ?? $this->namaKategoriValid($r['kategori'] ?? null)
-            ?? ('Kategori ' . $kode['huruf']);
-
-        $kategori = Kategori::firstOrCreate(
-            ['kode_kategori' => $kode['huruf']],
-            ['nama_kategori' => $namaKategori]
+        $kategori = Kategori::ambilAtauBuatKategoriMurni(
+            $this->rapikanSpasi($r['kategori'] ?? null),
+            $kode['huruf']
         );
 
         $item = Item::firstOrCreate(
@@ -412,6 +412,9 @@ class AsetImport
                 'warna_seri'  => '#10b981',
             ]
         );
+        if ((int) $item->kategori_id !== (int) $kategori->id) {
+            $item->update(['kategori_id' => $kategori->id]);
+        }
 
         $statusAset = $this->resolveStatusAset($r);
 
@@ -632,6 +635,27 @@ class AsetImport
         }
 
         return $this->rapikanNamaCabang($m[1]);
+    }
+
+    private function namaCabangDariKopSheet(Worksheet $sheet): ?string
+    {
+        for ($b = 1; $b <= 6; $b++) {
+            for ($k = 0; $k < self::BATAS_KOLOM; $k++) {
+                $label = strtoupper($this->rapikanSpasi($this->nilaiSel($sheet, $k, $b)));
+                if (in_array($label, ['KANTOR PUSAT', 'KANTOR CABANG'], true)) {
+                    for ($offset = 1; $offset <= 4; $offset++) {
+                        $val = ltrim($this->rapikanSpasi($this->nilaiSel($sheet, $k + $offset, $b)), ': ');
+                        $val = trim((string) preg_replace('/^DMK\s+/i', '', $val));
+                        $bersih = $this->rapikanNamaCabang($val);
+                        if ($bersih !== null) {
+                            return $bersih;
+                        }
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     private function rapikanNamaCabang($teks): ?string
