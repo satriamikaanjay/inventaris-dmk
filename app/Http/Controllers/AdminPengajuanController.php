@@ -1114,6 +1114,184 @@ class AdminPengajuanController extends Controller
             ? (int) $request->input('user_id')
             : null;
 
+        // Dukungan multi-item sekaligus untuk Pengajuan Data Stok (permintaan / lainnya_stok)
+        $rawItemsApi = $request->input('items');
+        if (is_string($rawItemsApi) && trim($rawItemsApi) !== '') {
+            $decodedItems = json_decode($rawItemsApi, true);
+            if (is_array($decodedItems)) {
+                $rawItemsApi = $decodedItems;
+            }
+        }
+        if (in_array($jenis, ['permintaan', 'lainnya_stok'], true) && is_array($rawItemsApi) && count($rawItemsApi) > 0) {
+            $batchSiap = [];
+            $totalDimintaPerStok = [];
+
+            foreach (array_values($rawItemsApi) as $idxItem => $itemRow) {
+                if (! is_array($itemRow)) {
+                    continue;
+                }
+                $itemStokId = $itemRow['data_stok_id'] ?? ($itemRow['stok_id'] ?? null);
+                $itemNama = trim((string) ($itemRow['nama_barang'] ?? ($itemRow['nama_aset'] ?? '')));
+                $itemJumlah = max(1, (int) ($itemRow['unit_jumlah'] ?? ($itemRow['jumlah'] ?? 1)));
+                $itemSatuan = trim((string) ($itemRow['satuan'] ?? ''));
+                $itemKet = trim((string) ($itemRow['keterangan'] ?? ''));
+
+                $itemStokObj = null;
+                if (Schema::hasTable('data_stoks')) {
+                    if (! empty($itemStokId)) {
+                        $itemStokObj = DataStok::find((int) $itemStokId);
+                    } elseif ($itemNama !== '' && $itemNama !== '-') {
+                        $itemStokObj = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [mb_strtolower($itemNama)])->first();
+                    }
+                }
+                if ($itemNama === '' && $itemStokObj) {
+                    $itemNama = (string) $itemStokObj->nama_barang;
+                }
+                if ($itemNama === '') {
+                    return response()->json([
+                        'status' => 'error',
+                        'success' => false,
+                        'message' => 'Nama barang pada item ke-'.($idxItem + 1).' wajib diisi.',
+                    ], 422);
+                }
+                if ($itemSatuan === '' && $itemStokObj) {
+                    $itemSatuan = (string) ($itemStokObj->satuan ?: '-');
+                }
+                if ($itemSatuan === '') {
+                    $itemSatuan = '-';
+                }
+
+                if ($jenis === 'permintaan' && $itemStokObj) {
+                    $sid = (int) $itemStokObj->id;
+                    $totalDimintaPerStok[$sid] = ($totalDimintaPerStok[$sid] ?? 0) + $itemJumlah;
+                    $stokTersedia = max(0, (int) $itemStokObj->jumlah);
+                    $satLabelStok = trim((string) ($itemStokObj->satuan ?: 'Unit')) ?: 'Unit';
+                    if ($stokTersedia <= 0) {
+                        return response()->json([
+                            'status' => 'error',
+                            'success' => false,
+                            'message' => "Stok barang \"{$itemStokObj->nama_barang}\" saat ini habis (0 {$satLabelStok}), tidak dapat mengajukan permintaan.",
+                        ], 422);
+                    }
+                    if ($totalDimintaPerStok[$sid] > $stokTersedia) {
+                        return response()->json([
+                            'status' => 'error',
+                            'success' => false,
+                            'message' => "Total jumlah \"{$itemStokObj->nama_barang}\" yang diminta ({$totalDimintaPerStok[$sid]} {$satLabelStok}) melebihi stok tersedia ({$stokTersedia} {$satLabelStok}).",
+                        ], 422);
+                    }
+                }
+
+                $itemNilai = max(0, (float) preg_replace('/[^0-9.]/', '', (string) ($itemRow['nilai_estimasi'] ?? 0)));
+                if ($itemNilai <= 0 && $itemStokObj) {
+                    $itemNilai = (float) $itemStokObj->harga * $itemJumlah;
+                }
+
+                $batchSiap[] = [
+                    'stok_obj' => $itemStokObj,
+                    'nama_aset' => $itemNama,
+                    'unit_jumlah' => $itemJumlah,
+                    'satuan' => $itemSatuan,
+                    'nilai_estimasi' => $itemNilai,
+                    'keterangan' => $itemKet,
+                ];
+            }
+
+            if (empty($batchSiap)) {
+                return response()->json([
+                    'status' => 'error',
+                    'success' => false,
+                    'message' => 'Minimal 1 item barang stok wajib dikirim.',
+                ], 422);
+            }
+
+            $ketUmum = trim((string) $request->input('keterangan', '-')) ?: '-';
+            $prefixNomor = self::PREFIX_NOMOR[$jenis] ?? 'PRM';
+            $tglPengajuanApi = $request->filled('tanggal_pengajuan') ? $request->input('tanggal_pengajuan') : date('Y-m-d');
+
+            $createdRows = DB::transaction(function () use (
+                $batchSiap,
+                $prefixNomor,
+                $jenis,
+                $userIdVal,
+                $pemohonNama,
+                $cabangAsal,
+                $ruanganAsal,
+                $cabangTujuanObj,
+                $cabangTujuanNama,
+                $ruanganTujuan,
+                $tglPengajuanApi,
+                $ketUmum,
+                $savedFileName,
+                $originalFileName,
+                $request
+            ) {
+                $urutanBatch = Schema::hasTable('pengajuan_asets') ? ((int) DB::table('pengajuan_asets')->max('id')) : 0;
+                $hasil = [];
+
+                foreach ($batchSiap as $entry) {
+                    $urutanBatch++;
+                    $noItem = sprintf('%s-%s-%04d', $prefixNomor, date('Ymd'), $urutanBatch);
+                    /** @var DataStok|null $sObj */
+                    $sObj = $entry['stok_obj'];
+                    $ketBaris = $entry['keterangan'] !== ''
+                        ? ($ketUmum !== '-' ? ($entry['keterangan'].' — '.$ketUmum) : $entry['keterangan'])
+                        : $ketUmum;
+
+                    $rowInsert = [
+                        'nomor_pengajuan' => $noItem,
+                        'jenis' => $jenis,
+                        'user_id' => $userIdVal,
+                        'aset_id' => null,
+                        'data_stok_id' => $sObj ? $sObj->id : null,
+                        'kode_aset' => $sObj ? ('STK-'.str_pad((string) $sObj->id, 3, '0', STR_PAD_LEFT)) : 'STK-UMUM',
+                        'nama_aset' => $entry['nama_aset'],
+                        'kategori_nama' => 'Data Stok',
+                        'unit_jumlah' => $entry['unit_jumlah'],
+                        'satuan' => $entry['satuan'],
+                        'pemohon' => $pemohonNama,
+                        'divisi' => trim((string) $request->input('divisi', '-')) ?: '-',
+                        'cabang_asal' => $cabangAsal !== '' ? $cabangAsal : '-',
+                        'ruangan_asal' => $ruanganAsal,
+                        'cabang_tujuan_id' => $cabangTujuanObj ? $cabangTujuanObj->id : null,
+                        'cabang_tujuan' => $cabangTujuanNama !== '' ? $cabangTujuanNama : '-',
+                        'ruangan_tujuan' => $ruanganTujuan,
+                        'penanggung_jawab_baru' => trim((string) $request->input('penanggung_jawab_baru', '-')) ?: '-',
+                        'tanggal_pengajuan' => $tglPengajuanApi,
+                        'tanggal_selesai' => $request->filled('tanggal_selesai') ? $request->input('tanggal_selesai') : null,
+                        'metode_peleburan' => '-',
+                        'nilai_estimasi' => $entry['nilai_estimasi'],
+                        'no_berita_acara' => trim((string) $request->input('no_berita_acara', '-')) ?: '-',
+                        'teknisi' => '-',
+                        'prioritas' => trim((string) $request->input('prioritas', 'Normal')) ?: 'Normal',
+                        'keterangan' => $ketBaris,
+                        'lampiran' => $savedFileName,
+                        'lampiran_nama' => $originalFileName,
+                        'catatan_admin' => null,
+                        'sumber' => 'User Mobile',
+                        'status' => 'Menunggu',
+                        'stok_sudah_dipotong' => false,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ];
+
+                    $idNew = DB::table('pengajuan_asets')->insertGetId($rowInsert);
+                    $hasil[] = $this->mapRowForMobile((object) array_merge(['id' => $idNew], $rowInsert));
+                }
+
+                return $hasil;
+            });
+
+            return response()->json([
+                'status' => 'success',
+                'success' => true,
+                'total_item' => count($createdRows),
+                'message' => count($createdRows).' item '.(self::LABEL_JENIS[$jenis] ?? 'Pengajuan Data Stok').' berhasil dikirim.',
+                'data' => $createdRows[0],
+                'items' => $createdRows,
+            ], 201);
+        }
+
         $unitJumlah = max(1, (int) $request->input('unit_jumlah', $request->input('jumlah', 1)));
         if ($jenis === 'permintaan' && $stokObj) {
             $stokTersedia = max(0, (int) $stokObj->jumlah);

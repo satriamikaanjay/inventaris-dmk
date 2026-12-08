@@ -483,33 +483,21 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="sel_minta_stok_master">Pilih dari Daftar Data Stok <span style="color: #64748b; font-weight: 500;">(Opsional, isi otomatis satuan)</span></label>
-                        <select id="sel_minta_stok_master" name="data_stok_id" onchange="pilihMasterStokPermintaan()">
-                            <option value="">-- Ketik Manual / Pilih Barang Data Stok --</option>
-                            @foreach($daftarStokMaster as $stItem)
-                                <option value="{{ $stItem->id }}" data-nama="{{ $stItem->nama_barang }}" data-satuan="{{ $stItem->satuan }}" data-stok="{{ (int) $stItem->jumlah }}">
-                                    {{ $stItem->nama_barang }} (Sisa: {{ number_format((int) $stItem->jumlah, 0, ',', '.') }} {{ $stItem->satuan !== '-' ? $stItem->satuan : '' }})
-                                </option>
-                            @endforeach
-                        </select>
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                            <label style="margin:0;">Daftar Barang Stok yang Diminta <span style="color: #dc2626;">*</span> <span style="color:#64748b;font-weight:500;">(Bisa lebih dari 1 item sekaligus)</span></label>
+                            <button type="button" class="btn btn-primary btn-sm" onclick="tambahBarisItemPermintaanStok()">+ Tambah Item</button>
+                        </div>
+                        <div id="daftar-item-permintaan-stok" style="display:flex;flex-direction:column;gap:10px;"></div>
                     </div>
 
-                    <div class="form-grid-2">
-                        <div class="form-group">
-                            <label for="inp_minta_nama_barang">Barang yang Diminta <span style="color: #dc2626;">*</span></label>
-                            <input type="text" id="inp_minta_nama_barang" name="nama_barang" required maxlength="255" placeholder="Contoh: Lakban Dmk, Kertas A4">
-                        </div>
-                        <div class="form-grid-2">
-                            <div class="form-group">
-                                <label for="inp_minta_jumlah">Jumlah <span style="color: #dc2626;">*</span></label>
-                                <input type="number" id="inp_minta_jumlah" name="unit_jumlah" required min="1" step="1" value="1">
-                            </div>
-                            <div class="form-group">
-                                <label for="inp_minta_satuan">Satuan</label>
-                                <input type="text" id="inp_minta_satuan" name="satuan" maxlength="50" placeholder="roll, rim, ikat...">
-                            </div>
-                        </div>
-                    </div>
+                    <template id="tpl-opsi-master-stok-permintaan">
+                        <option value="">-- Ketik Manual / Pilih Barang Data Stok --</option>
+                        @foreach($daftarStokMaster as $stItem)
+                            <option value="{{ $stItem->id }}" data-nama="{{ $stItem->nama_barang }}" data-satuan="{{ $stItem->satuan }}" data-stok="{{ (int) $stItem->jumlah }}">
+                                {{ $stItem->nama_barang }} (Sisa: {{ number_format((int) $stItem->jumlah, 0, ',', '.') }} {{ $stItem->satuan !== '-' ? $stItem->satuan : '' }})
+                            </option>
+                        @endforeach
+                    </template>
 
                     <div class="form-grid-2">
                         <div class="form-group">
@@ -592,10 +580,85 @@
                 return plainMatch && plainMatch[1] ? plainMatch[1] : '';
             }
 
+            let counterBarisItemStok = 0;
+
+            function segarkanTombolHapusBarisItem() {
+                const container = document.getElementById('daftar-item-permintaan-stok');
+                if (!container) return;
+                const rows = container.querySelectorAll('.row-item-permintaan');
+                rows.forEach(function (row, idx) {
+                    const lbl = row.querySelector('.lbl-nomor-item-stok');
+                    if (lbl) lbl.textContent = 'Item #' + (idx + 1);
+                    const btnDel = row.querySelector('.btn-hapus-item-stok');
+                    if (btnDel) btnDel.style.display = rows.length > 1 ? 'inline-flex' : 'none';
+                });
+            }
+
+            window.tambahBarisItemPermintaanStok = function () {
+                const container = document.getElementById('daftar-item-permintaan-stok');
+                const tpl = document.getElementById('tpl-opsi-master-stok-permintaan');
+                if (!container) return;
+                const idx = counterBarisItemStok++;
+                const opsiHtml = tpl ? tpl.innerHTML : '<option value="">-- Pilih Barang --</option>';
+
+                const row = document.createElement('div');
+                row.className = 'row-item-permintaan';
+                row.style.cssText = 'border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;background:#f8fafc;display:flex;flex-direction:column;gap:8px;';
+                row.innerHTML =
+                    '\x3cdiv style="display:flex;align-items:center;justify-content:space-between;gap:8px;"\x3e' +
+                        '\x3cspan class="lbl-nomor-item-stok" style="font-size:11.5px;font-weight:800;color:#1a4f91;"\x3eItem #1\x3c/span\x3e' +
+                        '\x3cbutton type="button" class="btn-hapus-item-stok" onclick="hapusBarisItemPermintaanStok(this)" style="border:1px solid #fecaca;background:#fee2e2;color:#b91c1c;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;cursor:pointer;"\x3eHapus\x3c/button\x3e' +
+                    '\x3c/div\x3e' +
+                    '\x3cdiv class="form-group" style="margin:0;"\x3e' +
+                        '\x3cselect name="items[' + idx + '][data_stok_id]" class="sel-item-master-stok" onchange="pilihMasterStokBaris(this)"\x3e' + opsiHtml + '\x3c/select\x3e' +
+                    '\x3c/div\x3e' +
+                    '\x3cdiv class="form-grid-2"\x3e' +
+                        '\x3cdiv class="form-group" style="margin:0;"\x3e' +
+                            '\x3cinput type="text" name="items[' + idx + '][nama_barang]" class="inp-item-nama-stok" required maxlength="255" placeholder="Nama barang (mis. Lakban Dmk)"\x3e' +
+                        '\x3c/div\x3e' +
+                        '\x3cdiv class="form-grid-2"\x3e' +
+                            '\x3cdiv class="form-group" style="margin:0;"\x3e' +
+                                '\x3cinput type="number" name="items[' + idx + '][unit_jumlah]" class="inp-item-jumlah-stok" required min="1" step="1" value="1" placeholder="Jumlah"\x3e' +
+                            '\x3c/div\x3e' +
+                            '\x3cdiv class="form-group" style="margin:0;"\x3e' +
+                                '\x3cinput type="text" name="items[' + idx + '][satuan]" class="inp-item-satuan-stok" maxlength="50" placeholder="Satuan"\x3e' +
+                            '\x3c/div\x3e' +
+                        '\x3c/div\x3e' +
+                    '\x3c/div\x3e';
+
+                container.appendChild(row);
+                segarkanTombolHapusBarisItem();
+            };
+
+            window.hapusBarisItemPermintaanStok = function (btnEl) {
+                const row = btnEl ? btnEl.closest('.row-item-permintaan') : null;
+                if (row) row.remove();
+                segarkanTombolHapusBarisItem();
+            };
+
+            window.pilihMasterStokBaris = function (selEl) {
+                if (!selEl) return;
+                const row = selEl.closest('.row-item-permintaan');
+                if (!row) return;
+                const opt = selEl.options[selEl.selectedIndex];
+                const namaInp = row.querySelector('.inp-item-nama-stok');
+                const satuanInp = row.querySelector('.inp-item-satuan-stok');
+                if (opt && opt.value) {
+                    if (namaInp) namaInp.value = opt.getAttribute('data-nama') || '';
+                    if (satuanInp) satuanInp.value = opt.getAttribute('data-satuan') || '';
+                }
+            };
+
             window.openModalTambahPermintaanStok = function () {
                 const modal = document.getElementById('modalTambahPermintaanStok');
                 const form = document.getElementById('form-tambah-permintaan-stok');
                 if (form) form.reset();
+                const container = document.getElementById('daftar-item-permintaan-stok');
+                if (container) {
+                    container.innerHTML = '';
+                    counterBarisItemStok = 0;
+                    window.tambahBarisItemPermintaanStok();
+                }
                 const tglEl = document.getElementById('inp_minta_tanggal');
                 if (tglEl && !tglEl.value) {
                     const skrg = new Date();
@@ -609,18 +672,6 @@
             window.closeModalTambahPermintaanStok = function () {
                 const modal = document.getElementById('modalTambahPermintaanStok');
                 if (modal) modal.classList.remove('show');
-            };
-
-            window.pilihMasterStokPermintaan = function () {
-                const sel = document.getElementById('sel_minta_stok_master');
-                if (!sel) return;
-                const opt = sel.options[sel.selectedIndex];
-                const namaInp = document.getElementById('inp_minta_nama_barang');
-                const satuanInp = document.getElementById('inp_minta_satuan');
-                if (opt && opt.value) {
-                    if (namaInp) namaInp.value = opt.getAttribute('data-nama') || '';
-                    if (satuanInp) satuanInp.value = opt.getAttribute('data-satuan') || '';
-                }
             };
 
             function formatRupiahStok(nilai) {

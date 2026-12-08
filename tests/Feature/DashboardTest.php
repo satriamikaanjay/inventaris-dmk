@@ -182,10 +182,12 @@ class DashboardTest extends TestCase
         $master = $this->buatPengguna('master_admin');
         $this->actingAs($master)
             ->postJson(route('pembayaran_sewa_bangunan.simpan', ['asetId' => $asetBangunan->aset_id]), [
+                'jenis_sewa' => 'Kontrak',
                 'kontrak_tahunan_terakhir' => '2025-12-20',
             ])
             ->assertOk()
             ->assertJsonPath('success', true)
+            ->assertJsonPath('item.jenis_sewa', 'Kontrak')
             ->assertJsonPath('item.kontrak_tahunan_selanjutnya', '2026-12-20');
 
         DataStok::create(['urutan' => 1, 'nama_barang' => 'Lakban Dmk', 'jumlah' => 54, 'satuan' => 'Roll']);
@@ -194,11 +196,46 @@ class DashboardTest extends TestCase
 
         $this->actingAs($master)->get('/masteradmin')
             ->assertOk()
+            ->assertSee('Total Aset')
+            ->assertDontSee('Total Aset Fisik')
+            ->assertSee('Menunggu ACC')
+            ->assertSee('Pengajuan Masuk Hari Ini')
             ->assertViewHas('totalSewaBangunanJatuhTempo', 1)
-            ->assertSee('Sewa Kontrak 1 Thn Jatuh Tempo')
+            ->assertSee('Sewa Bangunan')
             ->assertSee('Lakban Dmk (Sisa 54 Roll)')
             ->assertSee('Lakban Merah (Sisa 72 Roll)')
             ->assertDontSee('Lakban Biru');
+
+        // Ubah status bangunan ke Milik Pribadi -> tidak lagi masuk daftar jatuh tempo
+        $this->actingAs($master)
+            ->postJson(route('pembayaran_sewa_bangunan.simpan', ['asetId' => $asetBangunan->aset_id]), [
+                'jenis_sewa' => 'Milik Pribadi',
+            ])
+            ->assertOk()
+            ->assertJsonPath('item.jenis_sewa', 'Milik Pribadi');
+
+        $this->actingAs($master)->get('/masteradmin')
+            ->assertOk()
+            ->assertViewHas('totalSewaBangunanJatuhTempo', 0);
+
+        // Pengajuan Data Stok multi-item sekaligus (Web)
+        $stok1 = DataStok::where('nama_barang', 'Lakban Dmk')->first();
+        $stok2 = DataStok::where('nama_barang', 'Lakban Merah')->first();
+        $this->actingAs($master)
+            ->post(route('laporan_data_stok.store'), [
+                'pemohon' => 'Budi',
+                'cabang' => 'Perak',
+                'tanggal_pengajuan' => '2026-12-08',
+                'status' => 'Disetujui',
+                'items' => [
+                    ['data_stok_id' => $stok1->id, 'nama_barang' => 'Lakban Dmk', 'unit_jumlah' => 4, 'satuan' => 'Roll'],
+                    ['data_stok_id' => $stok2->id, 'nama_barang' => 'Lakban Merah', 'unit_jumlah' => 2, 'satuan' => 'Roll'],
+                ],
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(50, (int) $stok1->fresh()->jumlah);
+        $this->assertSame(70, (int) $stok2->fresh()->jumlah);
     }
 
     public function test_dashboard_kosong_tetap_tampil_dan_halaman_pengajuan_memuat_paginasi(): void

@@ -917,7 +917,7 @@
            data-init-hide="{{ empty($permissionsUserSaatIni['pembayaran_sewa_bangunan']['view']) ? '1' : '0' }}"
            class="menu-item {{ $modulHalamanAktif === 'pembayaran_sewa_bangunan' ? 'active' : '' }}">
             <svg viewBox="0 0 24 24"><path d="M4 21V7l8-4 8 4v14h-6v-5h-4v5H4zm4-11v2h2v-2H8zm6 0v2h2v-2h-2zm-6 4v2h2v-2H8zm6 0v2h2v-2h-2z"/></svg>
-            <span>Pembayaran Sewa Kontrak Tanah dan Bangunan</span>
+            <span>Pembayaran Sewa Bangunan</span>
         </a>
 
         <div class="menu-section-title" data-section-group="master">MASTER DATA</div>

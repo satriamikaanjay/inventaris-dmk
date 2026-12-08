@@ -140,7 +140,7 @@
 
 <div class="dash-kpi-grid">
     <a class="dash-kpi" href="{{ $urlAset }}{{ $cabangAktif ? '?filter_cabang='.$cabangAktif->id : '' }}" style="--aksen: #3b6ea5; --angka: #1a3157;">
-        <div class="dash-kpi-judul">Total Aset Fisik</div>
+        <div class="dash-kpi-judul">Total Aset</div>
         <div class="dash-kpi-nilai" data-kpi="aset">{{ $totalAset }}</div>
         <div class="dash-kpi-ket">{{ $totalAset }} Aset Terkelola</div>
     </a>
@@ -155,9 +155,9 @@
         <div class="dash-kpi-ket">{{ $totalKendaraanJatuhTempo }} Kendaraan • {{ $totalSewaJatuhTempo }} Sewa Bangunan</div>
     </a>
     <a class="dash-kpi" href="{{ $urlPengajuan }}" style="--aksen: #3d4f7c; --angka: #1a3157;">
-        <div class="dash-kpi-judul">Pengajuan Masuk Hari Ini</div>
-        <div class="dash-kpi-nilai" data-kpi="pengajuan-hari-ini">{{ $pengajuan['hari_ini'] }}</div>
-        <div class="dash-kpi-ket">{{ $pengajuan['total_menunggu'] }} Menunggu ACC</div>
+        <div class="dash-kpi-judul">Menunggu ACC</div>
+        <div class="dash-kpi-nilai" data-kpi="pengajuan-menunggu">{{ $pengajuan['total_menunggu'] }}</div>
+        <div class="dash-kpi-ket" data-kpi="pengajuan-hari-ini">{{ $pengajuan['hari_ini'] }} Pengajuan Masuk Hari Ini</div>
     </a>
 </div>
 

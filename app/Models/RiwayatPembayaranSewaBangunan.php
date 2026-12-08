@@ -14,6 +14,7 @@ class RiwayatPembayaranSewaBangunan extends Model
         'nama_aset',
         'merk',
         'cabang_nama',
+        'jenis_sewa',
         'kontrak_tahunan_terakhir',
         'kontrak_tahunan_selanjutnya',
         'ringkasan_perubahan',

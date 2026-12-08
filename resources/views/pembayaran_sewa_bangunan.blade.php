@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Pembayaran Sewa Kontrak Tanah dan Bangunan - Sistem {{ $isMasterAdmin ? 'Master Admin' : 'Admin' }}</title>
+    <title>Pembayaran Sewa Bangunan - Sistem {{ $isMasterAdmin ? 'Master Admin' : 'Admin' }}</title>
     <link rel="icon" type="image/png" href="{{ asset('dmklogo.png') }}">
     <style>
         :root {
@@ -121,15 +121,15 @@
 
     <header class="psb-navbar" id="psb-fixed-navbar">
         <div class="psb-brand">
-            <h1 class="psb-title">Pembayaran Sewa Kontrak Tanah dan Bangunan</h1>
+            <h1 class="psb-title">Pembayaran Sewa Bangunan</h1>
             <div class="live-pill">
                 <span class="live-dot"></span>
                 <span>Real-Time</span>
             </div>
         </div>
-        <nav class="subnav-tabs" aria-label="Menu Halaman Pembayaran Sewa Kontrak Tanah dan Bangunan">
+        <nav class="subnav-tabs" aria-label="Menu Halaman Pembayaran Sewa Bangunan">
             <button type="button" class="btn-subtab active" data-subtab="jadwal" onclick="bukaSubTabSewa('jadwal')">
-                <span>Jadwal Kontrak (1 Tahun)</span>
+                <span>Sewa Bangunan</span>
                 <span class="subtab-badge" id="badge-sewa-jadwal">0</span>
             </button>
             <button type="button" class="btn-subtab" data-subtab="riwayat" onclick="bukaSubTabSewa('riwayat')">
@@ -145,7 +145,7 @@
 
     <main>
         <div class="main-header">
-            <p>Kelola jadwal <strong>Sewa Kontrak 1 Tahun</strong> (+1 tahun) yang diambil otomatis dari aset <strong>Bangunan / Tanah dan Bangunan</strong> di Data Aset. Saat <strong>Pembayaran Terakhir</strong> diisi, tanggal <strong>Pembayaran Selanjutnya</strong> otomatis terhitung 1 tahun berikutnya (tetap dapat disesuaikan manual) dan otomatis tampil pada pengingat tugas operasional di <strong>Dashboard</strong>.</p>
+            <p>Kelola status <strong>Sewa Bangunan</strong> dengan pilihan <strong>Milik Pribadi</strong>, <strong>Kontrak</strong>, atau <strong>Rekonsiliasi</strong> yang diambil otomatis dari aset Bangunan di Data Aset. Untuk status Kontrak / Rekonsiliasi, tanggal <strong>Pembayaran Selanjutnya</strong> otomatis terhitung +1 tahun dari <strong>Pembayaran Terakhir</strong> (tetap dapat diedit manual) dan muncul di pengingat tugas operasional <strong>Dashboard</strong>.</p>
         </div>
 
         <div id="toast-pembayaran-sewa" class="alert-toast" style="display: none;">
@@ -160,9 +160,9 @@
                 <span class="kpi-sub">Diambil dari Data Aset</span>
             </div>
             <div class="kpi-card" style="border-left: 4px solid #10b981;">
-                <span class="kpi-label">Sudah Terjadwal</span>
+                <span class="kpi-label">Sudah Terdata</span>
                 <span class="kpi-value" id="kpi-sewa-terisi" style="color: #059669;">0</span>
-                <span class="kpi-sub">Jadwal kontrak 1 tahun terisi</span>
+                <span class="kpi-sub">Status / jadwal sewa bangunan terisi</span>
             </div>
             <div class="kpi-card" style="border-left: 4px solid #f59e0b;">
                 <span class="kpi-label">Mendekati Jatuh Tempo</span>
@@ -205,8 +205,8 @@
             <section class="section-card">
                 <div class="section-head">
                     <div>
-                        <h2>Riwayat Penyimpanan Sewa Kontrak Tanah dan Bangunan</h2>
-                        <p>Catatan perubahan jadwal pembayaran sewa kontrak tahunan yang disimpan oleh Admin atau Master Admin.</p>
+                        <h2>Riwayat Penyimpanan Pembayaran Sewa Bangunan</h2>
+                        <p>Catatan perubahan status (Milik Pribadi / Kontrak / Rekonsiliasi) dan jadwal pembayaran sewa bangunan yang disimpan oleh Admin atau Master Admin.</p>
                     </div>
                 </div>
                 <div class="toolbar-card" style="padding: 10px 12px;">
@@ -228,7 +228,7 @@
                             <tr>
                                 <th>WAKTU SIMPAN</th>
                                 <th>KODE &amp; NAMA ASET BANGUNAN</th>
-                                <th>SEWA KONTRAK 1 TAHUN</th>
+                                <th>SEWA BANGUNAN</th>
                                 <th>DISIMPAN OLEH</th>
                             </tr>
                         </thead>
@@ -242,8 +242,8 @@
             <section class="section-card">
                 <div class="section-head">
                     <div>
-                        <h2>Laporan Pembayaran Sewa Kontrak Tanah dan Bangunan</h2>
-                        <p>Rekapitulasi jadwal kontrak tahunan seluruh aset bangunan beserta ekspor Excel (.xlsx) dan PDF.</p>
+                        <h2>Laporan Pembayaran Sewa Bangunan</h2>
+                        <p>Rekapitulasi status (Milik Pribadi, Kontrak, Rekonsiliasi) dan jadwal pembayaran sewa bangunan beserta ekspor Excel (.xlsx) dan PDF.</p>
                     </div>
                     <div id="wrap-tombol-ekspor-sewa-bangunan" class="filter-group" style="{{ $bolehEkspor ? '' : 'display:none;' }}">
                         <a id="link-export-excel-sewa-bangunan" href="{{ $exportExcelUrl }}" data-no-loader="1" download class="btn-export btn-export-excel">Ekspor Excel (.xlsx)</a>
@@ -279,7 +279,7 @@
                                 <th>KODE ASET</th>
                                 <th>NAMA BANGUNAN</th>
                                 <th>CABANG</th>
-                                <th>SEWA KONTRAK 1 TAHUN</th>
+                                <th>SEWA BANGUNAN</th>
                                 <th>DIPERBARUI</th>
                             </tr>
                         </thead>
@@ -352,7 +352,7 @@
             function updateKpi() {
                 let total = daftarGlobal.length, terisi = 0, segera = 0, lewat = 0;
                 daftarGlobal.forEach(function (it) {
-                    if (it.ada_isi || it.kontrak_tahunan_terakhir || it.kontrak_tahunan_selanjutnya) terisi++;
+                    if (it.ada_isi || it.jenis_sewa || it.kontrak_tahunan_terakhir || it.kontrak_tahunan_selanjutnya) terisi++;
                     if (it.status_ringkas === 'lewat') lewat++;
                     else if (it.status_ringkas === 'segera') segera++;
                 });
@@ -387,9 +387,10 @@
             function adaPerubahanKartu(id) {
                 const it = daftarGlobal.find(function (x) { return String(x.aset_id) === String(id); });
                 if (!it) return false;
+                const vJenis = (document.getElementById('sewa-jenis-' + id)?.value || '').trim();
                 const vLast = (document.getElementById('sewa-last-' + id)?.value || '').trim();
                 const vNext = (document.getElementById('sewa-next-' + id)?.value || '').trim();
-                return vLast !== String(it.kontrak_tahunan_terakhir || '') || vNext !== String(it.kontrak_tahunan_selanjutnya || '');
+                return vJenis !== String(it.jenis_sewa || '') || vLast !== String(it.kontrak_tahunan_terakhir || '') || vNext !== String(it.kontrak_tahunan_selanjutnya || '');
             }
 
             function sinkronDirty(id) {
@@ -423,6 +424,33 @@
                 if (rowEl) rowEl.classList.toggle('row-merah', merah);
                 if (cardEl) cardEl.classList.toggle('has-alert-merah', merah);
             }
+
+            window.onUbahJenisSewa = function (id, jenisVal) {
+                const isMilik = String(jenisVal || '').toLowerCase() === 'milik pribadi';
+                const inpLast = document.getElementById('sewa-last-' + id);
+                const inpNext = document.getElementById('sewa-next-' + id);
+                const fmtEl = document.getElementById('sewa-next-fmt-' + id);
+                const bdgEl = document.getElementById('sewa-next-bdg-' + id);
+                const rowEl = document.getElementById('sewa-row-' + id);
+                const cardEl = document.getElementById('kartu-sewa-' + id);
+                if (inpLast) {
+                    if (isMilik) inpLast.value = '';
+                    inpLast.disabled = !bolehEdit || isMilik;
+                }
+                if (inpNext) {
+                    if (isMilik) inpNext.value = '';
+                    inpNext.disabled = !bolehEdit || isMilik;
+                }
+                if (isMilik) {
+                    if (fmtEl) { fmtEl.textContent = 'Tidak perlu jadwal sewa'; fmtEl.classList.add('is-empty'); }
+                    if (bdgEl) { bdgEl.textContent = 'Milik Pribadi'; bdgEl.className = 'due-badge due-aman'; }
+                    if (rowEl) rowEl.classList.remove('row-merah');
+                    if (cardEl) cardEl.classList.remove('has-alert-merah');
+                } else {
+                    updatePreviewNext(id, inpNext ? inpNext.value : '');
+                }
+                sinkronDirty(id);
+            };
 
             window.onUbahSewaTerakhir = function (id, val) {
                 const nextYmd = tambahSatuTahun(val);
@@ -467,17 +495,25 @@
 
                 grid.innerHTML = list.map(function (it) {
                     const id = it.aset_id;
-                    const nextYmd = it.kontrak_tahunan_selanjutnya || '';
-                    const stInfo = hitungStatus(nextYmd);
-                    const merah = (stInfo.kode === 'segera' || stInfo.kode === 'lewat');
-                    const dis = bolehEdit ? '' : ' disabled';
+                    const jenisVal = it.jenis_sewa || '';
+                    const isMilik = jenisVal.toLowerCase() === 'milik pribadi';
+                    const nextYmd = isMilik ? '' : (it.kontrak_tahunan_selanjutnya || '');
+                    const stInfo = isMilik ? { kode: 'aman', label: 'Milik Pribadi' } : hitungStatus(nextYmd);
+                    const merah = !isMilik && (stInfo.kode === 'segera' || stInfo.kode === 'lewat');
+                    const disSelect = bolehEdit ? '' : ' disabled';
+                    const disDate = (!bolehEdit || isMilik) ? ' disabled' : '';
                     const subLokasi = it.ruangan ? ('\x3cdiv class="bangunan-sub"\x3ePenempatan: ' + esc(it.ruangan) + '\x3c/div\x3e') : '';
                     const btnClearL = bolehEdit ? '\x3cbutton type="button" class="btn-clear-tgl" title="Kosongkan tanggal" onclick="kosongkanSewaTerakhir(' + id + ')"\x3e&times;\x3c/button\x3e' : '';
                     const btnClearN = bolehEdit ? '\x3cbutton type="button" class="btn-clear-tgl" title="Kosongkan tanggal" onclick="kosongkanSewaSelanjutnya(' + id + ')"\x3e&times;\x3c/button\x3e' : '';
                     const btnSimpan = bolehEdit
                         ? '\x3cbutton type="button" id="btn-simpan-sewa-' + id + '" class="btn-simpan-kartu" disabled onclick="simpanPembayaranSewa(' + id + ', this)"\x3eSimpan Jadwal\x3c/button\x3e'
                         : '\x3cspan style="font-size:11.5px;color:#64748b;font-weight:700;"\x3eMode Hanya Lihat\x3c/span\x3e';
-                    const infoFb = it.updated_at ? ('Terakhir diperbarui: ' + esc(it.updated_at)) : 'Belum ada jadwal tersimpan';
+                    const infoFb = it.updated_at ? ('Terakhir diperbarui: ' + esc(it.updated_at)) : 'Belum ada data tersimpan';
+                    const optsHtml =
+                        '\x3coption value=""' + (jenisVal === '' ? ' selected' : '') + '\x3e-- Pilih Status --\x3c/option\x3e' +
+                        '\x3coption value="Milik Pribadi"' + (jenisVal === 'Milik Pribadi' ? ' selected' : '') + '\x3eMilik Pribadi\x3c/option\x3e' +
+                        '\x3coption value="Kontrak"' + (jenisVal === 'Kontrak' ? ' selected' : '') + '\x3eKontrak\x3c/option\x3e' +
+                        '\x3coption value="Rekonsiliasi"' + (jenisVal === 'Rekonsiliasi' ? ' selected' : '') + '\x3eRekonsiliasi\x3c/option\x3e';
 
                     return (
                         '\x3carticle class="bangunan-card ' + (merah ? 'has-alert-merah' : '') + '" id="kartu-sewa-' + id + '"\x3e' +
@@ -491,14 +527,14 @@
                             '\x3c/div\x3e' +
                             '\x3cdiv class="bangunan-card-body"\x3e' +
                                 '\x3ctable class="jadwal-table"\x3e' +
-                                    '\x3cthead\x3e\x3ctr\x3e\x3cth\x3ePeriode Sewa\x3c/th\x3e\x3cth\x3ePembayaran Terakhir\x3c/th\x3e\x3cth\x3ePembayaran Selanjutnya\x3c/th\x3e\x3c/tr\x3e\x3c/thead\x3e' +
+                                    '\x3cthead\x3e\x3ctr\x3e\x3cth\x3eSewa Bangunan\x3c/th\x3e\x3cth\x3ePembayaran Terakhir\x3c/th\x3e\x3cth\x3ePembayaran Selanjutnya\x3c/th\x3e\x3c/tr\x3e\x3c/thead\x3e' +
                                     '\x3ctbody\x3e' +
                                         '\x3ctr id="sewa-row-' + id + '" class="' + (merah ? 'row-merah' : '') + '"\x3e' +
-                                            '\x3ctd\x3e\x3cdiv class="jenis-title"\x3eSewa Kontrak 1 Tahun\x3c/div\x3e\x3cdiv class="jenis-sub"\x3e+1 Tahun • Kontrak Tahunan\x3c/div\x3e\x3c/td\x3e' +
-                                            '\x3ctd\x3e\x3cdiv class="date-wrap"\x3e\x3cinput type="date" class="input-tgl-bayar" id="sewa-last-' + id + '" value="' + esc(it.kontrak_tahunan_terakhir || '') + '"' + dis + ' oninput="onUbahSewaTerakhir(' + id + ', this.value)" onchange="onUbahSewaTerakhir(' + id + ', this.value)"\x3e' + btnClearL + '\x3c/div\x3e\x3c/td\x3e' +
+                                            '\x3ctd\x3e\x3cselect id="sewa-jenis-' + id + '" class="input-tgl-bayar"' + disSelect + ' onchange="onUbahJenisSewa(' + id + ', this.value)"\x3e' + optsHtml + '\x3c/select\x3e\x3cdiv class="jenis-sub"\x3ePilih: Milik Pribadi / Kontrak / Rekonsiliasi\x3c/div\x3e\x3c/td\x3e' +
+                                            '\x3ctd\x3e\x3cdiv class="date-wrap"\x3e\x3cinput type="date" class="input-tgl-bayar" id="sewa-last-' + id + '" value="' + esc(isMilik ? '' : (it.kontrak_tahunan_terakhir || '')) + '"' + disDate + ' oninput="onUbahSewaTerakhir(' + id + ', this.value)" onchange="onUbahSewaTerakhir(' + id + ', this.value)"\x3e' + btnClearL + '\x3c/div\x3e\x3c/td\x3e' +
                                             '\x3ctd\x3e' +
-                                                '\x3cdiv class="date-wrap"\x3e\x3cinput type="date" class="input-tgl-bayar is-next" id="sewa-next-' + id + '" value="' + esc(nextYmd) + '"' + dis + ' oninput="onUbahSewaSelanjutnya(' + id + ', this.value)" onchange="onUbahSewaSelanjutnya(' + id + ', this.value)"\x3e' + btnClearN + '\x3c/div\x3e' +
-                                                '\x3cdiv class="next-meta"\x3e\x3cspan id="sewa-next-fmt-' + id + '" class="next-fmt ' + (!nextYmd ? 'is-empty' : '') + '"\x3e' + esc(formatIndo(nextYmd)) + '\x3c/span\x3e\x3cspan id="sewa-next-bdg-' + id + '" class="due-badge due-' + esc(stInfo.kode) + '"\x3e' + esc(stInfo.label) + '\x3c/span\x3e\x3c/div\x3e' +
+                                                '\x3cdiv class="date-wrap"\x3e\x3cinput type="date" class="input-tgl-bayar is-next" id="sewa-next-' + id + '" value="' + esc(nextYmd) + '"' + disDate + ' oninput="onUbahSewaSelanjutnya(' + id + ', this.value)" onchange="onUbahSewaSelanjutnya(' + id + ', this.value)"\x3e' + btnClearN + '\x3c/div\x3e' +
+                                                '\x3cdiv class="next-meta"\x3e\x3cspan id="sewa-next-fmt-' + id + '" class="next-fmt ' + (!nextYmd ? 'is-empty' : '') + '"\x3e' + esc(isMilik ? 'Tidak perlu jadwal sewa' : formatIndo(nextYmd)) + '\x3c/span\x3e\x3cspan id="sewa-next-bdg-' + id + '" class="due-badge due-' + esc(stInfo.kode) + '"\x3e' + esc(stInfo.label) + '\x3c/span\x3e\x3c/div\x3e' +
                                             '\x3c/td\x3e' +
                                         '\x3c/tr\x3e' +
                                     '\x3c/tbody\x3e' +
@@ -535,10 +571,11 @@
 
                 tbody.innerHTML = rows.map(function (r) {
                     const isMaster = String(r.user_role || '').toLowerCase().indexOf('master') !== -1;
+                    const badgeJenis = r.jenis_sewa ? ('\x3cdiv style="margin-bottom:3px;"\x3e\x3cspan class="due-badge due-aman"\x3e' + esc(r.jenis_sewa) + '\x3c/span\x3e\x3c/div\x3e') : '';
                     const kosong = (!r.kontrak_tahunan_terakhir_fmt || r.kontrak_tahunan_terakhir_fmt === '-') && (!r.kontrak_tahunan_selanjutnya_fmt || r.kontrak_tahunan_selanjutnya_fmt === '-');
-                    const jadwalHtml = kosong
-                        ? '\x3cspan style="color:#94a3b8;font-style:italic;"\x3eKosong\x3c/span\x3e'
-                        : '\x3cdiv style="font-size:12px;color:#475569;"\x3eTerakhir: \x3cstrong style="color:#0f172a;"\x3e' + esc(r.kontrak_tahunan_terakhir_fmt) + '\x3c/strong\x3e\x3c/div\x3e\x3cdiv style="font-size:12px;color:#1d4ed8;margin-top:2px;"\x3eSelanjutnya: \x3cstrong\x3e' + esc(r.kontrak_tahunan_selanjutnya_fmt) + '\x3c/strong\x3e\x3c/div\x3e';
+                    const jadwalHtml = badgeJenis + (kosong
+                        ? '\x3cspan style="color:#94a3b8;font-style:italic;"\x3e' + (r.jenis_sewa === 'Milik Pribadi' ? 'Tanpa jadwal sewa' : 'Kosong') + '\x3c/span\x3e'
+                        : '\x3cdiv style="font-size:12px;color:#475569;"\x3eTerakhir: \x3cstrong style="color:#0f172a;"\x3e' + esc(r.kontrak_tahunan_terakhir_fmt) + '\x3c/strong\x3e\x3c/div\x3e\x3cdiv style="font-size:12px;color:#1d4ed8;margin-top:2px;"\x3eSelanjutnya: \x3cstrong\x3e' + esc(r.kontrak_tahunan_selanjutnya_fmt) + '\x3c/strong\x3e\x3c/div\x3e');
                     return (
                         '\x3ctr\x3e' +
                             '\x3ctd style="white-space:nowrap;font-weight:700;color:#334155;"\x3e' + esc(r.waktu_fmt) + '\x3c/td\x3e' +
@@ -589,6 +626,7 @@
                             '\x3ctd\x3e\x3cdiv style="font-weight:700;"\x3e' + esc(it.nama_aset) + '\x3c/div\x3e' + (it.merk ? '\x3cdiv style="font-size:11px;color:#64748b;"\x3eKeterangan: ' + esc(it.merk) + '\x3c/div\x3e' : '') + '\x3c/td\x3e' +
                             '\x3ctd style="font-weight:600;"\x3e' + esc(it.cabang_nama) + '\x3c/td\x3e' +
                             '\x3ctd\x3e' +
+                                (it.jenis_sewa ? '\x3cdiv style="font-size:11.5px;font-weight:700;color:#1a4f91;margin-bottom:2px;"\x3eStatus: ' + esc(it.jenis_sewa) + '\x3c/div\x3e' : '') +
                                 '\x3cdiv style="font-size:11.5px;color:#475569;"\x3eTerakhir: \x3cstrong style="color:#0f172a;"\x3e' + esc(it.kontrak_tahunan_terakhir_fmt) + '\x3c/strong\x3e\x3c/div\x3e' +
                                 '\x3cdiv style="font-size:11.5px;color:#1d4ed8;margin-top:2px;"\x3eSelanjutnya: \x3cstrong\x3e' + esc(it.kontrak_tahunan_selanjutnya_fmt) + '\x3c/strong\x3e\x3c/div\x3e' +
                                 '\x3cspan class="due-badge due-' + esc(stObj.kode) + '" style="margin-top:4px;"\x3e' + esc(stObj.label) + '\x3c/span\x3e' +
@@ -602,6 +640,7 @@
             window.simpanPembayaranSewa = async function (id, btn) {
                 const it = daftarGlobal.find(function (x) { return String(x.aset_id) === String(id); });
                 if (!it || !adaPerubahanKartu(id)) return;
+                const inpJenis = document.getElementById('sewa-jenis-' + id);
                 const inpLast = document.getElementById('sewa-last-' + id);
                 const inpNext = document.getElementById('sewa-next-' + id);
                 const fb = document.getElementById('fb-sewa-' + id);
@@ -619,6 +658,7 @@
                             'X-CSRF-TOKEN': CSRF_TOKEN
                         },
                         body: JSON.stringify({
+                            jenis_sewa: inpJenis ? inpJenis.value : '',
                             kontrak_tahunan_terakhir: inpLast ? inpLast.value : '',
                             kontrak_tahunan_selanjutnya: inpNext ? inpNext.value : ''
                         })

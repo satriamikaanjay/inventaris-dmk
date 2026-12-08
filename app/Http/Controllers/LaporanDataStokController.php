@@ -119,45 +119,90 @@ class LaporanDataStokController extends Controller
 
         AdminPengajuanController::pastikanTabelTersedia();
 
-        $validated = $request->validate([
+        $rawItems = $request->input('items');
+        $isMultiInput = is_array($rawItems) && count($rawItems) > 0;
+
+        $rules = [
             'pemohon' => 'required|string|max:150',
             'divisi' => 'nullable|string|max:120',
             'cabang' => 'required|string|max:120',
-            'data_stok_id' => 'nullable|integer',
-            'nama_barang' => 'nullable|string|max:255',
-            'unit_jumlah' => 'required|integer|min:1',
-            'satuan' => 'nullable|string|max:50',
             'tanggal_pengajuan' => 'required|date',
             'prioritas' => 'nullable|string|max:40',
             'status' => 'nullable|string|in:Menunggu,Disetujui',
             'keterangan' => 'nullable|string|max:500',
-        ], [
+        ];
+
+        if ($isMultiInput) {
+            $rules['items'] = 'required|array|min:1';
+            $rules['items.*.data_stok_id'] = 'nullable|integer';
+            $rules['items.*.nama_barang'] = 'nullable|string|max:255';
+            $rules['items.*.unit_jumlah'] = 'required|integer|min:1';
+            $rules['items.*.satuan'] = 'nullable|string|max:50';
+        } else {
+            $rules['data_stok_id'] = 'nullable|integer';
+            $rules['nama_barang'] = 'nullable|string|max:255';
+            $rules['unit_jumlah'] = 'required|integer|min:1';
+            $rules['satuan'] = 'nullable|string|max:50';
+        }
+
+        $validated = $request->validate($rules, [
             'pemohon.required' => 'Nama pemohon wajib diisi.',
             'cabang.required' => 'Cabang pemohon wajib dipilih atau diisi.',
             'unit_jumlah.required' => 'Jumlah permintaan wajib diisi.',
             'unit_jumlah.min' => 'Jumlah permintaan minimal 1.',
+            'items.required' => 'Tambahkan minimal 1 item barang stok.',
+            'items.*.unit_jumlah.required' => 'Jumlah permintaan pada setiap item wajib diisi.',
+            'items.*.unit_jumlah.min' => 'Jumlah permintaan pada setiap item minimal 1.',
             'tanggal_pengajuan.required' => 'Tanggal permintaan wajib diisi.',
         ]);
 
-        $stokObj = null;
-        if (! empty($validated['data_stok_id']) && Schema::hasTable('data_stoks')) {
-            $stokObj = DataStok::find((int) $validated['data_stok_id']);
-        }
+        $daftarInputItem = $isMultiInput
+            ? array_values($validated['items'])
+            : [[
+                'data_stok_id' => $validated['data_stok_id'] ?? null,
+                'nama_barang' => $validated['nama_barang'] ?? null,
+                'unit_jumlah' => $validated['unit_jumlah'],
+                'satuan' => $validated['satuan'] ?? null,
+            ]];
 
-        $namaBarang = trim((string) ($validated['nama_barang'] ?? ''));
-        if ($namaBarang === '' && $stokObj) {
-            $namaBarang = (string) $stokObj->nama_barang;
-        }
-        if ($namaBarang === '') {
-            if ($request->ajax() || $request->wantsJson()) {
-                return response()->json(['success' => false, 'message' => 'Pilih atau ketik nama barang stok yang diminta.'], 422);
+        $daftarItemSiap = [];
+        foreach ($daftarInputItem as $idx => $itemIn) {
+            $stokObj = null;
+            if (! empty($itemIn['data_stok_id']) && Schema::hasTable('data_stoks')) {
+                $stokObj = DataStok::find((int) $itemIn['data_stok_id']);
             }
 
-            return redirect()->back()->withErrors(['nama_barang' => 'Pilih atau ketik nama barang stok yang diminta.'])->withInput();
-        }
+            $namaBarang = trim((string) ($itemIn['nama_barang'] ?? ''));
+            if ($namaBarang === '' && $stokObj) {
+                $namaBarang = (string) $stokObj->nama_barang;
+            }
+            if ($namaBarang === '') {
+                $errMsg = 'Pilih atau ketik nama barang stok pada baris ke-'.($idx + 1).'.';
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $errMsg], 422);
+                }
 
-        if (! $stokObj && Schema::hasTable('data_stoks')) {
-            $stokObj = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [mb_strtolower($namaBarang)])->first();
+                return redirect()->back()->withErrors(['nama_barang' => $errMsg])->withInput();
+            }
+
+            if (! $stokObj && Schema::hasTable('data_stoks')) {
+                $stokObj = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [mb_strtolower($namaBarang)])->first();
+            }
+
+            $satuan = trim((string) ($itemIn['satuan'] ?? ''));
+            if ($satuan === '' && $stokObj) {
+                $satuan = trim((string) ($stokObj->satuan ?? ''));
+            }
+            if ($satuan === '') {
+                $satuan = '-';
+            }
+
+            $daftarItemSiap[] = [
+                'stok_obj' => $stokObj,
+                'nama_barang' => $namaBarang,
+                'unit_jumlah' => max(1, (int) ($itemIn['unit_jumlah'] ?? 1)),
+                'satuan' => $satuan,
+            ];
         }
 
         $cabangNama = trim((string) $validated['cabang']);
@@ -165,65 +210,113 @@ class LaporanDataStokController extends Controller
             ? Cabang::where('nama_cabang', $cabangNama)->first()
             : null;
 
-        $satuan = trim((string) ($validated['satuan'] ?? ''));
-        if ($satuan === '' && $stokObj) {
-            $satuan = trim((string) ($stokObj->satuan ?? ''));
-        }
-        if ($satuan === '') {
-            $satuan = '-';
-        }
-
-        $urutan = Schema::hasTable('pengajuan_asets') ? (((int) DB::table('pengajuan_asets')->max('id')) + 1) : 1;
-        $nomorPengajuan = sprintf('PRM-%s-%04d', date('Ymd'), $urutan);
         $statusAwal = trim((string) ($validated['status'] ?? 'Menunggu')) ?: 'Menunggu';
         $roleUser = Auth::user()?->role;
         $isMaster = RolePermission::isMasterAdmin($roleUser);
+        $pemohonNama = trim((string) $validated['pemohon']);
+        $divisiNama = trim((string) ($validated['divisi'] ?? '-')) ?: '-';
+        $prioritasNama = trim((string) ($validated['prioritas'] ?? 'Normal')) ?: 'Normal';
+        $keteranganTeks = trim((string) ($validated['keterangan'] ?? '-')) ?: '-';
 
-        $dataInsert = [
-            'nomor_pengajuan' => $nomorPengajuan,
-            'jenis' => 'permintaan',
-            'user_id' => Auth::id(),
-            'aset_id' => null,
-            'data_stok_id' => $stokObj ? $stokObj->id : null,
-            'kode_aset' => $stokObj ? ('STK-'.str_pad((string) $stokObj->id, 3, '0', STR_PAD_LEFT)) : 'STK-UMUM',
-            'nama_aset' => $namaBarang,
-            'kategori_nama' => 'Data Stok',
-            'unit_jumlah' => max(1, (int) $validated['unit_jumlah']),
-            // total harga dikunci saat dicatat agar laporan lama tidak berubah ketika harga master diubah
-            'nilai_estimasi' => (float) ($stokObj?->harga ?? 0) * max(1, (int) $validated['unit_jumlah']),
-            'satuan' => $satuan,
-            'pemohon' => trim((string) $validated['pemohon']),
-            'divisi' => trim((string) ($validated['divisi'] ?? '-')) ?: '-',
-            'cabang_asal' => $cabangNama,
-            'ruangan_asal' => '-',
-            'cabang_tujuan_id' => $cabangObj?->id,
-            'cabang_tujuan' => $cabangNama,
-            'ruangan_tujuan' => '-',
-            'tanggal_pengajuan' => $validated['tanggal_pengajuan'],
-            'prioritas' => trim((string) ($validated['prioritas'] ?? 'Normal')) ?: 'Normal',
-            'keterangan' => trim((string) ($validated['keterangan'] ?? '-')) ?: '-',
-            'sumber' => $isMaster ? 'Master Admin' : 'Admin Web',
-            'status' => $statusAwal,
-            'stok_sudah_dipotong' => false,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ];
+        $hasilSimpan = DB::transaction(function () use (
+            $daftarItemSiap,
+            $cabangNama,
+            $cabangObj,
+            $statusAwal,
+            $isMaster,
+            $pemohonNama,
+            $divisiNama,
+            $prioritasNama,
+            $keteranganTeks,
+            $validated
+        ) {
+            $urutan = Schema::hasTable('pengajuan_asets') ? ((int) DB::table('pengajuan_asets')->max('id')) : 0;
+            $ids = [];
+            $nomors = [];
+            $notes = [];
+            $ringkasanBarang = [];
 
-        $idBaru = DB::table('pengajuan_asets')->insertGetId($dataInsert);
-        $rowObj = (object) array_merge(['id' => $idBaru], $dataInsert);
-        $stokNote = AdminPengajuanController::terapkanPotongStokJikaPermintaanDisetujui($rowObj, $statusAwal);
+            foreach ($daftarItemSiap as $entry) {
+                $urutan++;
+                $nomorPengajuan = sprintf('PRM-%s-%04d', date('Ymd'), $urutan);
+                /** @var DataStok|null $stokObj */
+                $stokObj = $entry['stok_obj'];
+                $namaBarang = $entry['nama_barang'];
+                $unitJumlah = $entry['unit_jumlah'];
+                $satuan = $entry['satuan'];
 
-        $satLabel = $satuan !== '-' ? (' '.$satuan) : '';
+                $dataInsert = [
+                    'nomor_pengajuan' => $nomorPengajuan,
+                    'jenis' => 'permintaan',
+                    'user_id' => Auth::id(),
+                    'aset_id' => null,
+                    'data_stok_id' => $stokObj ? $stokObj->id : null,
+                    'kode_aset' => $stokObj ? ('STK-'.str_pad((string) $stokObj->id, 3, '0', STR_PAD_LEFT)) : 'STK-UMUM',
+                    'nama_aset' => $namaBarang,
+                    'kategori_nama' => 'Data Stok',
+                    'unit_jumlah' => $unitJumlah,
+                    'nilai_estimasi' => (float) ($stokObj?->harga ?? 0) * $unitJumlah,
+                    'satuan' => $satuan,
+                    'pemohon' => $pemohonNama,
+                    'divisi' => $divisiNama,
+                    'cabang_asal' => $cabangNama,
+                    'ruangan_asal' => '-',
+                    'cabang_tujuan_id' => $cabangObj?->id,
+                    'cabang_tujuan' => $cabangNama,
+                    'ruangan_tujuan' => '-',
+                    'tanggal_pengajuan' => $validated['tanggal_pengajuan'],
+                    'prioritas' => $prioritasNama,
+                    'keterangan' => $keteranganTeks,
+                    'sumber' => $isMaster ? 'Master Admin' : 'Admin Web',
+                    'status' => $statusAwal,
+                    'stok_sudah_dipotong' => false,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ];
+
+                $idBaru = DB::table('pengajuan_asets')->insertGetId($dataInsert);
+                $rowObj = (object) array_merge(['id' => $idBaru], $dataInsert);
+                $stokNote = AdminPengajuanController::terapkanPotongStokJikaPermintaanDisetujui($rowObj, $statusAwal);
+
+                $ids[] = $idBaru;
+                $nomors[] = $nomorPengajuan;
+                if ($stokNote) {
+                    $notes[] = $stokNote;
+                }
+                $satLabel = $satuan !== '-' ? (' '.$satuan) : '';
+                $ringkasanBarang[] = $namaBarang.' ('.$unitJumlah.$satLabel.')';
+            }
+
+            return [
+                'ids' => $ids,
+                'nomors' => $nomors,
+                'notes' => $notes,
+                'ringkasan_barang' => $ringkasanBarang,
+            ];
+        });
+
+        $jmlItem = count($hasilSimpan['ids']);
+        $labelNomor = $jmlItem === 1
+            ? $hasilSimpan['nomors'][0]
+            : ($hasilSimpan['nomors'][0].' s/d '.$hasilSimpan['nomors'][$jmlItem - 1]);
+        $stokNoteGabung = ! empty($hasilSimpan['notes']) ? implode('; ', $hasilSimpan['notes']) : '';
+
         $this->catatRiwayat(
-            'Mencatat pengajuan permintaan stok "'.$namaBarang.'" ('.$dataInsert['unit_jumlah'].$satLabel.') oleh '.$dataInsert['pemohon'].' — Cabang '.$cabangNama.' ('.$nomorPengajuan.')'.($stokNote ? ' ['.$stokNote.']' : '')
+            'Mencatat '.$jmlItem.' item pengajuan permintaan stok ['.implode(', ', $hasilSimpan['ringkasan_barang']).'] oleh '.$pemohonNama.' — Cabang '.$cabangNama.' ('.$labelNomor.')'.($stokNoteGabung ? ' ['.$stokNoteGabung.']' : '')
         );
 
-        $pesan = 'Pengajuan permintaan stok '.$nomorPengajuan.' berhasil dicatat.'.($stokNote ? ' '.$stokNote : '');
+        $pesan = ($jmlItem === 1
+            ? ('Pengajuan permintaan stok '.$hasilSimpan['nomors'][0].' berhasil dicatat.')
+            : ($jmlItem.' item pengajuan permintaan stok berhasil dicatat ('.$labelNomor.').'))
+            .($stokNoteGabung ? ' '.$stokNoteGabung : '');
+
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
                 'success' => true,
                 'message' => $pesan,
-                'id' => $idBaru,
+                'id' => $hasilSimpan['ids'][0] ?? null,
+                'ids' => $hasilSimpan['ids'],
+                'total_item' => $jmlItem,
             ]);
         }
 

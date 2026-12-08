@@ -10,6 +10,7 @@ class PembayaranSewaBangunan extends Model
 
     protected $fillable = [
         'aset_id',
+        'jenis_sewa',
         'kontrak_tahunan_terakhir',
         'kontrak_tahunan_selanjutnya',
         'updated_by',

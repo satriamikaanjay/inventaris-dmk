@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cetak PDF Laporan Pembayaran Sewa Kontrak Tanah dan Bangunan - {{ $labelFilter }}</title>
+    <title>Cetak PDF Laporan Pembayaran Sewa Bangunan - {{ $labelFilter }}</title>
     <link rel="icon" type="image/png" href="{{ asset('dmklogo.png') }}">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -57,7 +57,7 @@
 <body>
     <div class="print-toolbar">
         <div>
-            <div class="toolbar-title">Pratinjau Cetak PDF — Laporan Pembayaran Sewa Kontrak Tanah dan Bangunan</div>
+            <div class="toolbar-title">Pratinjau Cetak PDF — Laporan Pembayaran Sewa Bangunan</div>
             <div class="toolbar-sub">{{ count($items) }} aset bangunan • {{ $labelFilter }}</div>
         </div>
         <div class="toolbar-actions">
@@ -72,14 +72,14 @@
                 <div class="kop-logo"><img src="{{ asset('dmklogo.png') }}" alt="Logo DMK"></div>
                 <div class="kop-center">
                     <div class="kop-top">Sistem Manajemen Inventaris &amp; Aset</div>
-                    <div class="kop-main">Laporan Pembayaran Sewa Kontrak Tanah dan Bangunan</div>
-                    <div class="kop-sub">Rekapitulasi Jadwal Kontrak Sewa Tahunan (1 Tahun) Aset Bangunan</div>
+                    <div class="kop-main">Laporan Pembayaran Sewa Bangunan</div>
+                    <div class="kop-sub">Rekapitulasi Status (Milik Pribadi, Kontrak, Rekonsiliasi) &amp; Jadwal Sewa Bangunan</div>
                 </div>
                 <div></div>
             </div>
 
             <div class="doc-title">
-                <h1>Laporan Jadwal Sewa Kontrak Tanah &amp; Bangunan</h1>
+                <h1>Laporan Jadwal Sewa Bangunan</h1>
                 <div>Filter Aktif: {{ $labelFilter }}</div>
             </div>
 
@@ -89,7 +89,7 @@
                     <div class="meta-row"><span class="meta-lbl">Dicetak Oleh</span><span>: {{ $pencetak }} ({{ $isMasterAdmin ? 'Master Admin' : 'Admin' }})</span></div>
                 </div>
                 <div>
-                    <div class="meta-row"><span class="meta-lbl">Kategori Aset</span><span>: Tanah dan Bangunan (Kontrak 1 Tahun)</span></div>
+                    <div class="meta-row"><span class="meta-lbl">Kategori Aset</span><span>: Tanah dan Bangunan (Sewa Bangunan)</span></div>
                     <div class="meta-row"><span class="meta-lbl">Jumlah Aset</span><span>: {{ $ringkasan['total'] }} Unit</span></div>
                 </div>
             </div>
@@ -108,9 +108,10 @@
                         <th>Kode Aset</th>
                         <th>Nama Bangunan &amp; Keterangan</th>
                         <th>Cabang</th>
-                        <th>Sewa Kontrak 1 Tahun (Terakhir)</th>
-                        <th>Sewa Kontrak 1 Tahun (Selanjutnya)</th>
-                        <th>Status Kontrak</th>
+                        <th>Status Sewa Bangunan</th>
+                        <th>Pembayaran Terakhir</th>
+                        <th>Pembayaran Selanjutnya</th>
+                        <th>Status Jadwal</th>
                         <th>Diperbarui</th>
                     </tr>
                 </thead>
@@ -127,6 +128,7 @@
                                 @endif
                             </td>
                             <td>{{ $it['cabang_nama'] }}</td>
+                            <td style="text-align:center;font-weight:700;">{{ $it['jenis_sewa'] !== '' ? $it['jenis_sewa'] : '-' }}</td>
                             <td style="text-align:center;font-weight:700;">{{ $it['kontrak_tahunan_terakhir_fmt'] }}</td>
                             <td style="text-align:center;font-weight:700;">{{ $it['kontrak_tahunan_selanjutnya_fmt'] }}</td>
                             <td style="text-align:center;">
@@ -136,7 +138,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" style="text-align:center;padding:24px;color:#64748b;">Tidak ada data aset bangunan yang sesuai dengan filter.</td>
+                            <td colspan="9" style="text-align:center;padding:24px;color:#64748b;">Tidak ada data aset bangunan yang sesuai dengan filter.</td>
                         </tr>
                     @endforelse
                 </tbody>

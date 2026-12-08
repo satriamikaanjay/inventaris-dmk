@@ -24,6 +24,12 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class PembayaranSewaBangunanController extends Controller
 {
+    public const JENIS_SEWA_VALID = [
+        'Milik Pribadi',
+        'Kontrak',
+        'Rekonsiliasi',
+    ];
+
     private const BULAN_INDO = [
         1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
         5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
@@ -37,10 +43,15 @@ class PembayaranSewaBangunanController extends Controller
                 Schema::create('pembayaran_sewa_bangunans', function (Blueprint $table) {
                     $table->id();
                     $table->unsignedBigInteger('aset_id')->unique();
+                    $table->string('jenis_sewa', 50)->nullable();
                     $table->date('kontrak_tahunan_terakhir')->nullable();
                     $table->date('kontrak_tahunan_selanjutnya')->nullable();
                     $table->unsignedBigInteger('updated_by')->nullable();
                     $table->timestamps();
+                });
+            } elseif (! Schema::hasColumn('pembayaran_sewa_bangunans', 'jenis_sewa')) {
+                Schema::table('pembayaran_sewa_bangunans', function (Blueprint $table) {
+                    $table->string('jenis_sewa', 50)->nullable()->after('aset_id');
                 });
             }
         } catch (\Throwable $e) {
@@ -55,6 +66,7 @@ class PembayaranSewaBangunanController extends Controller
                     $table->string('nama_aset', 180)->nullable();
                     $table->string('merk', 150)->nullable();
                     $table->string('cabang_nama', 150)->nullable();
+                    $table->string('jenis_sewa', 50)->nullable();
                     $table->date('kontrak_tahunan_terakhir')->nullable();
                     $table->date('kontrak_tahunan_selanjutnya')->nullable();
                     $table->text('ringkasan_perubahan')->nullable();
@@ -62,6 +74,10 @@ class PembayaranSewaBangunanController extends Controller
                     $table->string('user_nama', 150)->nullable();
                     $table->string('user_role', 60)->nullable();
                     $table->timestamps();
+                });
+            } elseif (! Schema::hasColumn('riwayat_pembayaran_sewa_bangunans', 'jenis_sewa')) {
+                Schema::table('riwayat_pembayaran_sewa_bangunans', function (Blueprint $table) {
+                    $table->string('jenis_sewa', 50)->nullable()->after('cabang_nama');
                 });
             }
         } catch (\Throwable $e) {
@@ -209,6 +225,10 @@ class PembayaranSewaBangunanController extends Controller
                 if (! self::apakahAsetBangunan($aset)) {
                     continue;
                 }
+                $jenisSewaRow = trim((string) ($row->jenis_sewa ?? ''));
+                if (mb_strtolower($jenisSewaRow, 'UTF-8') === 'milik pribadi') {
+                    continue;
+                }
                 if (empty($row->kontrak_tahunan_selanjutnya)) {
                     continue;
                 }
@@ -226,12 +246,14 @@ class PembayaranSewaBangunanController extends Controller
                     $namaTampil .= ' ('.$namaCabang.')';
                 }
 
+                $jenisLabel = $jenisSewaRow !== '' ? ('Sewa Bangunan ('.$jenisSewaRow.')') : 'Sewa Bangunan';
                 $daftarUrgent[] = [
                     'aset_id' => (int) $aset->aset_id,
                     'kode_aset' => (string) ($aset->kode_aset ?? '-'),
                     'nama_tampil' => $namaTampil,
                     'cabang_nama' => $namaCabang !== '' ? $namaCabang : '-',
-                    'jenis_label' => 'Sewa Kontrak 1 Thn',
+                    'jenis_sewa' => $jenisSewaRow,
+                    'jenis_label' => $jenisLabel,
                     'tipe_tugas' => 'sewa_bangunan',
                     'status_kode' => $st['kode'],
                     'status_lbl' => $st['label'],
@@ -249,9 +271,13 @@ class PembayaranSewaBangunanController extends Controller
 
     private function formatKartuBangunan(DetailAset $aset, ?PembayaranSewaBangunan $bayar, bool $isMasterAdmin): array
     {
-        $lastYmd = $bayar?->kontrak_tahunan_terakhir ?: null;
-        $nextYmd = $bayar?->kontrak_tahunan_selanjutnya ?: null;
-        $st = self::hitungStatusJatuhTempo($nextYmd);
+        $jenisSewa = trim((string) ($bayar?->jenis_sewa ?? ''));
+        $isMilikPribadi = mb_strtolower($jenisSewa, 'UTF-8') === 'milik pribadi';
+        $lastYmd = $isMilikPribadi ? null : ($bayar?->kontrak_tahunan_terakhir ?: null);
+        $nextYmd = $isMilikPribadi ? null : ($bayar?->kontrak_tahunan_selanjutnya ?: null);
+        $st = $isMilikPribadi
+            ? ['kode' => 'aman', 'label' => 'Milik Pribadi', 'sisa_hari' => null]
+            : self::hitungStatusJatuhTempo($nextYmd);
 
         $namaItem = trim((string) ($aset->item->nama_aset ?? 'Bangunan'));
         $merk = trim((string) ($aset->merk ?? ''));
@@ -273,13 +299,14 @@ class PembayaranSewaBangunanController extends Controller
             'cabang_id' => $aset->cabang_id ? (int) $aset->cabang_id : null,
             'cabang_nama' => (string) ($aset->cabang->nama_cabang ?? '-'),
             'status_aset' => (string) ($aset->status_aset ?? 'Baik'),
+            'jenis_sewa' => $jenisSewa,
             'kontrak_tahunan_terakhir' => $lastYmd ?? '',
             'kontrak_tahunan_terakhir_fmt' => self::formatTanggalIndo($lastYmd),
             'kontrak_tahunan_selanjutnya' => $nextYmd ?? '',
             'kontrak_tahunan_selanjutnya_fmt' => self::formatTanggalIndo($nextYmd),
             'kontrak_tahunan_status' => $st,
             'status_ringkas' => $st['kode'],
-            'ada_isi' => (bool) ($lastYmd || $nextYmd),
+            'ada_isi' => (bool) ($jenisSewa !== '' || $lastYmd || $nextYmd),
             'simpan_url' => route($simpanRoute, ['asetId' => $aset->aset_id]),
             'updated_at' => $bayar?->updated_at ? $bayar->updated_at->format('d/m/Y H:i') : '',
         ];
@@ -299,6 +326,7 @@ class PembayaranSewaBangunanController extends Controller
             'merk' => ($merk !== '' && $merk !== '-') ? $merk : '',
             'nama_tampil' => $namaTampil,
             'cabang_nama' => (string) ($r->cabang_nama ?? '-'),
+            'jenis_sewa' => trim((string) ($r->jenis_sewa ?? '')),
             'kontrak_tahunan_terakhir' => $r->kontrak_tahunan_terakhir ?: '',
             'kontrak_tahunan_terakhir_fmt' => self::formatTanggalIndo($r->kontrak_tahunan_terakhir),
             'kontrak_tahunan_selanjutnya' => $r->kontrak_tahunan_selanjutnya ?: '',
@@ -518,22 +546,44 @@ class PembayaranSewaBangunanController extends Controller
             ], 404);
         }
 
+        $rawJenis = trim((string) $request->input('jenis_sewa', ''));
+        $jenisSewa = null;
+        if ($rawJenis !== '') {
+            $cocokJenis = null;
+            foreach (self::JENIS_SEWA_VALID as $opsiJenis) {
+                if (mb_strtolower($rawJenis, 'UTF-8') === mb_strtolower($opsiJenis, 'UTF-8')) {
+                    $cocokJenis = $opsiJenis;
+                    break;
+                }
+            }
+            if ($cocokJenis === null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Status Sewa Bangunan harus salah satu dari: Milik Pribadi, Kontrak, atau Rekonsiliasi.',
+                ], 422);
+            }
+            $jenisSewa = $cocokJenis;
+        }
+
+        $isMilikPribadi = ($jenisSewa === 'Milik Pribadi');
         $rawLast = trim((string) $request->input('kontrak_tahunan_terakhir', ''));
-        $lastYmd = self::normalisasiTanggalYmd($rawLast);
-        if ($rawLast !== '' && $lastYmd === null) {
+        $lastYmd = $isMilikPribadi ? null : self::normalisasiTanggalYmd($rawLast);
+        if (! $isMilikPribadi && $rawLast !== '' && $lastYmd === null) {
             return response()->json([
                 'success' => false,
-                'message' => 'Format tanggal Pembayaran Terakhir Sewa Kontrak 1 Tahun tidak valid.',
+                'message' => 'Format tanggal Pembayaran Terakhir Sewa Bangunan tidak valid.',
             ], 422);
         }
 
-        if ($request->exists('kontrak_tahunan_selanjutnya')) {
+        if ($isMilikPribadi) {
+            $nextYmd = null;
+        } elseif ($request->exists('kontrak_tahunan_selanjutnya')) {
             $rawNext = trim((string) $request->input('kontrak_tahunan_selanjutnya', ''));
             $nextYmd = self::normalisasiTanggalYmd($rawNext);
             if ($rawNext !== '' && $nextYmd === null) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Format tanggal Pembayaran Selanjutnya Sewa Kontrak 1 Tahun tidak valid.',
+                    'message' => 'Format tanggal Pembayaran Selanjutnya Sewa Bangunan tidak valid.',
                 ], 422);
             }
         } else {
@@ -543,15 +593,21 @@ class PembayaranSewaBangunanController extends Controller
         $bayar = PembayaranSewaBangunan::updateOrCreate(
             ['aset_id' => $aset->aset_id],
             [
+                'jenis_sewa' => $jenisSewa,
                 'kontrak_tahunan_terakhir' => $lastYmd,
                 'kontrak_tahunan_selanjutnya' => $nextYmd,
                 'updated_by' => Auth::id(),
             ]
         );
 
-        $ringkasanText = ($lastYmd || $nextYmd)
-            ? ('Sewa Kontrak 1 Thn: '.self::formatTanggalIndo($lastYmd).' → '.self::formatTanggalIndo($nextYmd))
-            : 'Jadwal sewa kontrak 1 tahun dikosongkan.';
+        if ($isMilikPribadi) {
+            $ringkasanText = 'Sewa Bangunan: Milik Pribadi (tanpa jadwal sewa).';
+        } elseif ($lastYmd || $nextYmd || $jenisSewa) {
+            $prefJenis = $jenisSewa ? ('['.$jenisSewa.'] ') : '';
+            $ringkasanText = 'Sewa Bangunan '.$prefJenis.': '.self::formatTanggalIndo($lastYmd).' → '.self::formatTanggalIndo($nextYmd);
+        } else {
+            $ringkasanText = 'Jadwal sewa bangunan dikosongkan.';
+        }
 
         $namaAsetSimpan = trim((string) ($aset->item->nama_aset ?? 'Bangunan'));
         $merkSimpan = trim((string) ($aset->merk ?? ''));
@@ -564,6 +620,7 @@ class PembayaranSewaBangunanController extends Controller
             'nama_aset' => $namaAsetSimpan,
             'merk' => ($merkSimpan !== '' && $merkSimpan !== '-') ? $merkSimpan : null,
             'cabang_nama' => (string) ($aset->cabang->nama_cabang ?? '-'),
+            'jenis_sewa' => $jenisSewa,
             'kontrak_tahunan_terakhir' => $lastYmd,
             'kontrak_tahunan_selanjutnya' => $nextYmd,
             'ringkasan_perubahan' => $ringkasanText,
@@ -576,8 +633,8 @@ class PembayaranSewaBangunanController extends Controller
             if (class_exists(RiwayatAktivitas::class)) {
                 RiwayatAktivitas::create([
                     'user_id' => Auth::id(),
-                    'aktivitas' => 'Memperbarui jadwal sewa kontrak tanah & bangunan '.($aset->kode_aset ?? '-').' ('.$namaAsetSimpan.') — '.$ringkasanText,
-                    'modul' => 'Pembayaran Sewa Kontrak Tanah dan Bangunan',
+                    'aktivitas' => 'Memperbarui Sewa Bangunan '.($aset->kode_aset ?? '-').' ('.$namaAsetSimpan.') — '.$ringkasanText,
+                    'modul' => 'Pembayaran Sewa Bangunan',
                     'status' => 'Berhasil',
                 ]);
             }
@@ -586,7 +643,7 @@ class PembayaranSewaBangunanController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Jadwal sewa kontrak 1 tahun '.($aset->kode_aset ?? '').' berhasil disimpan & dicatat di Riwayat.',
+            'message' => 'Data Sewa Bangunan '.($aset->kode_aset ?? '').' berhasil disimpan & dicatat di Riwayat.',
             'item' => $this->formatKartuBangunan($aset, $bayar, $isMasterAdmin),
             'riwayat_baru' => self::formatBarisRiwayat($riwayatRow),
             'sewa_bangunan_due' => self::hitungRingkasanJatuhTempo(),
@@ -611,10 +668,10 @@ class PembayaranSewaBangunanController extends Controller
 
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Sewa Kontrak Bangunan');
+        $sheet->setTitle('Sewa Bangunan');
 
-        $sheet->mergeCells('A1:I1');
-        $sheet->setCellValue('A1', 'LAPORAN PEMBAYARAN SEWA KONTRAK TANAH DAN BANGUNAN (KONTRAK 1 TAHUN)');
+        $sheet->mergeCells('A1:J1');
+        $sheet->setCellValue('A1', 'LAPORAN PEMBAYARAN SEWA BANGUNAN');
         $sheet->getStyle('A1')->applyFromArray([
             'font' => ['bold' => true, 'size' => 13, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1A4F91']],
@@ -622,7 +679,7 @@ class PembayaranSewaBangunanController extends Controller
         ]);
         $sheet->getRowDimension(1)->setRowHeight(30);
 
-        $sheet->mergeCells('A2:I2');
+        $sheet->mergeCells('A2:J2');
         $sheet->setCellValue('A2', 'Dicetak: '.now()->format('d/m/Y H:i').' WIB  |  Oleh: '.$pencetak.'  |  Filter: '.$labelFilter);
         $sheet->getStyle('A2')->applyFromArray([
             'font' => ['size' => 10, 'italic' => true, 'color' => ['rgb' => '334155']],
@@ -631,7 +688,7 @@ class PembayaranSewaBangunanController extends Controller
         ]);
         $sheet->getRowDimension(2)->setRowHeight(20);
 
-        $sheet->mergeCells('A3:I3');
+        $sheet->mergeCells('A3:J3');
         $sheet->setCellValue(
             'A3',
             'Ringkasan: Total Aset Bangunan = '.$ringkasan['total']
@@ -653,9 +710,10 @@ class PembayaranSewaBangunanController extends Controller
             'Nama Aset',
             'Keterangan / Tipe',
             'Cabang',
-            'Sewa 1 Thn (Terakhir)',
-            'Sewa 1 Thn (Selanjutnya)',
-            'Status Kontrak',
+            'Status Sewa Bangunan',
+            'Pembayaran Terakhir',
+            'Pembayaran Selanjutnya',
+            'Status Jadwal',
             'Terakhir Diperbarui',
         ];
 
@@ -664,7 +722,7 @@ class PembayaranSewaBangunanController extends Controller
             $colLetter = Coordinate::stringFromColumnIndex($idx + 1);
             $sheet->setCellValue($colLetter.$headerRow, $hText);
         }
-        $sheet->getStyle('A5:I5')->applyFromArray([
+        $sheet->getStyle('A5:J5')->applyFromArray([
             'font' => ['bold' => true, 'size' => 10, 'color' => ['rgb' => 'FFFFFF']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1F573F']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
@@ -680,6 +738,7 @@ class PembayaranSewaBangunanController extends Controller
                 $it['nama_aset'],
                 $it['merk'] !== '' ? $it['merk'] : '-',
                 $it['cabang_nama'],
+                $it['jenis_sewa'] !== '' ? $it['jenis_sewa'] : '-',
                 $it['kontrak_tahunan_terakhir_fmt'],
                 $it['kontrak_tahunan_selanjutnya_fmt'],
                 $it['kontrak_tahunan_status']['label'] ?? '-',
@@ -692,7 +751,7 @@ class PembayaranSewaBangunanController extends Controller
             }
 
             $bgHex = ($i % 2 === 1) ? 'F8FAFC' : 'FFFFFF';
-            $sheet->getStyle("A{$rowNum}:I{$rowNum}")->applyFromArray([
+            $sheet->getStyle("A{$rowNum}:J{$rowNum}")->applyFromArray([
                 'font' => ['size' => 10, 'color' => ['rgb' => '0F172A']],
                 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => $bgHex]],
                 'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
@@ -707,7 +766,7 @@ class PembayaranSewaBangunanController extends Controller
                 'aman' => ['bg' => 'D1FAE5', 'fg' => '047857'],
                 default => ['bg' => 'F1F5F9', 'fg' => '64748B'],
             };
-            $sheet->getStyle("H{$rowNum}")->applyFromArray([
+            $sheet->getStyle("I{$rowNum}")->applyFromArray([
                 'font' => ['bold' => true, 'size' => 9.5, 'color' => ['rgb' => $styleSt['fg']]],
                 'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => $styleSt['bg']]],
                 'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
@@ -718,12 +777,12 @@ class PembayaranSewaBangunanController extends Controller
         }
 
         if (empty($items)) {
-            $sheet->mergeCells("A{$rowNum}:I{$rowNum}");
+            $sheet->mergeCells("A{$rowNum}:J{$rowNum}");
             $sheet->setCellValue("A{$rowNum}", 'Tidak ada data aset bangunan yang sesuai filter.');
             $sheet->getStyle("A{$rowNum}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         }
 
-        foreach (['A' => 6, 'B' => 22, 'C' => 20, 'D' => 20, 'E' => 18, 'F' => 22, 'G' => 24, 'H' => 20, 'I' => 20] as $col => $w) {
+        foreach (['A' => 6, 'B' => 22, 'C' => 20, 'D' => 20, 'E' => 18, 'F' => 20, 'G' => 20, 'H' => 22, 'I' => 18, 'J' => 20] as $col => $w) {
             $sheet->getColumnDimension($col)->setWidth($w);
         }
         $sheet->freezePane('A6');
