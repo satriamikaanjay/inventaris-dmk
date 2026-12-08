@@ -115,11 +115,15 @@ class ItemController extends Controller
         }
 
         $itemMaster = Item::find($request->input('item_id'));
+        $kategoriMaster = Kategori::find($request->kategori_id);
+        $namaKategori = $kategoriMaster ? $kategoriMaster->nama_kategori : '-';
+
         [$statusBerjalanValid, $pesanErrorTipe] = $this->validasiTipeAsetSesuaiStatus(
             $itemMaster ? $itemMaster->nama_aset : null,
             $request->input('status_berjalan'),
             $request->input('Ruangan'),
-            $request->input('lokasi_saat_ini')
+            $request->input('lokasi_saat_ini'),
+            $kategoriMaster ?: $request->input('kategori_id')
         );
         if ($pesanErrorTipe !== null) {
             if ($request->ajax() || $request->wantsJson()) {
@@ -128,9 +132,6 @@ class ItemController extends Controller
 
             return redirect()->back()->withErrors(['status_berjalan' => $pesanErrorTipe])->withInput();
         }
-
-        $kategoriMaster = Kategori::find($request->kategori_id);
-        $namaKategori = $kategoriMaster ? $kategoriMaster->nama_kategori : '-';
 
         $detail = DetailAset::create([
             'item_id' => $request->item_id,
@@ -251,6 +252,7 @@ class ItemController extends Controller
         ]);
 
         $item = Item::findOrFail($id);
+        $katLamaId = (int) $item->kategori_id;
 
         $awalSerial = $request->awal_serial ? $request->awal_serial : '-';
 
@@ -261,6 +263,20 @@ class ItemController extends Controller
             'urutan' => $request->urutan,
             'warna_seri' => $request->warna_seri,
         ]);
+
+        if ((int) $item->kategori_id !== $katLamaId && \Illuminate\Support\Facades\Schema::hasTable('detail_aset')) {
+            $katBaru = Kategori::find($item->kategori_id);
+            $payloadSync = ['kategori_id' => $item->kategori_id];
+            if ($katBaru && \Illuminate\Support\Facades\Schema::hasColumn('detail_aset', 'kategori')) {
+                $payloadSync['kategori'] = $katBaru->nama_kategori;
+            }
+            DB::table('detail_aset')->where('item_id', $item->id)->update($payloadSync);
+            if ($katBaru) {
+                Kategori::sinkronkanAwalanKodeAset((int) $katBaru->id, (string) $katBaru->kode_kategori);
+            }
+            DetailAset::selaraskanTipeBerjalanDatabase();
+            DetailAset::sinkronkanSemuaUnit();
+        }
 
         return response()->json(['success' => true, 'message' => 'Master aset berhasil diupdate.']);
     }
@@ -328,11 +344,15 @@ class ItemController extends Controller
 
         $itemTargetId = $request->input('item_id') ?: $detail->item_id;
         $itemMasterEdit = $itemTargetId ? Item::find($itemTargetId) : null;
+        $kategoriMaster = Kategori::find($request->kategori_id ?: $detail->kategori_id);
+        $namaKategori = $kategoriMaster ? $kategoriMaster->nama_kategori : '-';
+
         [$statusBerjalanValid, $pesanErrorTipe] = $this->validasiTipeAsetSesuaiStatus(
             $itemMasterEdit ? $itemMasterEdit->nama_aset : ($detail->item ? $detail->item->nama_aset : null),
             $request->input('status_berjalan'),
             $request->input('Ruangan', $detail->Ruangan),
-            $request->input('lokasi_saat_ini', $detail->lokasi_saat_ini)
+            $request->input('lokasi_saat_ini', $detail->lokasi_saat_ini),
+            $kategoriMaster ?: ($request->input('kategori_id') ?: $detail->kategori_id)
         );
         if ($pesanErrorTipe !== null) {
             if ($request->ajax() || $request->wantsJson()) {
@@ -341,9 +361,6 @@ class ItemController extends Controller
 
             return redirect()->back()->withErrors(['status_berjalan' => $pesanErrorTipe])->withInput();
         }
-
-        $kategoriMaster = Kategori::find($request->kategori_id);
-        $namaKategori = $kategoriMaster ? $kategoriMaster->nama_kategori : '-';
 
         $existingFiles = json_decode($detail->lampiran, true) ?? [];
 
@@ -978,9 +995,9 @@ class ItemController extends Controller
 
     /**
      * Memastikan Tipe Aset konsisten dengan aturan:
-     * - "Aset Berjalan" hanya boleh untuk aset Mobil.
+     * - "Aset Berjalan" khusus untuk kategori Kendaraan Operasional.
      * - Aset di Gudang otomatis/direkomendasikan "Aset Tidak Terpakai".
-     * - Aset selain Mobil hanya boleh "Aset Tidak Berjalan" atau "Aset Tidak Terpakai".
+     * - Selain Kendaraan Operasional hanya boleh "Aset Tidak Berjalan" atau "Aset Tidak Terpakai".
      *
      * @return array{0: ?string, 1: ?string}
      */
@@ -988,15 +1005,16 @@ class ItemController extends Controller
         ?string $namaAset,
         ?string $statusBerjalan,
         ?string $ruangan = null,
-        ?string $lokasiSaatIni = null
+        ?string $lokasiSaatIni = null,
+        $kategori = null
     ): array {
-        $valid = DetailAset::validasiAtauSelaraskanTipeAset($namaAset, $statusBerjalan, false, $ruangan, $lokasiSaatIni);
+        $valid = DetailAset::validasiAtauSelaraskanTipeAset($namaAset, $statusBerjalan, false, $ruangan, $lokasiSaatIni, $kategori);
         if ($valid !== null) {
             return [$valid, null];
         }
 
-        if (! DetailAset::apakahAsetMobil($namaAset)) {
-            return [null, 'Tipe Aset "Aset Berjalan" hanya boleh digunakan untuk aset Mobil. Untuk aset lainnya, pilih Aset Tidak Berjalan atau Aset Tidak Terpakai.'];
+        if (! DetailAset::apakahKendaraanOperasional($namaAset, $kategori)) {
+            return [null, 'Tipe Aset "Aset Berjalan" khusus untuk kategori Kendaraan Operasional. Untuk kategori lainnya, pilih Aset Tidak Berjalan atau Aset Tidak Terpakai.'];
         }
 
         return [null, 'Tipe Aset harus Aset Berjalan, Aset Tidak Berjalan, atau Aset Tidak Terpakai.'];

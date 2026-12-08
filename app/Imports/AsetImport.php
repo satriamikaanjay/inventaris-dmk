@@ -400,7 +400,8 @@ class AsetImport
 
         $kategori = Kategori::ambilAtauBuatKategoriMurni(
             $this->rapikanSpasi($r['kategori'] ?? null),
-            $kode['huruf']
+            $kode['huruf'],
+            $b['nama_aset']
         );
 
         $item = Item::firstOrCreate(
@@ -419,9 +420,11 @@ class AsetImport
         $statusAset = $this->resolveStatusAset($r);
 
         $tanggal = $this->parseTanggal($r['tgl']);
+        $kodeKategoriAktif = strtoupper(trim((string) ($kategori->kode_kategori ?? ''))) ?: $kode['huruf'];
+        $kodeDasarEfektif = $kodeKategoriAktif . '.' . $kode['nomor'];
         $kodeLengkap = sprintf(
             '%s/%s/%d',
-            $kode['dasar'],
+            $kodeDasarEfektif,
             date('dmY', strtotime($tanggal ?? 'now')),
             $urutan
         );
@@ -446,7 +449,8 @@ class AsetImport
             'status_berjalan'    => DetailAset::tentukanTipeAsetOtomatis(
                 $item->nama_aset ?? null,
                 $this->rapikanSpasi($r['ruangan']) ?: '-',
-                $cabang->nama_cabang ?? null
+                $cabang->nama_cabang ?? null,
+                $kategori->nama_kategori ?? null
             ),
             'status_maintenance' => '-',
             'teknisi'            => '-',
@@ -535,8 +539,16 @@ class AsetImport
 
         foreach ($semua as $baris) {
             $r = $baris['r'];
+            $kategoriBaris = Kategori::ambilAtauBuatKategoriMurni(
+                $this->rapikanSpasi($r['kategori'] ?? null),
+                $baris['kode']['huruf'],
+                $baris['nama_aset']
+            );
+            $kodeKatBaris = strtoupper(trim((string) ($kategoriBaris->kode_kategori ?? ''))) ?: $baris['kode']['huruf'];
+            $kodeDasarBaris = $kodeKatBaris . '.' . $baris['kode']['nomor'];
+
             $sig = $this->formatSidikJariAset(
-                $baris['kode']['dasar'],
+                $kodeDasarBaris,
                 $baris['nama_aset'],
                 $baris['nama_cabang'],
                 $this->rapikanSpasi($r['merk'] ?? null) ?: '-',

@@ -52,6 +52,7 @@ class DataStokController extends Controller
                     'total_jenis' => 0,
                     'total_jumlah' => 0,
                     'stok_tersedia' => 0,
+                    'perlu_restok' => 0,
                     'stok_kosong' => 0,
                     'jumlah_satuan' => 0,
                 ],
@@ -61,6 +62,7 @@ class DataStokController extends Controller
             ]);
         }
 
+        DataStok::pastikanKolomBatasRestok();
         $semuaStok = DataStok::query()->get();
         $daftarSatuan = $semuaStok->pluck('satuan')
             ->map(fn ($s) => trim((string) $s))
@@ -73,6 +75,7 @@ class DataStokController extends Controller
             'total_jenis' => $semuaStok->count(),
             'total_jumlah' => (int) $semuaStok->sum('jumlah'),
             'stok_tersedia' => $semuaStok->where('jumlah', '>', 0)->count(),
+            'perlu_restok' => $semuaStok->filter(fn (DataStok $s) => $s->perluRestok())->count(),
             'stok_kosong' => $semuaStok->where('jumlah', '<=', 0)->count(),
             'jumlah_satuan' => $daftarSatuan->count(),
         ];
@@ -102,11 +105,15 @@ class DataStokController extends Controller
             return $resp;
         }
 
+        DataStok::pastikanKolomBatasRestok();
+
         $validated = $request->validate([
             'nama_barang' => 'required|string|max:255',
             'jumlah' => 'required|integer|min:0',
             'harga' => 'nullable|numeric|min:0|max:9999999999999',
             'satuan' => 'nullable|string|max:50',
+            'batas_restok' => 'nullable|integer|min:1|max:1000000',
+            'satuan_besar' => 'nullable|string|max:100',
             'keterangan' => 'nullable|string|max:255',
             'foto_barang' => 'nullable|file|mimes:jpg,jpeg,png,webp,gif,bmp|max:10240',
         ], [
@@ -166,13 +173,29 @@ class DataStokController extends Controller
         }
 
         $harga = (float) ($validated['harga'] ?? 0);
+        $namaBersih = trim((string) $validated['nama_barang']);
+        $aturanDefault = DataStok::aturanRestokDefault($namaBersih, $satuan);
+        $batasRestok = isset($validated['batas_restok']) && (int) $validated['batas_restok'] >= 1
+            ? (int) $validated['batas_restok']
+            : $aturanDefault['batas_restok'];
+        $satuanBesar = trim((string) ($validated['satuan_besar'] ?? ''));
+        if ($satuanBesar === '') {
+            $satuanBesar = $aturanDefault['satuan_besar'];
+        }
+        $payloadRestok = [];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('data_stoks', 'batas_restok')) {
+            $payloadRestok['batas_restok'] = $batasRestok;
+        }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('data_stoks', 'satuan_besar')) {
+            $payloadRestok['satuan_besar'] = $satuanBesar;
+        }
 
-        $stok = DB::transaction(function () use ($validated, $jumlah, $harga, $satuan, $keterangan, $fotoPath) {
+        $stok = DB::transaction(function () use ($namaBersih, $jumlah, $harga, $satuan, $keterangan, $fotoPath, $payloadRestok) {
             $urutanBerikut = ((int) DataStok::max('urutan')) + 1;
 
-            return DataStok::create(($harga > 0 ? ['harga' => $harga] : []) + [
+            return DataStok::create(($harga > 0 ? ['harga' => $harga] : []) + $payloadRestok + [
                 'urutan' => $urutanBerikut,
-                'nama_barang' => trim((string) $validated['nama_barang']),
+                'nama_barang' => $namaBersih,
                 'jumlah' => $jumlah,
                 'satuan' => $satuan,
                 'keterangan' => $keterangan !== '' ? $keterangan : null,
@@ -204,11 +227,15 @@ class DataStokController extends Controller
             return $resp;
         }
 
+        DataStok::pastikanKolomBatasRestok();
+
         $validated = $request->validate([
             'nama_barang' => 'required|string|max:255',
             'jumlah' => 'required|integer|min:0',
             'harga' => 'nullable|numeric|min:0|max:9999999999999',
             'satuan' => 'nullable|string|max:50',
+            'batas_restok' => 'nullable|integer|min:1|max:1000000',
+            'satuan_besar' => 'nullable|string|max:100',
             'keterangan' => 'nullable|string|max:255',
             'foto_barang' => 'nullable|file|mimes:jpg,jpeg,png,webp,gif,bmp|max:10240',
         ], [
@@ -284,8 +311,27 @@ class DataStokController extends Controller
             ? ['harga' => (float) ($validated['harga'] ?? 0)]
             : [];
 
-        $stok->update($dataHarga + [
-            'nama_barang' => trim((string) $validated['nama_barang']),
+        $namaBaruBersih = trim((string) $validated['nama_barang']);
+        $aturanDefaultEdit = DataStok::aturanRestokDefault($namaBaruBersih, $satuanBaru);
+        $payloadRestokEdit = [];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('data_stoks', 'batas_restok')) {
+            if ($request->filled('batas_restok') && (int) $validated['batas_restok'] >= 1) {
+                $payloadRestokEdit['batas_restok'] = (int) $validated['batas_restok'];
+            } elseif ($stok->batas_restok === null || mb_strtolower($namaBaruBersih) !== mb_strtolower((string) $stok->nama_barang)) {
+                $payloadRestokEdit['batas_restok'] = $aturanDefaultEdit['batas_restok'];
+            }
+        }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('data_stoks', 'satuan_besar')) {
+            $labelInput = trim((string) ($validated['satuan_besar'] ?? ''));
+            if ($labelInput !== '') {
+                $payloadRestokEdit['satuan_besar'] = $labelInput;
+            } elseif (empty($stok->satuan_besar) || mb_strtolower($namaBaruBersih) !== mb_strtolower((string) $stok->nama_barang)) {
+                $payloadRestokEdit['satuan_besar'] = $aturanDefaultEdit['satuan_besar'];
+            }
+        }
+
+        $stok->update($dataHarga + $payloadRestokEdit + [
+            'nama_barang' => $namaBaruBersih,
             'jumlah' => $jumlahBaru,
             'satuan' => $satuanBaru,
             'keterangan' => $ketBaru !== '' ? $ketBaru : null,
@@ -543,6 +589,9 @@ class DataStokController extends Controller
             $query->where('jumlah', '>', 0);
         } elseif ($st === 'kosong') {
             $query->where('jumlah', '<=', 0);
+        } elseif ($st === 'restok') {
+            $idsRestok = DataStok::query()->get()->filter(fn (DataStok $x) => $x->perluRestok())->pluck('id')->all();
+            $query->whereIn('id', ! empty($idsRestok) ? $idsRestok : [-1]);
         }
 
         return $query;

@@ -143,6 +143,64 @@ class DashboardTest extends TestCase
         $this->assertSame('Alat Logistik', $keyBca->fresh()->kategori->nama_kategori);
     }
 
+    public function test_revisi_mitra_kode_kategori_aset_berjalan_sewa_bangunan_dan_restok_satuan_terbesar(): void
+    {
+        $this->travelTo('2026-12-07 10:00:00');
+        \App\Http\Controllers\PembayaranSewaBangunanController::pastikanTabelTersedia();
+        DataStok::pastikanKolomBatasRestok();
+
+        $katBangunan = Kategori::create(['nama_kategori' => 'Tanah dan Bangunan', 'kode_kategori' => 'A']);
+        $katFurn = Kategori::create(['nama_kategori' => 'Furniture', 'kode_kategori' => 'B']);
+        $katElek = Kategori::create(['nama_kategori' => 'Elektronik', 'kode_kategori' => 'C']);
+        $katKend = Kategori::create(['nama_kategori' => 'Kendaraan Operasional', 'kode_kategori' => 'D']);
+        $katLog = Kategori::create(['nama_kategori' => 'Alat Logistik', 'kode_kategori' => 'F']);
+        $cabang = Cabang::create(['nama_cabang' => 'Perak']);
+
+        $itemAc = Item::create(['kategori_id' => $katFurn->id, 'nama_aset' => 'AC', 'awal_serial' => '-', 'urutan' => 31, 'warna_seri' => '#10b981']);
+        $itemPalet = Item::create(['kategori_id' => $katLog->id, 'nama_aset' => 'PALET KAYU', 'awal_serial' => '-', 'urutan' => 4, 'warna_seri' => '#10b981']);
+        $itemMotor = Item::create(['kategori_id' => $katKend->id, 'nama_aset' => 'MOTOR', 'awal_serial' => '-', 'urutan' => 2, 'warna_seri' => '#10b981']);
+        $itemBangunan = Item::create(['kategori_id' => $katBangunan->id, 'nama_aset' => 'BANGUNAN', 'awal_serial' => '-', 'urutan' => 2, 'warna_seri' => '#10b981']);
+
+        $asetAc = $this->buatAset($itemAc, $cabang, 'B.31/25062023/1', 'Baik', '2023-06-25', 3000000);
+        $asetAc->update(['status_berjalan' => 'Aset Berjalan']);
+        $asetPalet = $this->buatAset($itemPalet, $cabang, 'F.04/25062023/475', 'Baik', '2023-06-25', 15000);
+        $asetMotor = $this->buatAset($itemMotor, $cabang, 'D.02/25062023/10', 'Baik', '2023-06-25', 18000000);
+        $asetMotor->update(['status_berjalan' => 'Aset Tidak Berjalan']);
+        $asetBangunan = $this->buatAset($itemBangunan, $cabang, 'A.02/25062023/002', 'Baik', '2023-06-25', 150000000);
+
+        $katLog->update(['kode_kategori' => 'E']);
+        Kategori::sinkronkanAwalanKodeAset($katLog->id, 'E', 'F');
+        Kategori::selaraskanKategoriMurni(true);
+        DetailAset::selaraskanTipeBerjalanDatabase(true);
+
+        $this->assertSame($katElek->id, $asetAc->fresh()->kategori_id);
+        $this->assertSame('C.31/25062023/1', $asetAc->fresh()->kode_aset);
+        $this->assertSame('E.04/25062023/475', $asetPalet->fresh()->kode_aset);
+        $this->assertSame('Aset Tidak Berjalan', $asetAc->fresh()->status_berjalan);
+        $this->assertSame('Aset Berjalan', $asetMotor->fresh()->status_berjalan);
+
+        $master = $this->buatPengguna('master_admin');
+        $this->actingAs($master)
+            ->postJson(route('pembayaran_sewa_bangunan.simpan', ['asetId' => $asetBangunan->aset_id]), [
+                'kontrak_tahunan_terakhir' => '2025-12-20',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('item.kontrak_tahunan_selanjutnya', '2026-12-20');
+
+        DataStok::create(['urutan' => 1, 'nama_barang' => 'Lakban Dmk', 'jumlah' => 54, 'satuan' => 'Roll']);
+        DataStok::create(['urutan' => 2, 'nama_barang' => 'Lakban Merah', 'jumlah' => 72, 'satuan' => 'Roll']);
+        DataStok::create(['urutan' => 3, 'nama_barang' => 'Lakban Biru', 'jumlah' => 73, 'satuan' => 'Roll']);
+
+        $this->actingAs($master)->get('/masteradmin')
+            ->assertOk()
+            ->assertViewHas('totalSewaBangunanJatuhTempo', 1)
+            ->assertSee('Sewa Kontrak 1 Thn Jatuh Tempo')
+            ->assertSee('Lakban Dmk (Sisa 54 Roll)')
+            ->assertSee('Lakban Merah (Sisa 72 Roll)')
+            ->assertDontSee('Lakban Biru');
+    }
+
     public function test_dashboard_kosong_tetap_tampil_dan_halaman_pengajuan_memuat_paginasi(): void
     {
         foreach (['master_admin' => ['/masteradmin', '/masteradmin/pengajuan'], 'admin' => ['/admin/dashboard', '/admin/pengajuan']] as $role => [$dashboard, $pengajuan]) {

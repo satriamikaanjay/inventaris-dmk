@@ -136,6 +136,13 @@
             'caps'      => ['view', 'edit', 'export'],
             'labels'    => ['view' => 'Buka Menu', 'edit' => 'Isi & Ubah Jadwal', 'export' => 'Ekspor Excel & PDF'],
         ],
+        'pembayaran_sewa_bangunan' => [
+            'nama'      => 'Pembayaran Sewa Kontrak Tanah dan Bangunan',
+            'grup'      => 'MANAJEMEN ASET',
+            'deskripsi' => 'Kelola jadwal pembayaran sewa kontrak tahunan (1 tahun) aset tanah dan bangunan beserta riwayat & ekspor laporan',
+            'caps'      => ['view', 'edit', 'export'],
+            'labels'    => ['view' => 'Buka Menu', 'edit' => 'Isi & Ubah Jadwal', 'export' => 'Ekspor Excel & PDF'],
+        ],
         'kategori_aset' => [
             'nama'      => 'Kategori Aset',
             'grup'      => 'MASTER DATA',

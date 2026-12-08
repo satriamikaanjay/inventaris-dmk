@@ -512,7 +512,7 @@ class AdminPengajuanController extends Controller
                         'Ruangan' => $ruanganBaru,
                         'riwayat_mutasi' => 'Mutasi dari '.($row->cabang_asal ?: '-').' ('.($row->ruangan_asal ?: '-').') ke '.$namaCabangTujuanFinal.' ('.$ruanganBaru.') ['.$row->nomor_pengajuan.']',
                         'tanggal_mutasi' => $tglAksi,
-                        'status_berjalan' => DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $ruanganBaru, $namaCabangTujuanFinal),
+                        'status_berjalan' => DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $ruanganBaru, $namaCabangTujuanFinal, $aset->kategori_id),
                     ];
                     if ($targetCabangObj) {
                         $updateAset['cabang_id'] = $targetCabangObj->id;
@@ -551,7 +551,7 @@ class AdminPengajuanController extends Controller
                     if ($statusBaru === 'Selesai') {
                         $updateServis['status_maintenance'] = 'Selesai Servis ('.$row->nomor_pengajuan.')';
                         $updateServis['status_aset'] = 'Baik';
-                        $updateServis['status_berjalan'] = DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $aset->Ruangan, $aset->lokasi_saat_ini);
+                        $updateServis['status_berjalan'] = DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $aset->Ruangan, $aset->lokasi_saat_ini, $aset->kategori_id);
                         $updateServis['servis_terakhir'] = date('Y-m-d');
                     } else {
                         $updateServis['status_aset'] = 'Perbaikan';
@@ -562,7 +562,7 @@ class AdminPengajuanController extends Controller
                     if ($statusBaru === 'Selesai') {
                         $aset->update([
                             'status_aset' => 'Baik',
-                            'status_berjalan' => DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $aset->Ruangan, $aset->lokasi_saat_ini),
+                            'status_berjalan' => DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $aset->Ruangan, $aset->lokasi_saat_ini, $aset->kategori_id),
                         ]);
                     } else {
                         $aset->update([

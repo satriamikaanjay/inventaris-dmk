@@ -44,10 +44,12 @@ class DataStokSeeder extends Seeder
 
     public function run(): void
     {
+        DataStok::pastikanKolomBatasRestok();
         foreach (self::daftarAwal() as $item) {
+            $aturan = DataStok::aturanRestokDefault($item['nama_barang'], $item['satuan']);
             DataStok::firstOrCreate(
                 ['nama_barang' => $item['nama_barang']],
-                $item
+                $item + $aturan
             );
         }
     }

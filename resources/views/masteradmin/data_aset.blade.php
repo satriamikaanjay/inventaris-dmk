@@ -1024,7 +1024,7 @@
                             <div class="grid-1">
                                 <div class="form-group">
                                     <label>Pilih Kategori Master <span style="color: var(--danger-color); font-weight: bold; font-size: 14px;">*</span></label>
-                                    <select id="pilih_kategori" name="kategori_id" required onchange="filterAsetByKategori(); kalkulasiUrutanOtomatis(); updateAutoGenerate();">
+                                    <select id="pilih_kategori" name="kategori_id" required onchange="filterAsetByKategori(); kalkulasiUrutanOtomatis(); updateAutoGenerate(); sinkronkanPilihanTipeAset('tambah', null, true);">
                                         <option value="">-- Pilih Kategori --</option>
                                         @foreach($kategoris as $kat)
                                         <option value="{{ $kat->id }}" data-kode="{{ $kat->kode_kategori }}">{{ $kat->nama_kategori }}</option>
@@ -1127,7 +1127,7 @@
                                     <select id="tambah_status_berjalan" name="status_berjalan" required>
                                         <option value="Aset Tidak Berjalan" selected>Aset Tidak Berjalan</option>
                                         <option value="Aset Tidak Terpakai">Aset Tidak Terpakai</option>
-                                        <option value="Aset Berjalan">Aset Berjalan (Khusus Mobil)</option>
+                                        <option value="Aset Berjalan">Aset Berjalan (Khusus Kendaraan Operasional)</option>
                                     </select>
                                     <span id="hint_tambah_tipe_aset" style="font-size: 11px; color: var(--text-muted);"></span>
                                 </div>
@@ -1237,7 +1237,7 @@
                             </div>
                             <div class="grid-2">
                                 <div class="form-group"><label>Kategori Master <span style="color: var(--danger-color); font-weight: bold; font-size: 14px;">*</span></label>
-                                    <select id="edit_kategori" name="kategori_id" required>
+                                    <select id="edit_kategori" name="kategori_id" required onchange="sinkronkanPilihanTipeAset('edit', null, true)">
                                         @foreach($kategoris as $kat) <option value="{{ $kat->id }}">{{ $kat->nama_kategori }}</option> @endforeach
                                     </select>
                                 </div>
@@ -1300,7 +1300,7 @@
                                     <select id="edit_status_berjalan" name="status_berjalan" required>
                                         <option value="Aset Tidak Berjalan">Aset Tidak Berjalan</option>
                                         <option value="Aset Tidak Terpakai">Aset Tidak Terpakai</option>
-                                        <option value="Aset Berjalan">Aset Berjalan (Khusus Mobil)</option>
+                                        <option value="Aset Berjalan">Aset Berjalan (Khusus Kendaraan Operasional)</option>
                                     </select>
                                     <span id="hint_edit_tipe_aset" style="font-size: 11px; color: var(--text-muted);"></span>
                                 </div>
@@ -1710,6 +1710,7 @@
         }
 
         function sinkronkanPilihanTipeAset(mode, nilaiPreferensi = null, forceAuto = false) {
+            const katEl = document.getElementById(mode === 'edit' ? 'edit_kategori' : 'pilih_kategori');
             const itemEl = document.getElementById(mode === 'edit' ? 'edit_item' : 'pilih_aset');
             const ruanganEl = document.getElementById(mode === 'edit' ? 'edit_ruangan' : 'input_ruangan_tambah');
             const lokasiEl = document.getElementById(mode === 'edit' ? 'edit_lokasi_spesifik' : 'input_lokasi_tambah');
@@ -1717,27 +1718,40 @@
             const hintEl = document.getElementById(mode === 'edit' ? 'hint_edit_tipe_aset' : 'hint_tambah_tipe_aset');
             if (!tipeEl) return;
 
-            const selectedOptText = (itemEl && itemEl.selectedIndex >= 0 && itemEl.options[itemEl.selectedIndex])
-                ? String(itemEl.options[itemEl.selectedIndex].text || '')
+            let selectedKatText = (katEl && katEl.selectedIndex >= 0 && katEl.options[katEl.selectedIndex] && katEl.value !== '')
+                ? String(katEl.options[katEl.selectedIndex].text || '')
                 : '';
-            const isMobil = selectedOptText.toLowerCase().includes('mobil');
+            const selectedItemOpt = (itemEl && itemEl.selectedIndex >= 0 && itemEl.options[itemEl.selectedIndex])
+                ? itemEl.options[itemEl.selectedIndex]
+                : null;
+            if (!selectedKatText && selectedItemOpt && katEl) {
+                const itemKatId = selectedItemOpt.getAttribute('data-kategori') || '';
+                if (itemKatId) {
+                    const matchOpt = Array.from(katEl.options).find(function (o) { return String(o.value) === String(itemKatId); });
+                    if (matchOpt) selectedKatText = String(matchOpt.text || '');
+                }
+            }
+            const selectedOptText = selectedItemOpt ? String(selectedItemOpt.text || '') : '';
+            const isKendaraanOperasional = selectedKatText !== ''
+                ? selectedKatText.toLowerCase().includes('kendaraan')
+                : /\b(mobil|motor|truck|truk|bus|kendaraan)\b/i.test(selectedOptText);
             const ruanganLower = String(ruanganEl ? ruanganEl.value : '').trim().toLowerCase();
             const lokasiLower = String(lokasiEl ? lokasiEl.value : '').trim().toLowerCase();
             const isGudang = ruanganLower.includes('gudang') || lokasiLower.includes('gudang');
 
-            const allowed = isMobil
+            const allowed = isKendaraanOperasional
                 ? ['Aset Berjalan', 'Aset Tidak Berjalan', 'Aset Tidak Terpakai']
                 : ['Aset Tidak Berjalan', 'Aset Tidak Terpakai'];
 
             const autoVal = isGudang
                 ? 'Aset Tidak Terpakai'
-                : (isMobil ? 'Aset Berjalan' : 'Aset Tidak Berjalan');
+                : (isKendaraanOperasional ? 'Aset Berjalan' : 'Aset Tidak Berjalan');
 
             const pesanHint = isGudang
                 ? 'Lokasi Gudang: otomatis disarankan Aset Tidak Terpakai.'
-                : (isMobil
-                    ? 'Aset Mobil dapat menggunakan Aset Berjalan, Aset Tidak Berjalan, atau Aset Tidak Terpakai.'
-                    : 'Aset non-mobil menggunakan Aset Tidak Berjalan, atau Aset Tidak Terpakai jika di Gudang.');
+                : (isKendaraanOperasional
+                    ? 'Kategori Kendaraan Operasional dapat menggunakan Aset Berjalan, Aset Tidak Berjalan, atau Aset Tidak Terpakai.'
+                    : 'Selain Kendaraan Operasional hanya menggunakan Aset Tidak Berjalan, atau Aset Tidak Terpakai jika di Gudang.');
 
             Array.from(tipeEl.options).forEach(opt => {
                 const cocok = allowed.includes(opt.value);

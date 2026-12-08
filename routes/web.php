@@ -25,6 +25,7 @@ use App\Http\Controllers\DeveloperController;
     use App\Http\Controllers\NotifikasiController;
     use App\Http\Controllers\TrackingPengadaanController;
 use App\Http\Controllers\PembayaranKendaraanController;
+use App\Http\Controllers\PembayaranSewaBangunanController;
     use App\Http\Controllers\DataStokController;
     use App\Http\Controllers\LaporanDataStokController;
     use App\Http\Controllers\LiveSyncController;
@@ -114,6 +115,10 @@ use App\Http\Controllers\PembayaranKendaraanController;
         // [KUIZ-PDF] Route Ekspor PDF Pembayaran Kendaraan (Master Admin) -> PembayaranKendaraanController@exportPdf
         Route::get('/pembayaran-kendaraan/export-pdf', [PembayaranKendaraanController::class, 'exportPdf'])->name('pembayaran_kendaraan.export.pdf');
         Route::post('/pembayaran-kendaraan/{asetId}', [PembayaranKendaraanController::class, 'simpan'])->name('pembayaran_kendaraan.simpan');
+        Route::get('/pembayaran-sewa-bangunan', [PembayaranSewaBangunanController::class, 'index'])->name('pembayaran_sewa_bangunan.index');
+        Route::get('/pembayaran-sewa-bangunan/export-excel', [PembayaranSewaBangunanController::class, 'exportExcel'])->name('pembayaran_sewa_bangunan.export.excel');
+        Route::get('/pembayaran-sewa-bangunan/export-pdf', [PembayaranSewaBangunanController::class, 'exportPdf'])->name('pembayaran_sewa_bangunan.export.pdf');
+        Route::post('/pembayaran-sewa-bangunan/{asetId}', [PembayaranSewaBangunanController::class, 'simpan'])->name('pembayaran_sewa_bangunan.simpan');
         Route::get('/pengajuan', [AdminPengajuanController::class, 'index'])->name('masteradmin.pengajuan.index');
         Route::post('/pengajuan/{id}/status', [AdminPengajuanController::class, 'updateStatus'])->name('masteradmin.pengajuan.status');
         Route::post('/pengajuan/{id}/harga', [AdminPengajuanController::class, 'updateHarga'])->name('masteradmin.pengajuan.harga');
@@ -212,6 +217,10 @@ use App\Http\Controllers\PembayaranKendaraanController;
         // [KUIZ-PDF] Route Ekspor PDF Pembayaran Kendaraan (Admin) -> PembayaranKendaraanController@exportPdf
         Route::get('/pembayaran-kendaraan/export-pdf', [PembayaranKendaraanController::class, 'exportPdf'])->name('admin.pembayaran_kendaraan.export.pdf');
         Route::post('/pembayaran-kendaraan/{asetId}', [PembayaranKendaraanController::class, 'simpan'])->name('admin.pembayaran_kendaraan.simpan');
+        Route::get('/pembayaran-sewa-bangunan', [PembayaranSewaBangunanController::class, 'index'])->name('admin.pembayaran_sewa_bangunan.index');
+        Route::get('/pembayaran-sewa-bangunan/export-excel', [PembayaranSewaBangunanController::class, 'exportExcel'])->name('admin.pembayaran_sewa_bangunan.export.excel');
+        Route::get('/pembayaran-sewa-bangunan/export-pdf', [PembayaranSewaBangunanController::class, 'exportPdf'])->name('admin.pembayaran_sewa_bangunan.export.pdf');
+        Route::post('/pembayaran-sewa-bangunan/{asetId}', [PembayaranSewaBangunanController::class, 'simpan'])->name('admin.pembayaran_sewa_bangunan.simpan');
         Route::post('/generate-qr/{id}', [AdminBarcodeController::class, 'generateSingleQr'])
             ->withoutMiddleware('role:admin')
             ->middleware('role:admin,master_admin')

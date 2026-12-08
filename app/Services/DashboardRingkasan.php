@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Http\Controllers\AdminPengajuanController;
 use App\Http\Controllers\PembayaranKendaraanController;
+use App\Http\Controllers\PembayaranSewaBangunanController;
 use App\Models\Cabang;
 use App\Models\DataStok;
 use App\Models\DetailAset;
+use App\Models\Kategori;
 use App\Models\RiwayatAktivitas;
 use App\Models\User;
 use App\Support\RolePermission;
@@ -40,6 +42,11 @@ class DashboardRingkasan
      */
     public function susun(?User $pengguna, mixed $cabangDipilih = null): array
     {
+        try {
+            Kategori::selaraskanKategoriMurni();
+        } catch (\Throwable $e) {
+        }
+
         $role = $pengguna?->role;
         $boleh = fn (string $modul): bool => RolePermission::isMasterAdmin($role) || RolePermission::can($role, $modul, 'view');
 
@@ -48,13 +55,30 @@ class DashboardRingkasan
 
         $queryAset = fn () => DetailAset::query()->when($cabang, fn ($query) => $query->where('cabang_id', $cabang->id));
 
-        $jatuhTempo = $boleh('pembayaran_kendaraan')
+        $jatuhTempoKendaraan = $boleh('pembayaran_kendaraan')
             ? collect(PembayaranKendaraanController::daftarJatuhTempo($cabang?->id))
+                ->map(fn (array $item): array => $item + ['tipe_tugas' => 'kendaraan'])
             : collect();
 
-        $stokMenipis = $boleh('data_stok') && Schema::hasTable('data_stoks')
-            ? DataStok::where('jumlah', '<=', DataStok::BATAS_STOK_MENIPIS)->orderBy('jumlah')->orderBy('nama_barang')->get(['id', 'nama_barang', 'jumlah', 'satuan'])
+        $jatuhTempoSewaBangunan = $boleh('pembayaran_sewa_bangunan')
+            ? collect(PembayaranSewaBangunanController::daftarJatuhTempo($cabang?->id))
             : collect();
+
+        $jatuhTempo = $jatuhTempoKendaraan
+            ->concat($jatuhTempoSewaBangunan)
+            ->sortBy('sisa_hari')
+            ->values();
+
+        $stokMenipis = collect();
+        if ($boleh('data_stok') && Schema::hasTable('data_stoks')) {
+            DataStok::pastikanKolomBatasRestok();
+            $stokMenipis = DataStok::query()
+                ->orderBy('jumlah')
+                ->orderBy('nama_barang')
+                ->get()
+                ->filter(fn (DataStok $stok): bool => $stok->perluRestok())
+                ->values();
+        }
 
         return [
             'daftarCabang' => $daftarCabang,
@@ -62,7 +86,10 @@ class DashboardRingkasan
             'totalAset' => $queryAset()->count(),
             'totalPerluServis' => $queryAset()->whereIn('status_aset', self::STATUS_PERLU_SERVIS)->count(),
             'jatuhTempo' => $jatuhTempo,
-            'totalKendaraanJatuhTempo' => $jatuhTempo->pluck('aset_id')->unique()->count(),
+            'jatuhTempoKendaraan' => $jatuhTempoKendaraan,
+            'jatuhTempoSewaBangunan' => $jatuhTempoSewaBangunan,
+            'totalKendaraanJatuhTempo' => $jatuhTempoKendaraan->pluck('aset_id')->unique()->count(),
+            'totalSewaBangunanJatuhTempo' => $jatuhTempoSewaBangunan->pluck('aset_id')->unique()->count(),
             'stokMenipis' => $stokMenipis,
             'pengajuan' => $this->ringkasanPengajuan($boleh('pengajuan'), $cabang?->nama_cabang),
             'kondisiAset' => $this->kondisiAset($queryAset()->select('status_aset', DB::raw('count(*) as total'))->groupBy('status_aset')->get()),

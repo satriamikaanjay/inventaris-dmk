@@ -36,8 +36,9 @@ class LiveSyncController extends Controller
             'data_aset'          => [$scopes['aset'], $scopes['master'], $this->fileSignature(storage_path('app/lampiran_meta.json'))],
             'data_stok'          => [$scopes['stok']],
             'barcode'            => [$scopes['aset'], $scopes['master'], $scopes['qr']],
-            'tracking_pengadaan'    => [$scopes['aset'], $scopes['master']],
-            'pembayaran_kendaraan'  => [$scopes['aset'], $scopes['master']],
+            'tracking_pengadaan'       => [$scopes['aset'], $scopes['master']],
+            'pembayaran_kendaraan'     => [$scopes['aset'], $scopes['master']],
+            'pembayaran_sewa_bangunan' => [$scopes['aset'], $scopes['master']],
             'laporan_data_stok'  => [$scopes['stok'], $scopes['pengajuan'], $scopes['master']],
             'laporan'            => [$scopes['aset'], $scopes['master'], $scopes['pengajuan']],
             'notifikasi'         => [$scopes['aset'], $scopes['master'], $scopes['reset_req']],
@@ -54,13 +55,14 @@ class LiveSyncController extends Controller
         $notifCount = $this->computeSidebarNotifCount();
         $pengajuanPending = AdminPengajuanController::hitungRingkasanPending();
         $kendaraanDue = PembayaranKendaraanController::hitungRingkasanJatuhTempo();
+        $sewaBangunanDue = PembayaranSewaBangunanController::hitungRingkasanJatuhTempo();
         $roleUserAktif = 'admin';
         if (Auth::check()) {
             $roleUserAktif = \App\Support\RolePermission::normalizeRole(Auth::user()->role ?? 'admin');
         }
         $permUpdatedAt = \App\Support\RolePermission::version();
         $permissionsUser = \App\Support\RolePermission::forRole($roleUserAktif === 'master_admin' ? 'admin' : $roleUserAktif);
-        $sidebarVersion = sha1($scopes['aset'] . '|' . $scopes['reset_req'] . '|' . $notifCount . '|' . ($pengajuanPending['total_pending'] ?? 0) . '|' . ($kendaraanDue['total_item_urgent'] ?? 0) . '|' . $permUpdatedAt);
+        $sidebarVersion = sha1($scopes['aset'] . '|' . $scopes['reset_req'] . '|' . $notifCount . '|' . ($pengajuanPending['total_pending'] ?? 0) . '|' . ($kendaraanDue['total_item_urgent'] ?? 0) . '|' . ($sewaBangunanDue['total_item_urgent'] ?? 0) . '|' . $permUpdatedAt);
 
         return response()
             ->json([
@@ -69,6 +71,7 @@ class LiveSyncController extends Controller
                 'notif_count'       => $notifCount,
                 'pengajuan_pending' => $pengajuanPending,
                 'kendaraan_due'     => $kendaraanDue,
+                'sewa_bangunan_due' => $sewaBangunanDue,
                 'perm_updated_at'   => $permUpdatedAt,
                 'permissions'       => $permissionsUser,
                 'scope'             => $scope,

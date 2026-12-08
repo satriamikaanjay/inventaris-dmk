@@ -490,13 +490,50 @@ class DetailAset extends Model
     }
 
     /**
-     * Mengecek apakah nama aset merupakan kendaraan mobil (satu-satunya aset yang boleh "Aset Berjalan").
+     * Mengecek apakah aset termasuk kategori Kendaraan Operasional (satu-satunya kategori yang boleh "Aset Berjalan").
      */
-    public static function apakahAsetMobil(?string $namaAset): bool
+    public static function apakahKendaraanOperasional(?string $namaAset = null, $kategori = null): bool
     {
-        $norm = mb_strtolower(trim((string) $namaAset), 'UTF-8');
+        $namaKat = null;
+        if ($kategori instanceof Kategori) {
+            $namaKat = (string) $kategori->nama_kategori;
+        } elseif (is_int($kategori) || (is_string($kategori) && ctype_digit(trim($kategori)))) {
+            $katId = (int) $kategori;
+            if ($katId > 0 && \Illuminate\Support\Facades\Schema::hasTable('kategoris')) {
+                $namaKat = (string) (DB::table('kategoris')->where('id', $katId)->value('nama_kategori') ?? '');
+            }
+        } elseif (is_string($kategori) && trim($kategori) !== '' && trim($kategori) !== '-') {
+            $namaKat = $kategori;
+        }
 
-        return $norm !== '' && str_contains($norm, 'mobil');
+        if ($namaKat !== null && trim($namaKat) !== '') {
+            return str_contains(mb_strtolower(trim($namaKat), 'UTF-8'), 'kendaraan');
+        }
+
+        $norm = mb_strtolower(trim((string) $namaAset), 'UTF-8');
+        if ($norm === '' || str_contains($norm, 'miniatur')) {
+            return false;
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('items') && \Illuminate\Support\Facades\Schema::hasTable('kategoris')) {
+            $katDariItem = DB::table('items as it')
+                ->join('kategoris as kt', 'it.kategori_id', '=', 'kt.id')
+                ->whereRaw('LOWER(TRIM(it.nama_aset)) = ?', [$norm])
+                ->value('kt.nama_kategori');
+            if (is_string($katDariItem) && trim($katDariItem) !== '') {
+                return str_contains(mb_strtolower(trim($katDariItem), 'UTF-8'), 'kendaraan');
+            }
+        }
+
+        return preg_match('/\b(mobil|motor|truck|truk|bus|kendaraan|pickup|pick\s*up)\b/u', $norm) === 1;
+    }
+
+    /**
+     * Alias kompatibilitas lama: kini mengecek seluruh Kendaraan Operasional (bukan hanya Mobil).
+     */
+    public static function apakahAsetMobil(?string $namaAset, $kategori = null): bool
+    {
+        return self::apakahKendaraanOperasional($namaAset, $kategori);
     }
 
     /**
@@ -514,15 +551,15 @@ class DetailAset extends Model
     /**
      * Menentukan Tipe Aset (status_berjalan) otomatis sesuai aturan bisnis:
      * - Aset di Gudang => "Aset Tidak Terpakai"
-     * - Aset Mobil (tidak di Gudang) => "Aset Berjalan"
-     * - Aset lainnya => "Aset Tidak Berjalan"
+     * - Kategori Kendaraan Operasional (tidak di Gudang) => "Aset Berjalan"
+     * - Aset kategori lainnya => "Aset Tidak Berjalan"
      */
-    public static function tentukanTipeAsetOtomatis(?string $namaAset, ?string $ruangan = null, ?string $lokasiSaatIni = null): string
+    public static function tentukanTipeAsetOtomatis(?string $namaAset, ?string $ruangan = null, ?string $lokasiSaatIni = null, $kategori = null): string
     {
         if (self::apakahDiGudang($ruangan, $lokasiSaatIni)) {
             return 'Aset Tidak Terpakai';
         }
-        if (self::apakahAsetMobil($namaAset)) {
+        if (self::apakahKendaraanOperasional($namaAset, $kategori)) {
             return 'Aset Berjalan';
         }
 
@@ -530,14 +567,14 @@ class DetailAset extends Model
     }
 
     /**
-     * Daftar Tipe Aset (status_berjalan) yang diizinkan berdasarkan jenis aset (Mobil vs Non-Mobil).
-     * "Aset Berjalan" hanya diizinkan untuk aset Mobil.
+     * Daftar Tipe Aset (status_berjalan) yang diizinkan berdasarkan kategori (Kendaraan Operasional vs Lainnya).
+     * "Aset Berjalan" khusus untuk kategori Kendaraan Operasional.
      *
      * @return array<int, string>
      */
-    public static function tipeAsetDiizinkan(?string $namaAset = null, ?string $ruangan = null, ?string $lokasiSaatIni = null): array
+    public static function tipeAsetDiizinkan(?string $namaAset = null, ?string $ruangan = null, ?string $lokasiSaatIni = null, $kategori = null): array
     {
-        if (self::apakahAsetMobil($namaAset)) {
+        if (self::apakahKendaraanOperasional($namaAset, $kategori)) {
             return ['Aset Berjalan', 'Aset Tidak Berjalan', 'Aset Tidak Terpakai'];
         }
 
@@ -563,28 +600,90 @@ class DetailAset extends Model
     /**
      * Memvalidasi atau menyelaraskan Tipe Aset sesuai aturan:
      * - Aset di Gudang => default "Aset Tidak Terpakai"
-     * - Aset Mobil => boleh "Aset Berjalan", "Aset Tidak Berjalan", atau "Aset Tidak Terpakai" (default "Aset Berjalan")
-     * - Aset lainnya => hanya boleh "Aset Tidak Berjalan" atau "Aset Tidak Terpakai" (default "Aset Tidak Berjalan")
+     * - Kategori Kendaraan Operasional => boleh "Aset Berjalan", "Aset Tidak Berjalan", atau "Aset Tidak Terpakai" (default "Aset Berjalan")
+     * - Kategori lainnya => hanya boleh "Aset Tidak Berjalan" atau "Aset Tidak Terpakai" (default "Aset Tidak Berjalan")
      */
     public static function validasiAtauSelaraskanTipeAset(
         ?string $namaAset,
         ?string $statusBerjalan,
         bool $paksaSelaras = false,
         ?string $ruangan = null,
-        ?string $lokasiSaatIni = null
+        ?string $lokasiSaatIni = null,
+        $kategori = null
     ): ?string {
-        $diizinkan = self::tipeAsetDiizinkan($namaAset, $ruangan, $lokasiSaatIni);
+        $diizinkan = self::tipeAsetDiizinkan($namaAset, $ruangan, $lokasiSaatIni, $kategori);
         $nilaiNorm = self::normalisasiTipeAset($statusBerjalan);
 
         if ($nilaiNorm === '') {
-            return self::tentukanTipeAsetOtomatis($namaAset, $ruangan, $lokasiSaatIni);
+            return self::tentukanTipeAsetOtomatis($namaAset, $ruangan, $lokasiSaatIni, $kategori);
         }
 
         if (in_array($nilaiNorm, $diizinkan, true)) {
             return $nilaiNorm;
         }
 
-        return $paksaSelaras ? self::tentukanTipeAsetOtomatis($namaAset, $ruangan, $lokasiSaatIni) : null;
+        return $paksaSelaras ? self::tentukanTipeAsetOtomatis($namaAset, $ruangan, $lokasiSaatIni, $kategori) : null;
+    }
+
+    /**
+     * Menyelaraskan nilai status_berjalan pada database agar:
+     * - Seluruh non-Kendaraan Operasional tidak ada yang memakai "Aset Berjalan".
+     * - Kendaraan Operasional (Mobil, Mobil Box, Motor, Truck, dll.) yang belum sinkron otomatis menjadi "Aset Berjalan" (kecuali di Gudang).
+     */
+    public static function selaraskanTipeBerjalanDatabase(bool $paksaKendaraanKeBerjalan = false): void
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('detail_aset') || ! \Illuminate\Support\Facades\Schema::hasTable('kategoris')) {
+            return;
+        }
+
+        $flagPath = storage_path('app/sync_kendaraan_operasional_v1.flag');
+        $jalankanMigrasiAwal = $paksaKendaraanKeBerjalan;
+        if (! $jalankanMigrasiAwal && ! app()->runningUnitTests() && ! is_file($flagPath)) {
+            $jalankanMigrasiAwal = true;
+        }
+
+        $rows = DB::table('detail_aset as da')
+            ->leftJoin('kategoris as kt', 'da.kategori_id', '=', 'kt.id')
+            ->leftJoin('items as it', 'da.item_id', '=', 'it.id')
+            ->get([
+                'da.aset_id',
+                'da.status_berjalan',
+                'da.Ruangan',
+                'da.lokasi_saat_ini',
+                'da.status_aset',
+                'kt.nama_kategori',
+                'it.nama_aset',
+            ]);
+
+        foreach ($rows as $row) {
+            $isKendaraan = self::apakahKendaraanOperasional(
+                (string) ($row->nama_aset ?? ''),
+                (string) ($row->nama_kategori ?? '')
+            );
+            $normStatus = self::normalisasiTipeAset((string) ($row->status_berjalan ?? ''));
+            $diGudang = self::apakahDiGudang($row->Ruangan ?? null, $row->lokasi_saat_ini ?? null);
+
+            if (! $isKendaraan && $normStatus === 'Aset Berjalan') {
+                DB::table('detail_aset')
+                    ->where('aset_id', $row->aset_id)
+                    ->update(['status_berjalan' => $diGudang ? 'Aset Tidak Terpakai' : 'Aset Tidak Berjalan']);
+                continue;
+            }
+
+            if ($isKendaraan) {
+                $kosong = ($normStatus === '' || $normStatus === '-');
+                $rusakBeratDilebur = str_contains(mb_strtolower((string) ($row->status_aset ?? ''), 'UTF-8'), 'dilebur');
+                if ($kosong || ($jalankanMigrasiAwal && $normStatus === 'Aset Tidak Berjalan' && ! $diGudang && ! $rusakBeratDilebur)) {
+                    DB::table('detail_aset')
+                        ->where('aset_id', $row->aset_id)
+                        ->update(['status_berjalan' => $diGudang ? 'Aset Tidak Terpakai' : 'Aset Berjalan']);
+                }
+            }
+        }
+
+        if ($jalankanMigrasiAwal && ! $paksaKendaraanKeBerjalan && ! app()->runningUnitTests()) {
+            @file_put_contents($flagPath, date('c'));
+        }
     }
 
     /**

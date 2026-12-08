@@ -88,6 +88,7 @@
         .badge-satuan { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
         .badge-satuan.is-dash { background: #f1f5f9; color: #64748b; border-color: #cbd5e1; }
         .badge-tersedia { background: #dcfce7; color: #166534; }
+        .badge-restok { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
         .badge-kosong { background: #fee2e2; color: #991b1b; }
 
         .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(2px); z-index: 9999; display: none; justify-content: center; align-items: center; padding: 18px; }
@@ -233,9 +234,9 @@
                 <span class="kpi-sub">{{ number_format($ringkasan['jumlah_satuan'], 0, ',', '.') }} variasi satuan</span>
             </div>
             <div class="kpi-card red">
-                <span class="kpi-label">Stok Kosong / Habis</span>
-                <span class="kpi-val">{{ number_format($ringkasan['stok_kosong'], 0, ',', '.') }} Item</span>
-                <span class="kpi-sub">Perlu pengadaan / restock</span>
+                <span class="kpi-label">Perlu Restok (&le; 1 Satuan Terbesar)</span>
+                <span class="kpi-val">{{ number_format($ringkasan['perlu_restok'] ?? $ringkasan['stok_kosong'], 0, ',', '.') }} Item</span>
+                <span class="kpi-sub">{{ number_format($ringkasan['stok_kosong'], 0, ',', '.') }} item habis (0)</span>
             </div>
         </section>
 
@@ -263,6 +264,7 @@
                 <select name="status_stok" id="filter-status-stok" class="stok-select" onchange="this.form.submit()">
                     <option value="">Semua Status</option>
                     <option value="tersedia" {{ $statusFilter === 'tersedia' ? 'selected' : '' }}>Tersedia (&gt; 0)</option>
+                    <option value="restok" {{ $statusFilter === 'restok' ? 'selected' : '' }}>Perlu Restok (&le; 1 Satuan Terbesar)</option>
                     <option value="kosong" {{ $statusFilter === 'kosong' ? 'selected' : '' }}>Kosong (0)</option>
                 </select>
 
@@ -297,26 +299,34 @@
                             @php
                                 $nomor = ($stoks->firstItem() ?? 1) + $idx;
                                 $isKosong = ((int) $stok->jumlah) <= 0;
+                                $isPerluRestok = $stok->perluRestok();
+                                $batasRestokVal = $stok->batasRestokEfektif();
+                                $satuanBesarVal = $stok->labelSatuanBesarEfektif();
+                                $deskripsiRestokVal = $stok->deskripsiBatasRestok();
                                 $satuanTeks = trim((string) ($stok->satuan ?? '-'));
                                 if ($satuanTeks === '') {
                                     $satuanTeks = '-';
                                 }
                                 $ketTeks = trim((string) ($stok->keterangan ?? ''));
                                 $stokPayload = [
-                                    'id'             => (int) $stok->id,
-                                    'nomor'          => $nomor,
-                                    'urutan'         => (int) ($stok->urutan ?? $nomor),
-                                    'nama_barang'    => (string) $stok->nama_barang,
-                                    'jumlah'         => (int) $stok->jumlah,
-                                    'harga'          => (float) $stok->harga,
-                                    'harga_fmt'      => $stok->harga > 0 ? 'Rp ' . number_format($stok->harga, 0, ',', '.') : '-',
-                                    'satuan'         => $satuanTeks,
-                                    'is_kosong'      => $isKosong,
-                                    'status_teks'    => $isKosong ? 'Kosong' : 'Tersedia',
-                                    'keterangan'     => $ketTeks !== '' ? $ketTeks : ($isKosong ? 'Stok kosong / perlu restock' : '-'),
-                                    'keterangan_raw' => $ketTeks,
-                                    'foto_barang'    => (string) ($stok->foto_barang ?? ''),
-                                    'updated_fmt'    => $stok->updated_at ? $stok->updated_at->format('d/m/Y H:i') : '-',
+                                    'id'               => (int) $stok->id,
+                                    'nomor'            => $nomor,
+                                    'urutan'           => (int) ($stok->urutan ?? $nomor),
+                                    'nama_barang'      => (string) $stok->nama_barang,
+                                    'jumlah'           => (int) $stok->jumlah,
+                                    'harga'            => (float) $stok->harga,
+                                    'harga_fmt'        => $stok->harga > 0 ? 'Rp ' . number_format($stok->harga, 0, ',', '.') : '-',
+                                    'satuan'           => $satuanTeks,
+                                    'batas_restok'     => $batasRestokVal,
+                                    'satuan_besar'     => $satuanBesarVal,
+                                    'deskripsi_restok' => $deskripsiRestokVal,
+                                    'is_kosong'        => $isKosong,
+                                    'is_perlu_restok'  => $isPerluRestok,
+                                    'status_teks'      => $isKosong ? 'Kosong' : ($isPerluRestok ? 'Perlu Restok' : 'Tersedia'),
+                                    'keterangan'       => $ketTeks !== '' ? $ketTeks : ($isKosong ? 'Stok kosong / perlu restock' : '-'),
+                                    'keterangan_raw'   => $ketTeks,
+                                    'foto_barang'      => (string) ($stok->foto_barang ?? ''),
+                                    'updated_fmt'      => $stok->updated_at ? $stok->updated_at->format('d/m/Y H:i') : '-',
                                 ];
                             @endphp
                             <tr class="{{ $isKosong ? 'row-kosong' : '' }}" data-stok-id="{{ $stok->id }}">
@@ -341,9 +351,12 @@
                                 <td style="text-align: center;">
                                     @if($isKosong)
                                         <span class="badge badge-kosong">Kosong</span>
+                                    @elseif($isPerluRestok)
+                                        <span class="badge badge-restok" title="Sisa stok &le; {{ $deskripsiRestokVal }}">Perlu Restok</span>
                                     @else
                                         <span class="badge badge-tersedia">Tersedia</span>
                                     @endif
+                                    <div style="font-size: 10.5px; color: #64748b; margin-top: 3px; font-weight: 600;">Restok &le; {{ $deskripsiRestokVal }}</div>
                                 </td>
                                 <td style="color: #64748b; font-size: 12.5px;">
                                     {{ $stokPayload['keterangan'] }}
@@ -444,7 +457,7 @@
                 <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
                     <div class="form-group">
                         <label for="tambah_stok_nama_barang">Nama Barang <span style="color: #dc2626;">*</span></label>
-                        <input type="text" id="tambah_stok_nama_barang" name="nama_barang" required maxlength="255" placeholder="Contoh: Lakban Dmk, Kertas A4, Tali Rafia">
+                        <input type="text" id="tambah_stok_nama_barang" name="nama_barang" required maxlength="255" placeholder="Contoh: Lakban Dmk, Kertas A4, Tali Rafia" oninput="isiOtomatisAturanRestokForm('tambah')">
                     </div>
 
                     <div class="form-grid-2">
@@ -454,7 +467,18 @@
                         </div>
                         <div class="form-group">
                             <label for="tambah_stok_satuan">Satuan</label>
-                            <input type="text" id="tambah_stok_satuan" name="satuan" list="daftar_satuan_stok" maxlength="50" placeholder="Roll, Rim, Ball, Kg, Buah, ...">
+                            <input type="text" id="tambah_stok_satuan" name="satuan" list="daftar_satuan_stok" maxlength="50" placeholder="Roll, Rim, Ball, Kg, Buah, ..." oninput="isiOtomatisAturanRestokForm('tambah')">
+                        </div>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label for="tambah_stok_satuan_besar">1 Satuan Terbesar</label>
+                            <input type="text" id="tambah_stok_satuan_besar" name="satuan_besar" maxlength="100" placeholder="Contoh: 1 Dus, 1 Ball, 1 Ikat">
+                        </div>
+                        <div class="form-group">
+                            <label for="tambah_stok_batas_restok">Isi 1 Satuan Terbesar (Pengingat Restok)</label>
+                            <input type="number" id="tambah_stok_batas_restok" name="batas_restok" min="1" step="1" placeholder="54 (Lakban DMK), 72 (Lakban lain)" oninput="perbaruiHintStatusStokForm('tambah')">
                         </div>
                     </div>
 
@@ -533,6 +557,10 @@
                         <div class="detail-stok-val" id="detail-stok-satuan">-</div>
                     </div>
                     <div class="detail-stok-box full">
+                        <div class="detail-stok-label">Batas Pengingat Restok (1 Satuan Terbesar)</div>
+                        <div class="detail-stok-val" id="detail-stok-batas-restok">-</div>
+                    </div>
+                    <div class="detail-stok-box full">
                         <div class="detail-stok-label">Keterangan</div>
                         <div class="detail-stok-val" id="detail-stok-keterangan" style="font-weight: 600; color: #334155;">-</div>
                     </div>
@@ -590,6 +618,17 @@
                         <div class="form-group">
                             <label for="edit_stok_satuan">Satuan</label>
                             <input type="text" id="edit_stok_satuan" name="satuan" list="daftar_satuan_stok" maxlength="50" placeholder="Roll, Rim, Ball, Kg, Buah, ...">
+                        </div>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label for="edit_stok_satuan_besar">1 Satuan Terbesar</label>
+                            <input type="text" id="edit_stok_satuan_besar" name="satuan_besar" maxlength="100" placeholder="Contoh: 1 Dus, 1 Ball, 1 Ikat">
+                        </div>
+                        <div class="form-group">
+                            <label for="edit_stok_batas_restok">Isi 1 Satuan Terbesar (Pengingat Restok)</label>
+                            <input type="number" id="edit_stok_batas_restok" name="batas_restok" min="1" step="1" oninput="perbaruiHintStatusStokForm('edit')">
                         </div>
                     </div>
 
@@ -679,21 +718,58 @@
                 }, 3200);
             }
 
+            function tebakAturanRestokJs(namaBarang, satuan) {
+                const nama = String(namaBarang || '').trim().toLowerCase();
+                const sat = String(satuan || '').trim();
+                const satLower = sat.toLowerCase();
+                if (nama.includes('lakban')) {
+                    return nama.includes('dmk') ? { batas: 54, label: '1 Dus' } : { batas: 72, label: '1 Dus' };
+                }
+                if (nama.includes('thermal') && nama.includes('label')) return { batas: 20, label: '1 Dus' };
+                if (nama.includes('wrapping') || nama.includes('stretch')) return { batas: 6, label: '1 Dus' };
+                if (nama.includes('stripping') || nama.includes('strapping')) return { batas: 2, label: '1 Ball' };
+                if (nama.includes('plastik buah')) return { batas: 5, label: '1 Pak' };
+                if (nama.includes('paku') && (satLower === 'kg' || satLower === 'kilo')) return { batas: 5, label: '1 Dus' };
+                if (satLower === 'rim') return { batas: 5, label: '1 Dus' };
+                if (satLower === 'botol') return { batas: 12, label: '1 Dus' };
+                if (satLower === 'pcs') return { batas: 12, label: '1 Pak' };
+                if (!sat || sat === '-') return { batas: 1, label: '1 Dus' };
+                return { batas: 1, label: '1 ' + sat };
+            }
+
+            window.isiOtomatisAturanRestokForm = function (mode) {
+                const namaEl = document.getElementById(mode === 'tambah' ? 'tambah_stok_nama_barang' : 'edit_stok_nama_barang');
+                const satEl = document.getElementById(mode === 'tambah' ? 'tambah_stok_satuan' : 'edit_stok_satuan');
+                const batasEl = document.getElementById(mode === 'tambah' ? 'tambah_stok_batas_restok' : 'edit_stok_batas_restok');
+                const labelEl = document.getElementById(mode === 'tambah' ? 'tambah_stok_satuan_besar' : 'edit_stok_satuan_besar');
+                const aturan = tebakAturanRestokJs(namaEl ? namaEl.value : '', satEl ? satEl.value : '');
+                if (batasEl && (!batasEl.dataset.manual || mode === 'tambah')) batasEl.value = aturan.batas;
+                if (labelEl && (!labelEl.dataset.manual || mode === 'tambah')) labelEl.value = aturan.label;
+                window.perbaruiHintStatusStokForm(mode);
+            };
+
             window.perbaruiHintStatusStokForm = function (mode) {
                 const jmlEl = document.getElementById(mode === 'tambah' ? 'tambah_stok_jumlah' : 'edit_stok_jumlah');
+                const batasEl = document.getElementById(mode === 'tambah' ? 'tambah_stok_batas_restok' : 'edit_stok_batas_restok');
                 const hintEl = document.getElementById(mode === 'tambah' ? 'hint-status-tambah-stok' : 'hint-status-edit-stok');
                 if (!jmlEl || !hintEl) return;
                 const val = parseInt(jmlEl.value || '0', 10);
+                const batas = Math.max(1, parseInt(batasEl?.value || '1', 10) || 1);
                 if (!Number.isNaN(val) && val <= 0) {
                     hintEl.style.background = '#fef2f2';
                     hintEl.style.borderColor = '#fecaca';
                     hintEl.style.color = '#991b1b';
-                    hintEl.textContent = 'Jumlah 0 — status stok akan tercatat sebagai Kosong.';
+                    hintEl.textContent = 'Jumlah 0 — status stok tercatat Kosong & masuk pengingat restok Dashboard.';
+                } else if (!Number.isNaN(val) && val <= batas) {
+                    hintEl.style.background = '#fffbeb';
+                    hintEl.style.borderColor = '#fde68a';
+                    hintEl.style.color = '#92400e';
+                    hintEl.textContent = 'Sisa stok ≤ batas 1 satuan terbesar (' + batas + ') — otomatis masuk pengingat restok Dashboard.';
                 } else {
                     hintEl.style.background = '#ecfdf5';
                     hintEl.style.borderColor = '#a7f3d0';
                     hintEl.style.color = '#065f46';
-                    hintEl.textContent = 'Status stok akan tercatat sebagai Tersedia.';
+                    hintEl.textContent = 'Status stok tercatat Tersedia (aman di atas batas restok ' + batas + ').';
                 }
             };
 
@@ -706,7 +782,7 @@
                 }
                 const jmlEl = document.getElementById('tambah_stok_jumlah');
                 if (jmlEl) jmlEl.value = 1;
-                window.perbaruiHintStatusStokForm('tambah');
+                window.isiOtomatisAturanRestokForm('tambah');
                 if (modalEl) modalEl.classList.add('show');
             };
 
@@ -729,6 +805,8 @@
                     ? '0 (Kosong)'
                     : Number(data.jumlah || 0).toLocaleString('id-ID');
                 document.getElementById('detail-stok-satuan').textContent = data.satuan || '-';
+                const elDetailBatas = document.getElementById('detail-stok-batas-restok');
+                if (elDetailBatas) elDetailBatas.textContent = data.deskripsi_restok || '-';
                 document.getElementById('detail-stok-keterangan').textContent = data.keterangan || '-';
                 document.getElementById('detail-stok-updated').textContent = data.updated_fmt || '-';
 
@@ -763,8 +841,8 @@
 
                 const badgeEl = document.getElementById('detail-stok-status-badge');
                 if (badgeEl) {
-                    badgeEl.textContent = data.is_kosong ? 'Kosong' : 'Tersedia';
-                    badgeEl.className = 'badge ' + (data.is_kosong ? 'badge-kosong' : 'badge-tersedia');
+                    badgeEl.textContent = data.is_kosong ? 'Kosong' : (data.is_perlu_restok ? 'Perlu Restok' : 'Tersedia');
+                    badgeEl.className = 'badge ' + (data.is_kosong ? 'badge-kosong' : (data.is_perlu_restok ? 'badge-restok' : 'badge-tersedia'));
                 }
 
                 const modalEl = document.getElementById('modalDetailStok');
@@ -794,6 +872,10 @@
                 document.getElementById('edit_stok_jumlah').value = data.jumlah !== undefined ? data.jumlah : 0;
                 document.getElementById('edit_stok_harga').value = data.harga > 0 ? data.harga : '';
                 document.getElementById('edit_stok_satuan').value = data.satuan || '-';
+                const editBatasEl = document.getElementById('edit_stok_batas_restok');
+                const editSatBesarEl = document.getElementById('edit_stok_satuan_besar');
+                if (editBatasEl) editBatasEl.value = data.batas_restok || 1;
+                if (editSatBesarEl) editSatBesarEl.value = data.satuan_besar || '';
                 document.getElementById('edit_stok_keterangan').value = data.keterangan_raw || '';
                 window.perbaruiHintStatusStokForm('edit');
 

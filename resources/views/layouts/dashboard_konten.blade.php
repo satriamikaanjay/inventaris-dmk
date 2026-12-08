@@ -4,8 +4,14 @@
     $urlAset = $isMaster ? route('aset.index') : route('admin.aset.index');
     $urlStok = $isMaster ? route('stok.index') : route('admin.stok.index');
     $urlKendaraan = $isMaster ? route('pembayaran_kendaraan.index') : route('admin.pembayaran_kendaraan.index');
+    $urlSewaBangunan = $isMaster ? route('pembayaran_sewa_bangunan.index') : route('admin.pembayaran_sewa_bangunan.index');
     $urlPengajuan = $isMaster ? route('masteradmin.pengajuan.index') : route('admin.pengajuan.index');
     $urlRiwayat = $isMaster ? route('riwayat_aktivitas.index') : route('admin.riwayat_aktivitas.index');
+    $totalSewaJatuhTempo = (int) ($totalSewaBangunanJatuhTempo ?? 0);
+    $totalGabunganJatuhTempo = $totalKendaraanJatuhTempo + $totalSewaJatuhTempo;
+    $urlJatuhTempoKpi = ($totalKendaraanJatuhTempo === 0 && $totalSewaJatuhTempo > 0)
+        ? ($urlSewaBangunan.'?filter_urgent=1')
+        : ($urlKendaraan.'?filter_urgent=1');
     $totalTugas = $jatuhTempo->count() + $stokMenipis->count();
     $sekarang = now(\App\Services\DashboardRingkasan::ZONA_WAKTU);
     $hariIni = $sekarang->copy()->locale('id')->translatedFormat('l, d M Y');
@@ -43,6 +49,7 @@
 
     .dash-tugas { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 11px 12px; border-radius: 8px; margin-bottom: 8px; font-size: 13px; color: #1e293b; }
     .dash-tugas.pajak { background: #e8eef5; }
+    .dash-tugas.sewa { background: #eef2ff; }
     .dash-tugas.stok { background: #fdf1d8; }
     .dash-tugas-teks { flex: 1; min-width: 180px; }
     .dash-label { font-size: 11px; font-weight: 700; color: #fff; background: #b4541e; border-radius: 6px; padding: 3px 8px; white-space: nowrap; }
@@ -142,10 +149,10 @@
         <div class="dash-kpi-nilai" data-kpi="servis">{{ $totalPerluServis }}</div>
         <div class="dash-kpi-ket">{{ $totalPerluServis }} Perlu Perhatian</div>
     </a>
-    <a class="dash-kpi" href="{{ $urlKendaraan }}?filter_urgent=1" style="--aksen: #c8a33a; --angka: #8a6d1d;">
-        <div class="dash-kpi-judul">Jatuh Tempo Pajak &amp; KIR</div>
-        <div class="dash-kpi-nilai" data-kpi="jatuh-tempo">{{ $totalKendaraanJatuhTempo }}</div>
-        <div class="dash-kpi-ket">{{ $totalKendaraanJatuhTempo }} Kendaraan</div>
+    <a class="dash-kpi" href="{{ $urlJatuhTempoKpi }}" style="--aksen: #c8a33a; --angka: #8a6d1d;">
+        <div class="dash-kpi-judul">Jatuh Tempo Pajak &amp; Sewa</div>
+        <div class="dash-kpi-nilai" data-kpi="jatuh-tempo">{{ $totalGabunganJatuhTempo }}</div>
+        <div class="dash-kpi-ket">{{ $totalKendaraanJatuhTempo }} Kendaraan • {{ $totalSewaJatuhTempo }} Sewa Bangunan</div>
     </a>
     <a class="dash-kpi" href="{{ $urlPengajuan }}" style="--aksen: #3d4f7c; --angka: #1a3157;">
         <div class="dash-kpi-judul">Pengajuan Masuk Hari Ini</div>
@@ -159,20 +166,23 @@
         <h2>Pemberitahuan &amp; Tugas Operasional (To-Do)</h2>
         <div class="dash-gulir custom-scroll">
             @foreach($jatuhTempo as $tempo)
-                <div class="dash-tugas pajak">
+                @php
+                    $isTugasSewa = ($tempo['tipe_tugas'] ?? '') === 'sewa_bangunan';
+                @endphp
+                <div class="dash-tugas {{ $isTugasSewa ? 'sewa' : 'pajak' }}">
                     <span class="dash-tugas-teks">{{ $tempo['jenis_label'] }} Jatuh Tempo - {{ $tempo['nama_tampil'] }} ({{ $tempo['kode_aset'] }}) • {{ $tempo['tanggal_fmt'] }}</span>
                     <span class="dash-label {{ $tempo['status_kode'] === 'lewat' ? 'lewat' : '' }}">{{ $tempo['status_lbl'] }}</span>
-                    <a class="dash-tombol" href="{{ $urlKendaraan }}?filter_urgent=1">Cek Pajak</a>
+                    <a class="dash-tombol" href="{{ $isTugasSewa ? $urlSewaBangunan : $urlKendaraan }}?filter_urgent=1">{{ $isTugasSewa ? 'Cek Sewa' : 'Cek Pajak' }}</a>
                 </div>
             @endforeach
             @foreach($stokMenipis as $stok)
                 <div class="dash-tugas stok">
-                    <span class="dash-tugas-teks">{{ $stok->jumlah <= 0 ? 'Stok Habis' : 'Stok Menipis' }}: {{ $stok->nama_barang }} (Sisa {{ $stok->jumlah }} {{ $stok->satuan }})</span>
+                    <span class="dash-tugas-teks">{{ $stok->jumlah <= 0 ? 'Stok Habis' : 'Stok Menipis' }}: {{ $stok->nama_barang }} (Sisa {{ $stok->jumlah }} {{ $stok->satuan }}) • Batas Restok: {{ $stok->deskripsiBatasRestok() }}</span>
                     <a class="dash-tombol hijau" href="{{ $urlStok }}?search={{ urlencode($stok->nama_barang) }}">Restok</a>
                 </div>
             @endforeach
             @if($totalTugas === 0)
-                <div class="dash-kosong">Tidak ada pajak jatuh tempo maupun stok menipis.</div>
+                <div class="dash-kosong">Tidak ada jadwal pajak, sewa kontrak bangunan, maupun stok perlu restok.</div>
             @endif
         </div>
     </section>

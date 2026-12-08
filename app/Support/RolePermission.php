@@ -22,6 +22,7 @@ class RolePermission
         'barcode_aset'          => ['view', 'create', 'edit'],
         'tracking_pengadaan'    => ['view', 'export'],
         'pembayaran_kendaraan'  => ['view', 'edit', 'export'],
+        'pembayaran_sewa_bangunan' => ['view', 'edit', 'export'],
         'kategori_aset'         => ['view', 'create', 'edit', 'delete'],
         'cabang'                => ['view', 'create', 'edit', 'delete'],
         'divisi'                => ['view', 'create', 'edit', 'delete'],

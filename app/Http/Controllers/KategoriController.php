@@ -91,24 +91,35 @@ class KategoriController extends Controller
         ]);
 
         $namaLama = $kategori->nama_kategori;
-        $kodeLama = $kategori->kode_kategori;
+        $kodeLama = (string) $kategori->kode_kategori;
+        $validated['kode_kategori'] = strtoupper(trim((string) $validated['kode_kategori']));
+        $validated['nama_kategori'] = trim((string) $validated['nama_kategori']);
 
         $kategori->update($validated);
+        $jmlKodeBerubah = Kategori::sinkronkanAwalanKodeAset((int) $kategori->id, (string) $kategori->kode_kategori, $kodeLama);
 
+        if (Schema::hasTable('detail_aset') && Schema::hasColumn('detail_aset', 'kategori')) {
+            \Illuminate\Support\Facades\DB::table('detail_aset')
+                ->where('kategori_id', $kategori->id)
+                ->update(['kategori' => $kategori->nama_kategori]);
+        }
+
+        $infoKode = $jmlKodeBerubah > 0 ? " ({$jmlKodeBerubah} kode aset ikut diperbarui)" : '';
         $this->catatRiwayat(
-            'Memperbarui kategori aset: ' . $namaLama . ' (' . $kodeLama . ') menjadi ' . $kategori->nama_kategori . ' (' . $kategori->kode_kategori . ')',
+            'Memperbarui kategori aset: ' . $namaLama . ' (' . $kodeLama . ') menjadi ' . $kategori->nama_kategori . ' (' . $kategori->kode_kategori . ')' . $infoKode,
             'Kategori Aset',
             'Informasi'
         );
 
+        $pesanSukses = 'Kategori berhasil diperbarui!' . $infoKode;
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json([
                 'success' => true,
-                'message' => 'Kategori berhasil diperbarui!'
+                'message' => $pesanSukses,
             ]);
         }
 
-        return redirect()->back()->with('success', 'Kategori berhasil diperbarui!');
+        return redirect()->back()->with('success', $pesanSukses);
     }
 
     public function destroy(Request $request, $id)

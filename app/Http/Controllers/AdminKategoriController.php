@@ -66,6 +66,7 @@ class AdminKategoriController extends Controller
         }
 
         $kat = AdminKategori::findOrFail($id);
+        $kodeLama = (string) $kat->kode_kategori;
         $validated = $request->validate([
             'nama_kategori' => ['required', 'string', 'max:100', Rule::unique('kategoris', 'nama_kategori')->ignore($kat->id)],
             'kode_kategori' => ['required', 'string', 'max:20', Rule::unique('kategoris', 'kode_kategori')->ignore($kat->id)],
@@ -74,10 +75,21 @@ class AdminKategoriController extends Controller
             'kode_kategori.unique' => 'Kode kategori sudah digunakan.',
         ]);
 
+        $validated['kode_kategori'] = strtoupper(trim((string) $validated['kode_kategori']));
+        $validated['nama_kategori'] = trim((string) $validated['nama_kategori']);
         $kat->update($validated);
-        $this->catatRiwayat('Memperbarui kategori aset: ' . $kat->nama_kategori . ' (' . $kat->kode_kategori . ')', 'Kategori Aset', 'Informasi');
 
-        return $this->responSukses($request, 'Kategori berhasil diperbarui!');
+        $jmlKodeBerubah = \App\Models\Kategori::sinkronkanAwalanKodeAset((int) $kat->id, (string) $kat->kode_kategori, $kodeLama);
+        if (Schema::hasTable('detail_aset') && Schema::hasColumn('detail_aset', 'kategori')) {
+            \Illuminate\Support\Facades\DB::table('detail_aset')
+                ->where('kategori_id', $kat->id)
+                ->update(['kategori' => $kat->nama_kategori]);
+        }
+
+        $infoKode = $jmlKodeBerubah > 0 ? " ({$jmlKodeBerubah} kode aset ikut diperbarui)" : '';
+        $this->catatRiwayat('Memperbarui kategori aset: ' . $kat->nama_kategori . ' (' . $kat->kode_kategori . ')' . $infoKode, 'Kategori Aset', 'Informasi');
+
+        return $this->responSukses($request, 'Kategori berhasil diperbarui!' . $infoKode);
     }
 
     public function destroyKategori(Request $request, $id)
@@ -126,7 +138,24 @@ class AdminKategoriController extends Controller
         ]);
 
         $validated['awal_serial'] = !empty($validated['awal_serial']) ? $validated['awal_serial'] : '-';
+        $katLamaId = (int) $item->kategori_id;
         $item->update($validated);
+
+        if ((int) $item->kategori_id !== $katLamaId && Schema::hasTable('detail_aset')) {
+            $katBaru = \App\Models\Kategori::find($item->kategori_id);
+            $payloadSync = ['kategori_id' => $item->kategori_id];
+            if ($katBaru && Schema::hasColumn('detail_aset', 'kategori')) {
+                $payloadSync['kategori'] = $katBaru->nama_kategori;
+            }
+            \Illuminate\Support\Facades\DB::table('detail_aset')
+                ->where('item_id', $item->id)
+                ->update($payloadSync);
+            if ($katBaru) {
+                \App\Models\Kategori::sinkronkanAwalanKodeAset((int) $katBaru->id, (string) $katBaru->kode_kategori);
+            }
+            \App\Models\DetailAset::sinkronkanSemuaUnit();
+        }
+
         $this->catatRiwayat('Memperbarui master aset: ' . $item->nama_aset, 'Master Aset', 'Informasi');
 
         return $this->responSukses($request, 'Master aset berhasil diperbarui!');

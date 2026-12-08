@@ -630,6 +630,8 @@
         $modulHalamanAktif = 'barcode_aset';
     } elseif (str_contains($currentUriPath, 'tracking-pengadaan') || str_contains($currentUriPath, 'tracking_pengadaan') || request()->routeIs('tracking_pengadaan.*', 'admin.tracking_pengadaan.*')) {
         $modulHalamanAktif = 'tracking_pengadaan';
+    } elseif (str_contains($currentUriPath, 'pembayaran-sewa-bangunan') || str_contains($currentUriPath, 'pembayaran_sewa_bangunan') || request()->routeIs('pembayaran_sewa_bangunan.*', 'admin.pembayaran_sewa_bangunan.*')) {
+        $modulHalamanAktif = 'pembayaran_sewa_bangunan';
     } elseif (str_contains($currentUriPath, 'pembayaran-kendaraan') || str_contains($currentUriPath, 'pembayaran_kendaraan') || request()->routeIs('pembayaran_kendaraan.*', 'admin.pembayaran_kendaraan.*')) {
         $modulHalamanAktif = 'pembayaran_kendaraan';
     } elseif (str_contains($currentUriPath, 'kategori-aset') || str_contains($currentUriPath, 'kategori_aset') || request()->routeIs('kategori_aset.*', 'admin.kategori_aset.*', 'admin.kategori.*')) {
@@ -908,6 +910,14 @@
            class="menu-item {{ $modulHalamanAktif === 'pembayaran_kendaraan' ? 'active' : '' }}">
             <svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
             Pembayaran Kendaraan
+        </a>
+        <a href="{{ $resolveAdminMenuUrl(['admin.pembayaran_sewa_bangunan.index'], 'pembayaran_sewa_bangunan.index') }}"
+           data-menu-key="pembayaran_sewa_bangunan"
+           data-menu-group="aset"
+           data-init-hide="{{ empty($permissionsUserSaatIni['pembayaran_sewa_bangunan']['view']) ? '1' : '0' }}"
+           class="menu-item {{ $modulHalamanAktif === 'pembayaran_sewa_bangunan' ? 'active' : '' }}">
+            <svg viewBox="0 0 24 24"><path d="M4 21V7l8-4 8 4v14h-6v-5h-4v5H4zm4-11v2h2v-2H8zm6 0v2h2v-2h-2zm-6 4v2h2v-2H8zm6 0v2h2v-2h-2z"/></svg>
+            <span>Pembayaran Sewa Kontrak Tanah dan Bangunan</span>
         </a>
 
         <div class="menu-section-title" data-section-group="master">MASTER DATA</div>
@@ -1381,6 +1391,9 @@
                 '#wrap-tombol-ekspor-kendaraan',
                 '#btn-export-excel-kendaraan',
                 '#btn-export-pdf-kendaraan',
+                '#wrap-tombol-ekspor-sewa-bangunan',
+                '#link-export-excel-sewa-bangunan',
+                '#link-export-pdf-sewa-bangunan',
                 'a[href*="export"]',
                 'button[onclick*="bukaModalPilihCabangExcel"]',
                 'button[onclick*="unduhExcelDataStok"]',
@@ -1506,6 +1519,9 @@
                     #wrap-tombol-ekspor-kendaraan,
                     #btn-export-excel-kendaraan,
                     #btn-export-pdf-kendaraan,
+                    #wrap-tombol-ekspor-sewa-bangunan,
+                    #link-export-excel-sewa-bangunan,
+                    #link-export-pdf-sewa-bangunan,
                     a[href*="export"],
                     button[onclick*="bukaModalPilihCabangExcel"],
                     button[onclick*="unduhExcelDataStok"],
@@ -1533,6 +1549,7 @@
                 barcode_aset: ['view', 'create', 'edit'],
                 tracking_pengadaan: ['view', 'export'],
                 pembayaran_kendaraan: ['view', 'edit', 'export'],
+                pembayaran_sewa_bangunan: ['view', 'edit', 'export'],
                 kategori_aset: ['view', 'create', 'edit', 'delete'],
                 cabang: ['view', 'create', 'edit', 'delete'],
                 divisi: ['view', 'create', 'edit', 'delete'],
@@ -1577,9 +1594,9 @@
                     } else {
                         const izinAktif = ['Lihat'];
                         if (capsModulIni.includes('create') && bolehCreate) izinAktif.push(MODUL_HALAMAN_AKTIF === 'barcode_aset' ? 'Generate QR' : (MODUL_HALAMAN_AKTIF === 'laporan_data_stok' ? 'Catat Permintaan' : 'Tambah'));
-                        if (capsModulIni.includes('edit') && bolehEdit) izinAktif.push(MODUL_HALAMAN_AKTIF === 'barcode_aset' ? 'Update QR' : (MODUL_HALAMAN_AKTIF === 'pembayaran_kendaraan' ? 'Isi & Ubah Jadwal' : 'Ubah'));
+                        if (capsModulIni.includes('edit') && bolehEdit) izinAktif.push(MODUL_HALAMAN_AKTIF === 'barcode_aset' ? 'Update QR' : ((MODUL_HALAMAN_AKTIF === 'pembayaran_kendaraan' || MODUL_HALAMAN_AKTIF === 'pembayaran_sewa_bangunan') ? 'Isi & Ubah Jadwal' : 'Ubah'));
                         if (capsModulIni.includes('delete') && bolehDelete) izinAktif.push(MODUL_HALAMAN_AKTIF === 'riwayat_aktivitas' ? 'Bersihkan Log' : 'Hapus');
-                        if (capsModulIni.includes('export') && bolehExport) izinAktif.push(MODUL_HALAMAN_AKTIF === 'tracking_pengadaan' ? 'Cetak PDF & CSV' : ((MODUL_HALAMAN_AKTIF === 'laporan_data_stok' || MODUL_HALAMAN_AKTIF === 'pembayaran_kendaraan') ? 'Ekspor Excel & PDF' : 'Ekspor Excel'));
+                        if (capsModulIni.includes('export') && bolehExport) izinAktif.push(MODUL_HALAMAN_AKTIF === 'tracking_pengadaan' ? 'Cetak PDF & CSV' : ((MODUL_HALAMAN_AKTIF === 'laporan_data_stok' || MODUL_HALAMAN_AKTIF === 'pembayaran_kendaraan' || MODUL_HALAMAN_AKTIF === 'pembayaran_sewa_bangunan') ? 'Ekspor Excel & PDF' : 'Ekspor Excel'));
                         bannerEl.innerHTML = `
                             <span style="display:inline-flex; align-items:center; gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg><span><strong>Hak Akses Dibatasi oleh Master Admin:</strong></span> Izin aktif Anda pada halaman ini adalah <strong>${izinAktif.join(' + ')}</strong>.</span>
                             <span style="font-size: 11px; background: #fef3c7; border: 1px solid #f59e0b; padding: 3px 8px; border-radius: 999px; white-space: nowrap;">Akses Terbatas</span>
