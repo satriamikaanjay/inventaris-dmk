@@ -255,6 +255,7 @@ class LaporanDataStokController extends Controller
                     'nama_aset' => $namaBarang,
                     'kategori_nama' => 'Data Stok',
                     'unit_jumlah' => $unitJumlah,
+                    'jumlah_disetujui' => $statusAwal === 'Disetujui' ? $unitJumlah : null,
                     'nilai_estimasi' => (float) ($stokObj?->harga ?? 0) * $unitJumlah,
                     'satuan' => $satuan,
                     'pemohon' => $pemohonNama,
@@ -351,13 +352,59 @@ class LaporanDataStokController extends Controller
         }
         $catatan = trim((string) $request->input('catatan_admin', $row->catatan_admin ?? ''));
 
-        DB::table('pengajuan_asets')->where('id', $id)->update([
+        $dataUpdate = [
             'status' => $statusBaru,
             'catatan_admin' => $catatan !== '' ? $catatan : $row->catatan_admin,
             'updated_at' => now(),
-        ]);
+        ];
 
-        $stokNote = AdminPengajuanController::terapkanPotongStokJikaPermintaanDisetujui($row, $statusBaru);
+        $jumlahDisetujuiFinal = null;
+        if (strtolower(trim((string) ($row->jenis ?? ''))) === 'permintaan' && in_array($statusBaru, ['Disetujui', 'Selesai'], true)) {
+            $rawJmlAcc = $request->has('jumlah_disetujui')
+                ? $request->input('jumlah_disetujui')
+                : ($request->has('unit_disetujui') ? $request->input('unit_disetujui') : null);
+
+            if ($rawJmlAcc !== null && trim((string) $rawJmlAcc) !== '') {
+                if (! is_numeric($rawJmlAcc) || (int) $rawJmlAcc < 1) {
+                    $errMsg = 'Jumlah barang yang disetujui (ACC) wajib berupa angka minimal 1.';
+                    if ($request->ajax() || $request->wantsJson()) {
+                        return response()->json(['success' => false, 'message' => $errMsg], 422);
+                    }
+
+                    return redirect()->back()->withErrors(['jumlah_disetujui' => $errMsg]);
+                }
+                $jumlahDisetujuiFinal = (int) $rawJmlAcc;
+            } elseif (isset($row->jumlah_disetujui) && $row->jumlah_disetujui !== null) {
+                $jumlahDisetujuiFinal = max(1, (int) $row->jumlah_disetujui);
+            } else {
+                $jumlahDisetujuiFinal = max(1, (int) ($row->unit_jumlah ?? 1));
+            }
+
+            if (Schema::hasColumn('pengajuan_asets', 'jumlah_disetujui')) {
+                $dataUpdate['jumlah_disetujui'] = $jumlahDisetujuiFinal;
+            }
+
+            $qtyDimintaAwal = max(1, (int) ($row->unit_jumlah ?? 1));
+            if ($jumlahDisetujuiFinal !== $qtyDimintaAwal) {
+                $stokObjHarga = null;
+                if (Schema::hasTable('data_stoks')) {
+                    if (! empty($row->data_stok_id)) {
+                        $stokObjHarga = DataStok::find((int) $row->data_stok_id);
+                    } elseif (! empty($row->nama_aset) && $row->nama_aset !== '-') {
+                        $stokObjHarga = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [mb_strtolower(trim((string) $row->nama_aset))])->first();
+                    }
+                }
+                if ($stokObjHarga && (float) $stokObjHarga->harga > 0) {
+                    $dataUpdate['nilai_estimasi'] = round((float) $stokObjHarga->harga * $jumlahDisetujuiFinal, 2);
+                } elseif ((float) ($row->nilai_estimasi ?? 0) > 0) {
+                    $dataUpdate['nilai_estimasi'] = round(((float) $row->nilai_estimasi / $qtyDimintaAwal) * $jumlahDisetujuiFinal, 2);
+                }
+            }
+        }
+
+        DB::table('pengajuan_asets')->where('id', $id)->update($dataUpdate);
+
+        $stokNote = AdminPengajuanController::terapkanPotongStokJikaPermintaanDisetujui($row, $statusBaru, $jumlahDisetujuiFinal);
         $labelAksi = $statusBaru === 'Disetujui' ? 'Menyetujui (ACC)' : ($statusBaru === 'Ditolak' ? 'Menolak' : 'Menyelesaikan');
         $this->catatRiwayat(
             $labelAksi.' permintaan stok "'.($row->nama_aset ?: '-').'" dari '.($row->pemohon ?: 'User').' ('.$row->nomor_pengajuan.')'.($stokNote ? ' — '.$stokNote : '')

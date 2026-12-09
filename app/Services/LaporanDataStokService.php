@@ -104,7 +104,14 @@ class LaporanDataStokService
 
             $lampiranFile = trim((string) ($r->lampiran ?? ''));
             $jumlah = max(1, (int) ($r->unit_jumlah ?? 1));
-            [$hargaSatuan, $totalHarga] = $this->hitungHargaPermintaan($r, $stokObj, $jumlah);
+            $jumlahDisetujui = (isset($r->jumlah_disetujui) && $r->jumlah_disetujui !== null)
+                ? max(1, (int) $r->jumlah_disetujui)
+                : null;
+            $statusStr = trim((string) ($r->status ?? '')) ?: 'Menunggu';
+            $qtyEfektifHarga = (in_array(strtolower($statusStr), ['disetujui', 'selesai'], true) && $jumlahDisetujui !== null)
+                ? $jumlahDisetujui
+                : $jumlah;
+            [$hargaSatuan, $totalHarga] = $this->hitungHargaPermintaan($r, $stokObj, $qtyEfektifHarga);
 
             return [
                 'id' => (int) $r->id,
@@ -122,6 +129,7 @@ class LaporanDataStokService
                 'nama_barang' => $namaBarang,
                 'kategori' => trim((string) ($r->kategori_nama ?? '')) ?: ($isStokItem ? 'Data Stok' : '-'),
                 'jumlah' => $jumlah,
+                'jumlah_disetujui' => $jumlahDisetujui,
                 'harga_satuan' => $hargaSatuan,
                 'total_harga' => $totalHarga,
                 'satuan' => $satuan,
@@ -129,7 +137,7 @@ class LaporanDataStokService
                 'tanggal_label' => $this->formatTanggalIndo($tglYmd),
                 'waktu_input' => ! empty($r->created_at) ? substr((string) $r->created_at, 11, 5) : '',
                 'prioritas' => trim((string) ($r->prioritas ?? '')) ?: 'Normal',
-                'status' => trim((string) ($r->status ?? '')) ?: 'Menunggu',
+                'status' => $statusStr,
                 'sumber' => trim((string) ($r->sumber ?? '')) ?: 'User Mobile',
                 'keterangan' => trim((string) ($r->keterangan ?? '')) ?: '-',
                 'catatan_admin' => trim((string) ($r->catatan_admin ?? '')),

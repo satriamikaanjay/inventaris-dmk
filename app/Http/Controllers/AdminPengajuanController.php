@@ -17,6 +17,9 @@ use Illuminate\Support\Facades\Schema;
 
 class AdminPengajuanController extends Controller
 {
+    /** @var array{by_id: array<int, int>, by_nama: array<string, int>}|null */
+    private static ?array $stokCache = null;
+
     public const JENIS_VALID = [
         'perpindahan',
         'peleburan',
@@ -166,6 +169,7 @@ class AdminPengajuanController extends Controller
                     $table->string('nama_aset', 255)->nullable();
                     $table->string('kategori_nama', 120)->nullable();
                     $table->integer('unit_jumlah')->default(1);
+                    $table->integer('jumlah_disetujui')->nullable();
                     $table->string('satuan', 50)->nullable();
                     $table->string('pemohon', 150)->nullable();
                     $table->string('divisi', 120)->nullable();
@@ -199,6 +203,9 @@ class AdminPengajuanController extends Controller
                     if (! Schema::hasColumn('pengajuan_asets', 'data_stok_id')) {
                         $table->unsignedBigInteger('data_stok_id')->nullable()->index()->after('aset_id');
                     }
+                    if (! Schema::hasColumn('pengajuan_asets', 'jumlah_disetujui')) {
+                        $table->integer('jumlah_disetujui')->nullable()->after('unit_jumlah');
+                    }
                     if (! Schema::hasColumn('pengajuan_asets', 'satuan')) {
                         $table->string('satuan', 50)->nullable()->after('unit_jumlah');
                     }
@@ -230,6 +237,42 @@ class AdminPengajuanController extends Controller
         return $norm === 'master_admin' || $norm === 'masteradmin';
     }
 
+    private static function resolveStokSaatIni(object $r, string $jenisNorm): ?int
+    {
+        if ($jenisNorm !== 'permintaan' || ! Schema::hasTable('data_stoks')) {
+            return null;
+        }
+
+        if (self::$stokCache === null) {
+            $byId = [];
+            $byNama = [];
+            try {
+                $stoks = DataStok::select(['id', 'nama_barang', 'jumlah'])->get();
+                foreach ($stoks as $s) {
+                    $jml = max(0, (int) $s->jumlah);
+                    $byId[(int) $s->id] = $jml;
+                    $keyNama = mb_strtolower(trim((string) $s->nama_barang));
+                    if ($keyNama !== '') {
+                        $byNama[$keyNama] = $jml;
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
+            self::$stokCache = ['by_id' => $byId, 'by_nama' => $byNama];
+        }
+
+        if (! empty($r->data_stok_id) && array_key_exists((int) $r->data_stok_id, self::$stokCache['by_id'])) {
+            return self::$stokCache['by_id'][(int) $r->data_stok_id];
+        }
+
+        $namaLower = mb_strtolower(trim((string) ($r->nama_aset ?? '')));
+        if ($namaLower !== '' && $namaLower !== '-' && array_key_exists($namaLower, self::$stokCache['by_nama'])) {
+            return self::$stokCache['by_nama'][$namaLower];
+        }
+
+        return null;
+    }
+
     public static function formatRowUntukWeb(object $r): array
     {
         $lampiranFile = ! empty($r->lampiran) ? (string) $r->lampiran : '';
@@ -255,6 +298,10 @@ class AdminPengajuanController extends Controller
         $jenisNorm = self::normalisasiJenisUntukWeb($r->jenis ?? 'perpindahan', $r);
         $statusNorm = self::normalisasiStatusUntukWeb($r->status ?? 'Menunggu');
         $grupTarget = in_array($jenisNorm, ['permintaan', 'lainnya_stok'], true) ? 'data_stok' : 'data_aset';
+        $jumlahDisetujui = (isset($r->jumlah_disetujui) && $r->jumlah_disetujui !== null)
+            ? (int) $r->jumlah_disetujui
+            : null;
+        $stokSaatIni = self::resolveStokSaatIni($r, $jenisNorm);
 
         return [
             'id' => (int) $r->id,
@@ -270,6 +317,8 @@ class AdminPengajuanController extends Controller
             'nama_aset' => (string) ($r->nama_aset ?? '-'),
             'kategori_nama' => (string) ($r->kategori_nama ?? '-'),
             'unit_jumlah' => (int) ($r->unit_jumlah ?? 1),
+            'jumlah_disetujui' => $jumlahDisetujui,
+            'stok_saat_ini' => $stokSaatIni,
             'satuan' => (string) ($r->satuan ?? '-'),
             'stok_sudah_dipotong' => ! empty($r->stok_sudah_dipotong),
             'pemohon' => (string) ($r->pemohon ?? '-'),
@@ -484,6 +533,50 @@ class AdminPengajuanController extends Controller
             }
         }
 
+        $jumlahDisetujuiFinal = null;
+        if ($normJenisRow === 'permintaan' && in_array($statusBaru, ['Disetujui', 'Selesai'], true)) {
+            $rawJmlAcc = $request->has('jumlah_disetujui')
+                ? $request->input('jumlah_disetujui')
+                : ($request->has('unit_disetujui') ? $request->input('unit_disetujui') : null);
+
+            if ($rawJmlAcc !== null && trim((string) $rawJmlAcc) !== '') {
+                if (! is_numeric($rawJmlAcc) || (int) $rawJmlAcc < 1) {
+                    $errMsg = 'Jumlah barang yang disetujui (ACC) wajib berupa angka minimal 1.';
+                    if ($request->wantsJson() || $request->ajax()) {
+                        return response()->json(['success' => false, 'message' => $errMsg], 422);
+                    }
+
+                    return redirect()->back()->withErrors([$errMsg]);
+                }
+                $jumlahDisetujuiFinal = (int) $rawJmlAcc;
+            } elseif (isset($row->jumlah_disetujui) && $row->jumlah_disetujui !== null) {
+                $jumlahDisetujuiFinal = max(1, (int) $row->jumlah_disetujui);
+            } else {
+                $jumlahDisetujuiFinal = max(1, (int) ($row->unit_jumlah ?? 1));
+            }
+
+            if (Schema::hasColumn('pengajuan_asets', 'jumlah_disetujui')) {
+                $dataUpdate['jumlah_disetujui'] = $jumlahDisetujuiFinal;
+            }
+
+            $qtyDimintaAwal = max(1, (int) ($row->unit_jumlah ?? 1));
+            if ($jumlahDisetujuiFinal !== $qtyDimintaAwal) {
+                $stokObjHarga = null;
+                if (Schema::hasTable('data_stoks')) {
+                    if (! empty($row->data_stok_id)) {
+                        $stokObjHarga = DataStok::find((int) $row->data_stok_id);
+                    } elseif (! empty($row->nama_aset) && $row->nama_aset !== '-') {
+                        $stokObjHarga = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [mb_strtolower(trim((string) $row->nama_aset))])->first();
+                    }
+                }
+                if ($stokObjHarga && (float) $stokObjHarga->harga > 0) {
+                    $dataUpdate['nilai_estimasi'] = round((float) $stokObjHarga->harga * $jumlahDisetujuiFinal, 2);
+                } elseif ((float) ($row->nilai_estimasi ?? 0) > 0) {
+                    $dataUpdate['nilai_estimasi'] = round(((float) $row->nilai_estimasi / $qtyDimintaAwal) * $jumlahDisetujuiFinal, 2);
+                }
+            }
+        }
+
         DB::table('pengajuan_asets')->where('id', $id)->update($dataUpdate);
 
         if (in_array($statusBaru, ['Disetujui', 'Selesai'], true) && ! empty($row->aset_id)) {
@@ -574,7 +667,7 @@ class AdminPengajuanController extends Controller
             }
         }
 
-        $stokNote = self::terapkanPotongStokJikaPermintaanDisetujui($row, $statusBaru);
+        $stokNote = self::terapkanPotongStokJikaPermintaanDisetujui($row, $statusBaru, $jumlahDisetujuiFinal);
 
         $labelAksi = $statusBaru === 'Disetujui' ? 'Menyetujui (ACC)' : ($statusBaru === 'Ditolak' ? 'Menolak' : 'Menyelesaikan');
         $this->catatRiwayat(
@@ -742,8 +835,9 @@ class AdminPengajuanController extends Controller
 
     /**
      * Kurangi jumlah DataStok sekali saja ketika pengajuan permintaan stok berstatus Disetujui/Selesai.
+     * Admin dapat menentukan jumlah_disetujui berbeda dari unit_jumlah yang diminta user.
      */
-    public static function terapkanPotongStokJikaPermintaanDisetujui(object $row, string $statusBaru): ?string
+    public static function terapkanPotongStokJikaPermintaanDisetujui(object $row, string $statusBaru, ?int $jumlahDisetujui = null): ?string
     {
         if (strtolower((string) ($row->jenis ?? '')) !== 'permintaan') {
             return null;
@@ -763,15 +857,29 @@ class AdminPengajuanController extends Controller
             $stokObj = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [$namaLower])->first();
         }
 
+        $qtyDiminta = max(1, (int) ($row->unit_jumlah ?? 1));
+        $qtyDisetujui = $jumlahDisetujui !== null
+            ? max(1, $jumlahDisetujui)
+            : (isset($row->jumlah_disetujui) && $row->jumlah_disetujui !== null
+                ? max(1, (int) $row->jumlah_disetujui)
+                : $qtyDiminta);
+
         if (! $stokObj) {
-            return null;
+            if (Schema::hasColumn('pengajuan_asets', 'jumlah_disetujui')) {
+                DB::table('pengajuan_asets')->where('id', $row->id)->update([
+                    'jumlah_disetujui' => $qtyDisetujui,
+                ]);
+            }
+
+            return $qtyDisetujui !== $qtyDiminta
+                ? "Jumlah disetujui Admin: {$qtyDisetujui} dari {$qtyDiminta} diminta"
+                : null;
         }
 
-        $qtyDiminta = max(1, (int) ($row->unit_jumlah ?? 1));
         $stokSebelum = max(0, (int) $stokObj->jumlah);
-        $stokSesudah = max(0, $stokSebelum - $qtyDiminta);
+        $stokSesudah = max(0, $stokSebelum - $qtyDisetujui);
 
-        DB::transaction(function () use ($stokObj, $stokSesudah, $row) {
+        DB::transaction(function () use ($stokObj, $stokSesudah, $row, $qtyDisetujui) {
             $stokLocked = DataStok::where('id', $stokObj->id)->lockForUpdate()->first();
             if ($stokLocked) {
                 $updateStok = ['jumlah' => $stokSesudah];
@@ -785,6 +893,9 @@ class AdminPengajuanController extends Controller
             if (Schema::hasColumn('pengajuan_asets', 'stok_sudah_dipotong')) {
                 $updatePengajuan['stok_sudah_dipotong'] = true;
             }
+            if (Schema::hasColumn('pengajuan_asets', 'jumlah_disetujui')) {
+                $updatePengajuan['jumlah_disetujui'] = $qtyDisetujui;
+            }
             if (Schema::hasColumn('pengajuan_asets', 'data_stok_id') && empty($row->data_stok_id)) {
                 $updatePengajuan['data_stok_id'] = $stokObj->id;
             }
@@ -793,8 +904,14 @@ class AdminPengajuanController extends Controller
             }
         });
 
+        self::$stokCache = null;
+
         $sat = ($row->satuan ?? $stokObj->satuan ?? '');
         $satSuffix = ($sat !== '' && $sat !== '-') ? (' '.$sat) : '';
+
+        if ($qtyDisetujui !== $qtyDiminta) {
+            return "Disetujui {$qtyDisetujui}{$satSuffix} (dari {$qtyDiminta}{$satSuffix} diminta). Stok \"{$stokObj->nama_barang}\" otomatis berkurang dari {$stokSebelum}{$satSuffix} menjadi {$stokSesudah}{$satSuffix}";
+        }
 
         return "Stok \"{$stokObj->nama_barang}\" otomatis berkurang dari {$stokSebelum}{$satSuffix} menjadi {$stokSesudah}{$satSuffix}";
     }
@@ -1161,25 +1278,11 @@ class AdminPengajuanController extends Controller
                     $itemSatuan = '-';
                 }
 
+                // Revisi: Pengajuan permintaan stok diperbolehkan melebihi stok tersedia;
+                // Admin yang akan menentukan jumlah barang yang disetujui saat ACC.
                 if ($jenis === 'permintaan' && $itemStokObj) {
                     $sid = (int) $itemStokObj->id;
                     $totalDimintaPerStok[$sid] = ($totalDimintaPerStok[$sid] ?? 0) + $itemJumlah;
-                    $stokTersedia = max(0, (int) $itemStokObj->jumlah);
-                    $satLabelStok = trim((string) ($itemStokObj->satuan ?: 'Unit')) ?: 'Unit';
-                    if ($stokTersedia <= 0) {
-                        return response()->json([
-                            'status' => 'error',
-                            'success' => false,
-                            'message' => "Stok barang \"{$itemStokObj->nama_barang}\" saat ini habis (0 {$satLabelStok}), tidak dapat mengajukan permintaan.",
-                        ], 422);
-                    }
-                    if ($totalDimintaPerStok[$sid] > $stokTersedia) {
-                        return response()->json([
-                            'status' => 'error',
-                            'success' => false,
-                            'message' => "Total jumlah \"{$itemStokObj->nama_barang}\" yang diminta ({$totalDimintaPerStok[$sid]} {$satLabelStok}) melebihi stok tersedia ({$stokTersedia} {$satLabelStok}).",
-                        ], 422);
-                    }
                 }
 
                 $itemNilai = max(0, (float) preg_replace('/[^0-9.]/', '', (string) ($itemRow['nilai_estimasi'] ?? 0)));
@@ -1293,24 +1396,7 @@ class AdminPengajuanController extends Controller
         }
 
         $unitJumlah = max(1, (int) $request->input('unit_jumlah', $request->input('jumlah', 1)));
-        if ($jenis === 'permintaan' && $stokObj) {
-            $stokTersedia = max(0, (int) $stokObj->jumlah);
-            $satuanStok = trim((string) ($stokObj->satuan ?: 'Unit')) ?: 'Unit';
-            if ($stokTersedia <= 0) {
-                return response()->json([
-                    'status' => 'error',
-                    'success' => false,
-                    'message' => "Stok barang \"{$stokObj->nama_barang}\" saat ini habis (0 {$satuanStok}), tidak dapat mengajukan permintaan.",
-                ], 422);
-            }
-            if ($unitJumlah > $stokTersedia) {
-                return response()->json([
-                    'status' => 'error',
-                    'success' => false,
-                    'message' => "Jumlah yang diminta ({$unitJumlah} {$satuanStok}) melebihi stok yang tersedia ({$stokTersedia} {$satuanStok}).",
-                ], 422);
-            }
-        }
+        // Revisi: Pengajuan permintaan stok boleh melebihi stok tersedia; Admin menentukan jumlah ACC.
         $nilaiEstimasi = max(0, (float) preg_replace('/[^0-9.]/', '', (string) $request->input('nilai_estimasi', 0)));
         if ($nilaiEstimasi <= 0 && $stokObj) {
             $nilaiEstimasi = (float) $stokObj->harga * $unitJumlah;
@@ -1485,6 +1571,7 @@ class AdminPengajuanController extends Controller
             'nama_aset' => $r->nama_aset ?? '-',
             'kategori' => $r->kategori_nama ?? '-',
             'unit_jumlah' => isset($r->unit_jumlah) ? (int) $r->unit_jumlah : 1,
+            'jumlah_disetujui' => (isset($r->jumlah_disetujui) && $r->jumlah_disetujui !== null) ? (int) $r->jumlah_disetujui : null,
             'satuan' => $r->satuan ?? '-',
             'nilai_estimasi' => isset($r->nilai_estimasi) ? (float) $r->nilai_estimasi : 0.0,
             'lokasi' => $lokasiDisplay,

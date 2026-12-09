@@ -1298,12 +1298,19 @@
             if (item.jenis === 'permintaan' || item.jenis === 'lainnya_stok') {
                 const cabangPakai = (item.cabang_asal && item.cabang_asal !== '-') ? item.cabang_asal : cTujuan;
                 const satuanStok = (item.satuan && item.satuan !== '-') ? item.satuan : 'Unit';
+                const stPermLow = String(item.status || '').toLowerCase();
+                const accBadge = (item.jenis === 'permintaan' && (stPermLow === 'disetujui' || stPermLow === 'selesai') && item.jumlah_disetujui !== null && item.jumlah_disetujui !== undefined)
+                    ? '\x3cspan style="color: #047857; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:6px; padding:1px 6px; font-size: 11.5px; font-weight: 800; margin-left:6px;"\x3eACC: ' + escHtml(item.jumlah_disetujui) + ' ' + escHtml(satuanStok) + '\x3c/span\x3e'
+                    : '';
+                const stokGudangInfo = (item.jenis === 'permintaan' && stPermLow === 'menunggu' && item.stok_saat_ini !== null && item.stok_saat_ini !== undefined)
+                    ? (' • Stok gudang: \x3cstrong style="color:' + (Number(item.unit_jumlah || 1) > Number(item.stok_saat_ini) ? '#b45309' : '#334155') + ';"\x3e' + escHtml(item.stok_saat_ini) + ' ' + escHtml(satuanStok) + (Number(item.unit_jumlah || 1) > Number(item.stok_saat_ini) ? ' (Melebihi stok)' : '') + '\x3c/strong\x3e')
+                    : '';
                 const hargaBadge = (item.nilai_estimasi && Number(item.nilai_estimasi) > 0 && item.nilai_estimasi_fmt)
                     ? '\x3cspan style="color: #1d4ed8; font-size: 12px; font-weight: 800;"\x3e • Harga: ' + escHtml(item.nilai_estimasi_fmt) + '\x3c/span\x3e'
                     : '';
                 return (
-                    '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(namaAset) + '\x3cspan style="color: #059669; font-size: 12px; font-weight: 800;"\x3e — ' + escHtml(item.unit_jumlah || 1) + ' ' + escHtml(satuanStok) + '\x3c/span\x3e' + hargaBadge + '\x3c/div\x3e' +
-                    '\x3cdiv style="font-size: 12px; color: #475569; margin-top: 3px;"\x3eCabang Pemohon: \x3cstrong\x3e' + escHtml(cabangPakai) + '\x3c/strong\x3e' + (item.keterangan && item.keterangan !== '-' ? ' • ' + escHtml(item.keterangan) : '') + '\x3c/div\x3e'
+                    '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(namaAset) + '\x3cspan style="color: #059669; font-size: 12px; font-weight: 800;"\x3e — Diminta: ' + escHtml(item.unit_jumlah || 1) + ' ' + escHtml(satuanStok) + '\x3c/span\x3e' + accBadge + hargaBadge + '\x3c/div\x3e' +
+                    '\x3cdiv style="font-size: 12px; color: #475569; margin-top: 3px;"\x3eCabang Pemohon: \x3cstrong\x3e' + escHtml(cabangPakai) + '\x3c/strong\x3e' + stokGudangInfo + (item.keterangan && item.keterangan !== '-' ? ' • ' + escHtml(item.keterangan) : '') + '\x3c/div\x3e'
                 );
             }
 
@@ -1336,9 +1343,15 @@
 
             let tombolCepatHtml = '';
             if (isMenunggu) {
-                tombolCepatHtml =
-                    '\x3cbutton type="button" class="btn-aksi-sm btn-terima-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Disetujui\', this)"\x3e✓ Terima\x3c/button\x3e' +
-                    '\x3cbutton type="button" class="btn-aksi-sm btn-tolak-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Ditolak\', this)"\x3e✕ Tolak\x3c/button\x3e';
+                if (item.jenis === 'permintaan') {
+                    tombolCepatHtml =
+                        '\x3cbutton type="button" class="btn-aksi-sm btn-terima-ajuan" data-id="' + escHtml(item.id) + '" onclick="bukaModalDetailPengajuan(this.dataset.id)"\x3e✓ Proses ACC\x3c/button\x3e' +
+                        '\x3cbutton type="button" class="btn-aksi-sm btn-tolak-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Ditolak\', this)"\x3e✕ Tolak\x3c/button\x3e';
+                } else {
+                    tombolCepatHtml =
+                        '\x3cbutton type="button" class="btn-aksi-sm btn-terima-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Disetujui\', this)"\x3e✓ Terima\x3c/button\x3e' +
+                        '\x3cbutton type="button" class="btn-aksi-sm btn-tolak-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Ditolak\', this)"\x3e✕ Tolak\x3c/button\x3e';
+                }
             } else if (isDisetujui && item.jenis === 'servis') {
                 tombolCepatHtml =
                     '\x3cbutton type="button" class="btn-aksi-sm" style="background:#2563eb;color:#fff;border:none;" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Selesai\', this)"\x3e✓ Selesai\x3c/button\x3e';
@@ -1747,12 +1760,42 @@
                     buatBoxEditHargaHtml(item) +
                     '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eJumlah & Satuan Diminta\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.unit_jumlah || 1) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e\x3c/div\x3e';
             } else if (item.jenis === 'permintaan') {
-                const isHargaAda = item.nilai_estimasi && Number(item.nilai_estimasi) > 0;
-                const labelBoxKiri = isHargaAda ? 'Harga / Estimasi Harga' : 'Prioritas Pengajuan Stok';
-                const valBoxKiri = isHargaAda ? (item.nilai_estimasi_fmt || 'Rp 0') : (item.prioritas || 'Normal');
-                infoTambahanHtml =
-                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3e' + escHtml(labelBoxKiri) + '\x3c/div\x3e\x3cdiv class="detail-field-val" style="color:#047857;"\x3e' + escHtml(valBoxKiri) + '\x3c/div\x3e\x3c/div\x3e' +
-                    '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eJumlah & Satuan Diminta\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.unit_jumlah || 1) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e\x3c/div\x3e';
+                const stPermLower = String(item.status || 'Menunggu').toLowerCase();
+                const qtyDiminta = Math.max(1, Number(item.unit_jumlah || 1));
+                const stokSaatIni = (item.stok_saat_ini !== null && item.stok_saat_ini !== undefined) ? Number(item.stok_saat_ini) : null;
+                const melebihiStok = stokSaatIni !== null && qtyDiminta > stokSaatIni;
+
+                if (stPermLower === 'menunggu') {
+                    const defaultAcc = (stokSaatIni !== null && stokSaatIni > 0) ? Math.min(qtyDiminta, stokSaatIni) : qtyDiminta;
+                    const stokInfoHtml = stokSaatIni !== null
+                        ? '\x3cdiv style="font-size:12px;margin-top:4px;color:' + (melebihiStok ? '#b45309' : '#475569') + ';font-weight:700;"\x3eStok Gudang Saat Ini: ' + escHtml(stokSaatIni) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e' +
+                          (melebihiStok ? '\x3cdiv style="font-size:11.5px;margin-top:4px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:5px 8px;"\x3e⚠ Permintaan melebihi stok tersedia. Tentukan jumlah ACC yang mau diberikan di samping.\x3c/div\x3e' : '')
+                        : '\x3cdiv style="font-size:11.5px;margin-top:4px;color:#64748b;"\x3eItem non-katalog / belum tertaut Data Stok\x3c/div\x3e';
+                    infoTambahanHtml =
+                        '\x3cdiv class="detail-field-box" style="border-left: 3px solid ' + (melebihiStok ? '#f59e0b' : '#64748b') + ';"\x3e' +
+                            '\x3cdiv class="detail-field-label"\x3eJumlah Diminta User &amp; Stok Gudang\x3c/div\x3e' +
+                            '\x3cdiv class="detail-field-val"\x3eDiminta: ' + escHtml(qtyDiminta) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e' +
+                            stokInfoHtml +
+                        '\x3c/div\x3e' +
+                        '\x3cdiv class="detail-field-box" style="border-left: 3px solid #059669; background:#f0fdf4;"\x3e' +
+                            '\x3cdiv class="detail-field-label" style="color:#065f46;"\x3eJumlah Barang Disetujui (ACC Admin)\x3c/div\x3e' +
+                            '\x3cdiv style="display:flex;align-items:center;gap:8px;margin-top:6px;"\x3e' +
+                                '\x3cinput type="number" id="input-jumlah-disetujui-modal" data-id="' + escHtml(item.id) + '" min="1" step="1" value="' + escHtml(defaultAcc) + '" style="width:120px;padding:7px 10px;border:1.5px solid #10b981;border-radius:8px;font-size:14px;font-weight:800;color:#065f46;background:#fff;font-family:inherit;"\x3e' +
+                                '\x3cspan style="font-size:13px;font-weight:700;color:#065f46;"\x3e' + escHtml(satuanLabel) + '\x3c/span\x3e' +
+                            '\x3c/div\x3e' +
+                            '\x3cdiv style="font-size:11px;color:#047857;margin-top:5px;"\x3eAdmin bebas menentukan jumlah yang diberikan. Stok gudang berkurang sesuai jumlah ACC ini.\x3c/div\x3e' +
+                        '\x3c/div\x3e';
+                } else {
+                    const isHargaAda = item.nilai_estimasi && Number(item.nilai_estimasi) > 0;
+                    const labelBoxKiri = isHargaAda ? 'Harga / Estimasi Harga' : 'Prioritas Pengajuan Stok';
+                    const valBoxKiri = isHargaAda ? (item.nilai_estimasi_fmt || 'Rp 0') : (item.prioritas || 'Normal');
+                    const accInfoHtml = (item.jumlah_disetujui !== null && item.jumlah_disetujui !== undefined)
+                        ? '\x3cdiv style="font-size:13px;color:#047857;font-weight:800;margin-top:4px;"\x3eDisetujui Admin (ACC): ' + escHtml(item.jumlah_disetujui) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e'
+                        : '';
+                    infoTambahanHtml =
+                        '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3e' + escHtml(labelBoxKiri) + '\x3c/div\x3e\x3cdiv class="detail-field-val" style="color:#047857;"\x3e' + escHtml(valBoxKiri) + '\x3c/div\x3e\x3c/div\x3e' +
+                        '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eJumlah Diminta &amp; Disetujui\x3c/div\x3e\x3cdiv class="detail-field-val"\x3eDiminta: ' + escHtml(qtyDiminta) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e' + accInfoHtml + '\x3c/div\x3e';
+                }
             } else if (item.jenis === 'peleburan') {
                 infoTambahanHtml =
                     '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eMetode & Estimasi Nilai\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.metode_peleburan || '-') + ' (' + escHtml(item.nilai_estimasi_fmt) + ')\x3c/div\x3e\x3c/div\x3e' +
@@ -1856,6 +1899,18 @@
                 && String(hargaInput.dataset.id || '') === String(idAjuan)
             ) {
                 payloadVerifikasi.nilai_estimasi = parseAngkaHargaInput(hargaInput.value);
+            }
+            if (item.jenis === 'permintaan' && statusTarget === 'Disetujui') {
+                const jmlAccInput = document.getElementById('input-jumlah-disetujui-modal');
+                if (jmlAccInput && String(jmlAccInput.dataset.id || '') === String(idAjuan)) {
+                    const jmlAccParsed = parseInt(jmlAccInput.value, 10);
+                    if (isNaN(jmlAccParsed) || jmlAccParsed < 1) {
+                        alert('Masukkan jumlah barang yang disetujui (ACC) minimal 1.');
+                        jmlAccInput.focus();
+                        return;
+                    }
+                    payloadVerifikasi.jumlah_disetujui = jmlAccParsed;
+                }
             }
             if (item.jenis === 'servis') {
                 const teknisiInput = document.getElementById('input-servis-teknisi-modal');

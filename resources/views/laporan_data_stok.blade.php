@@ -393,6 +393,11 @@
                                     <div style="font-weight: 700; color: #0f172a;">
                                         {{ $item['nama_barang'] }}
                                         <span class="qty-highlight"> — {{ number_format($item['jumlah'], 0, ',', '.') }} {{ $item['satuan'] !== '-' ? $item['satuan'] : 'Unit' }}</span>
+                                        @if(!empty($item['jumlah_disetujui']) && in_array($stLow, ['disetujui', 'selesai'], true))
+                                            <span style="color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:1px 6px;font-size:11.5px;font-weight:800;margin-left:5px;">
+                                                ACC: {{ number_format($item['jumlah_disetujui'], 0, ',', '.') }} {{ $item['satuan'] !== '-' ? $item['satuan'] : 'Unit' }}
+                                            </span>
+                                        @endif
                                     </div>
                                     @if($item['stok_saat_ini'] !== null)
                                         <div class="sisa-stok-tag">
@@ -707,11 +712,28 @@
                 if (!bodyEl || !footerEl) return;
 
                 const satTampil = item.satuan && item.satuan !== '-' ? item.satuan : 'Unit';
-                const sisaStokHtml = item.stok_saat_ini !== null && item.stok_saat_ini !== undefined
-                    ? escapeHtml(String(item.stok_saat_ini)) + ' ' + escapeHtml(satTampil) + (item.stok_sudah_dipotong ? ' (Sudah dipotong)' : '')
+                const qtyDiminta = Math.max(1, Number(item.jumlah || 1));
+                const stokSaatIni = (item.stok_saat_ini !== null && item.stok_saat_ini !== undefined) ? Number(item.stok_saat_ini) : null;
+                const melebihiStok = stokSaatIni !== null && qtyDiminta > stokSaatIni;
+                const sisaStokHtml = stokSaatIni !== null
+                    ? escapeHtml(String(stokSaatIni)) + ' ' + escapeHtml(satTampil) + (item.stok_sudah_dipotong ? ' (Sudah dipotong)' : '')
                     : 'Item non-katalog / belum tertaut Data Stok';
 
                 const isMenunggu = String(item.status || '').toLowerCase() === 'menunggu';
+                const defaultAccLap = (stokSaatIni !== null && stokSaatIni > 0) ? Math.min(qtyDiminta, stokSaatIni) : qtyDiminta;
+                const jumlahAccInputHtml = isMenunggu
+                    ? '<div class="detail-box-item full" style="border-left: 3px solid #059669; background: #f0fdf4;">' +
+                          '<div class="detail-box-label" style="color:#065f46;">Jumlah Barang Disetujui (ACC Admin)</div>' +
+                          '<div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">' +
+                              '<input type="number" id="inp-jumlah-disetujui-lap-stok" min="1" step="1" value="' + escapeHtml(String(defaultAccLap)) + '" style="width:120px;padding:7px 10px;border:1.5px solid #10b981;border-radius:8px;font-size:14px;font-weight:800;color:#065f46;background:#fff;font-family:inherit;">' +
+                              '<span style="font-size:13px;font-weight:700;color:#065f46;">' + escapeHtml(satTampil) + '</span>' +
+                              '<span style="font-size:11.5px;color:#047857;">(Diminta user: ' + escapeHtml(String(qtyDiminta)) + ' ' + escapeHtml(satTampil) + ')</span>' +
+                          '</div>' +
+                          (melebihiStok ? '<div style="font-size:11.5px;margin-top:6px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:5px 8px;">⚠ Permintaan melebihi sisa stok gudang (' + escapeHtml(String(stokSaatIni)) + ' ' + escapeHtml(satTampil) + '). Silakan tentukan jumlah barang yang ingin di-ACC.</div>' : '<div style="font-size:11px;color:#047857;margin-top:4px;">Stok gudang akan berkurang sesuai jumlah ACC yang diisi Admin.</div>') +
+                      '</div>'
+                    : (item.jumlah_disetujui !== null && item.jumlah_disetujui !== undefined
+                        ? '<div class="detail-box-item full" style="border-left: 3px solid #059669; background: #f0fdf4;"><div class="detail-box-label" style="color:#065f46;">Jumlah Disetujui Admin (ACC)</div><div class="detail-box-val" style="color:#047857;">' + escapeHtml(String(item.jumlah_disetujui)) + ' ' + escapeHtml(satTampil) + ' <span style="font-size:12px;color:#64748b;font-weight:600;">(dari ' + escapeHtml(String(qtyDiminta)) + ' ' + escapeHtml(satTampil) + ' diminta)</span></div></div>'
+                        : '');
                 const catatanInputHtml = isMenunggu
                     ? '<div class="detail-box-item full"><div class="detail-box-label">Catatan Admin (Opsional untuk ACC / Tolak)</div><input type="text" id="inp-catatan-verifikasi-lap-stok" value="' + escapeHtml(item.catatan_admin || '') + '" placeholder="Tambahkan catatan persetujuan atau alasan penolakan..." style="width:100%;margin-top:4px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;font-family:inherit;"></div>'
                     : (item.catatan_admin ? '<div class="detail-box-item full"><div class="detail-box-label">Catatan Admin</div><div class="detail-box-val" style="font-weight:500;">' + escapeHtml(item.catatan_admin) + '</div></div>' : '');
@@ -729,6 +751,7 @@
                         '<div class="detail-box-item"><div class="detail-box-label">Prioritas</div><div class="detail-box-val">' + escapeHtml(item.prioritas) + '</div></div>' +
                         '<div class="detail-box-item"><div class="detail-box-label">Sisa Stok Gudang</div><div class="detail-box-val">' + sisaStokHtml + '</div></div>' +
                         '<div class="detail-box-item full"><div class="detail-box-label">Keterangan / Keperluan</div><div class="detail-box-val" style="font-weight:500;">' + escapeHtml(item.keterangan || '-') + '</div></div>' +
+                        jumlahAccInputHtml +
                         catatanInputHtml +
                     '</div>';
 
@@ -758,6 +781,20 @@
                 const catatan = document.getElementById('inp-catatan-verifikasi-lap-stok')?.value || '';
                 if (!baseUrl) return;
 
+                const payload = { status: statusBaru, catatan_admin: catatan };
+                if (statusBaru === 'Disetujui') {
+                    const jmlAccEl = document.getElementById('inp-jumlah-disetujui-lap-stok');
+                    if (jmlAccEl) {
+                        const jmlAccVal = parseInt(jmlAccEl.value, 10);
+                        if (isNaN(jmlAccVal) || jmlAccVal < 1) {
+                            tampilkanToast('Jumlah barang yang disetujui (ACC) minimal 1.', 'error');
+                            jmlAccEl.focus();
+                            return;
+                        }
+                        payload.jumlah_disetujui = jmlAccVal;
+                    }
+                }
+
                 try {
                     const res = await fetch(baseUrl + '/' + itemDetailAktif.id + '/status', {
                         method: 'POST',
@@ -767,7 +804,7 @@
                             'X-Requested-With': 'XMLHttpRequest',
                             'X-CSRF-TOKEN': csrf
                         },
-                        body: JSON.stringify({ status: statusBaru, catatan_admin: catatan })
+                        body: JSON.stringify(payload)
                     });
                     const data = await res.json().catch(function () { return {}; });
                     if (!res.ok || !data.success) {
