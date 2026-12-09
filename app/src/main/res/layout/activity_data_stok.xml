@@ -49,7 +49,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Data Stok Barang"
+                android:text="Ajukan Stok"
                 android:textColor="#FFFFFF"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -143,12 +143,13 @@
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
-        <!-- STATISTIK RINGKASAN STOK (3 KARTU) -->
+        <!-- STATISTIK RINGKASAN STOK (DISEMBUNYIKAN SESUAI REVISI: JUMLAH STOK TIDAK DITAMPILKAN) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="10dp"
             android:orientation="horizontal"
+            android:visibility="gone"
             android:weightSum="3">
 
             <!-- Total Jenis -->
@@ -318,11 +319,12 @@
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
-        <!-- FILTER CHIPS (SEMUA / TERSEDIA / HABIS) -->
+        <!-- FILTER CHIPS (DISEMBUNYIKAN SESUAI REVISI: TIDAK MENAMPILKAN STATUS/JUMLAH STOK) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:visibility="gone">
 
             <TextView
                 android:id="@+id/btnFilterSemua"
@@ -591,7 +593,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Data Stok"
+                    android:text="Ajukan Stok"
                     android:textColor="#1C4E8F"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />

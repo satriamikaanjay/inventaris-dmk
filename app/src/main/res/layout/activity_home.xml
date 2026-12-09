@@ -455,9 +455,10 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Ajukan Barang"
+                            android:gravity="center"
+                            android:text="Ajukan Inventaris"
                             android:textColor="#0F172A"
-                            android:textSize="11.5sp"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
@@ -496,9 +497,10 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Data Stok"
+                            android:gravity="center"
+                            android:text="Ajukan Stok"
                             android:textColor="#0F172A"
-                            android:textSize="11.5sp"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
@@ -609,7 +611,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Pilih menu Ajukan Barang atau Scan QR untuk memulai pengajuan inventaris."
+                            android:text="Pilih menu Ajukan Inventaris atau Scan QR untuk memulai pengajuan inventaris."
                             android:textColor="#475569"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -746,7 +748,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Data Stok"
+                    android:text="Ajukan Stok"
                     android:textColor="#94A3B8"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />

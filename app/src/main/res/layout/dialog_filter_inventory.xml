@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:scrollbars="none">
+    android:scrollbars="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -14,10 +14,51 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Filter Inventaris"
+            android:text="Filter Data Aset"
             android:textColor="#1C4E8F"
             android:textSize="16sp"
             android:textStyle="bold" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
+            android:background="#E0E0E0" />
+
+        <!-- SEKSI TIPE PEMAKAIAN -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Status Pemakaian Aset"
+            android:textColor="#333333"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/rgTipePemakaian"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/rbPemakaianSemua"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:text="Semua Aset (ALL)"
+                android:textColor="#333333"
+                android:textSize="13sp" />
+
+            <RadioButton
+                android:id="@+id/rbPemakaianTidakTerpakai"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Hanya Aset Tidak Terpakai"
+                android:textColor="#E65100"
+                android:textSize="13sp" />
+        </RadioGroup>
 
         <View
             android:layout_width="match_parent"
@@ -51,6 +92,70 @@
                 android:textColor="#333333"
                 android:textSize="13sp" />
             <!-- Item kategori dinamis akan ditambah dari kode -->
+        </RadioGroup>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
+            android:background="#E0E0E0" />
+
+        <!-- SEKSI NAMA ASET DI KATEGORI + SISA TIDAK TERPAKAI -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvFilterNamaAsetTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Nama Aset &amp; Sisa Tidak Terpakai"
+                android:textColor="#333333"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvFilterNamaAsetCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 Aset"
+                android:textColor="#64748B"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <EditText
+            android:id="@+id/etSearchFilterNamaAset"
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_input_rounded"
+            android:hint="Cari nama aset dalam filter..."
+            android:paddingHorizontal="12dp"
+            android:singleLine="true"
+            android:textColor="#0F172A"
+            android:textColorHint="#94A3B8"
+            android:textSize="12sp" />
+
+        <RadioGroup
+            android:id="@+id/rgNamaAset"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/rbNamaAsetSemua"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:text="Semua Nama Aset"
+                android:textColor="#333333"
+                android:textSize="13sp" />
+            <!-- Item nama aset dalam kategori + jumlah tidak terpakai +(N) akan ditambah dari kode -->
         </RadioGroup>
 
         <View

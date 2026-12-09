@@ -112,6 +112,7 @@ data class PengajuanItem(
     @SerializedName("nama_aset") val namaAset: String?,
     @SerializedName("kategori", alternate = ["kategori_nama"]) val kategori: String?,
     @SerializedName("unit_jumlah") val unitJumlah: Int? = null,
+    @SerializedName("jumlah_disetujui", alternate = ["unit_disetujui", "qty_disetujui", "approved_qty"]) val jumlahDisetujui: Int? = null,
     @SerializedName("satuan") val satuan: String? = null,
     @SerializedName("nilai_estimasi") val nilaiEstimasi: Double? = null,
     @SerializedName("lokasi") val lokasi: String?,

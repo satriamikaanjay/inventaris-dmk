@@ -1,45 +1,230 @@
 package com.example.aplikasi_inventaris_dmk
 
 import android.graphics.Color
+import android.graphics.Typeface
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.cardview.widget.CardView
 import androidx.recyclerview.widget.RecyclerView
 import com.example.aplikasi_inventaris_dmk.network.AssetItem
 
+data class UnusedAssetSummary(
+    val namaAset: String,
+    val unusedCount: Int,
+    val totalCount: Int
+)
+
 class InventoryAdapter(
     private var items: List<AssetItem>,
-    private val onItemClick: (AssetItem) -> Unit
-) : RecyclerView.Adapter<InventoryAdapter.ViewHolder>() {
+    private val onItemClick: (AssetItem) -> Unit,
+    private val onUnusedAssetClick: (String) -> Unit = {},
+    private val onToggleOnlyUnusedClick: () -> Unit = {},
+    private val onToggleExpandUnusedClick: () -> Unit = {}
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    class ViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
-        val cardItemRoot: CardView  = itemView.findViewById(R.id.cardItemRoot)
-        val layoutCardTop: View     = itemView.findViewById(R.id.layoutCardTop)
-        val ivItemPhoto: ImageView  = itemView.findViewById(R.id.ivItemPhoto)
-        val tvZoomFotoHint: TextView= itemView.findViewById(R.id.tvZoomFotoHint)
+    companion object {
+        const val VIEW_TYPE_HEADER = 0
+        const val VIEW_TYPE_ITEM = 1
+        private const val COLLAPSED_MAX_ROWS = 5
+    }
+
+    private var unusedSummaries: List<UnusedAssetSummary> = emptyList()
+    private var unusedScopeLabel: String = "Semua Kategori"
+    private var totalUnusedCount: Int = 0
+    private var selectedNamaAset: String? = null
+    private var onlyUnusedActive: Boolean = false
+    private var isUnusedExpanded: Boolean = false
+    private var showHeader: Boolean = false
+
+    class HeaderViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val tvUnusedSectionBadge: TextView = itemView.findViewById(R.id.tvUnusedSectionBadge)
+        val tvUnusedScopeInfo: TextView = itemView.findViewById(R.id.tvUnusedScopeInfo)
+        val tvUnusedTotalBadge: TextView = itemView.findViewById(R.id.tvUnusedTotalBadge)
+        val llUnusedAssetRows: LinearLayout = itemView.findViewById(R.id.llUnusedAssetRows)
+        val tvUnusedEmptyRows: TextView = itemView.findViewById(R.id.tvUnusedEmptyRows)
+        val btnToggleUnusedExpand: TextView = itemView.findViewById(R.id.btnToggleUnusedExpand)
+        val tvAllSectionLabel: TextView = itemView.findViewById(R.id.tvAllSectionLabel)
+    }
+
+    class ItemViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val cardItemRoot: CardView = itemView.findViewById(R.id.cardItemRoot)
+        val layoutCardTop: View = itemView.findViewById(R.id.layoutCardTop)
+        val ivItemPhoto: ImageView = itemView.findViewById(R.id.ivItemPhoto)
+        val tvZoomFotoHint: TextView = itemView.findViewById(R.id.tvZoomFotoHint)
         val tvCategoryTag: TextView = itemView.findViewById(R.id.tvCategoryTag)
-        val tvUnitBadge: TextView   = itemView.findViewById(R.id.tvUnitBadge)
-        val ivItemIcon: ImageView   = itemView.findViewById(R.id.ivItemIcon)
-        val tvItemName: TextView    = itemView.findViewById(R.id.tvItemName)
-        val tvItemSubtitle: TextView= itemView.findViewById(R.id.tvItemSubtitle)
-        val tvItemLocation: TextView= itemView.findViewById(R.id.tvItemLocation)
-        val tvItemStatus: TextView  = itemView.findViewById(R.id.tvItemStatus)
-        val tvItemUnit: TextView    = itemView.findViewById(R.id.tvItemUnit)
+        val tvUnitBadge: TextView = itemView.findViewById(R.id.tvUnitBadge)
+        val ivItemIcon: ImageView = itemView.findViewById(R.id.ivItemIcon)
+        val tvItemName: TextView = itemView.findViewById(R.id.tvItemName)
+        val tvItemSubtitle: TextView = itemView.findViewById(R.id.tvItemSubtitle)
+        val tvItemLocation: TextView = itemView.findViewById(R.id.tvItemLocation)
+        val tvItemStatus: TextView = itemView.findViewById(R.id.tvItemStatus)
+        val tvItemUnit: TextView = itemView.findViewById(R.id.tvItemUnit)
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_inventory_card, parent, false)
-        return ViewHolder(view)
+    fun isHeaderPosition(position: Int): Boolean = showHeader && position == 0
+
+    override fun getItemViewType(position: Int): Int {
+        return if (isHeaderPosition(position)) VIEW_TYPE_HEADER else VIEW_TYPE_ITEM
     }
 
-    override fun getItemCount() = items.size
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return if (viewType == VIEW_TYPE_HEADER) {
+            val view = inflater.inflate(R.layout.item_inventory_unused_header, parent, false)
+            HeaderViewHolder(view)
+        } else {
+            val view = inflater.inflate(R.layout.item_inventory_card, parent, false)
+            ItemViewHolder(view)
+        }
+    }
 
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val item = items[position]
+    override fun getItemCount(): Int {
+        return items.size + if (showHeader) 1 else 0
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        if (holder is HeaderViewHolder) {
+            bindHeader(holder)
+        } else if (holder is ItemViewHolder) {
+            val itemIndex = if (showHeader) position - 1 else position
+            if (itemIndex in items.indices) {
+                bindItem(holder, items[itemIndex])
+            }
+        }
+    }
+
+    private fun bindHeader(holder: HeaderViewHolder) {
+        val context = holder.itemView.context
+        val density = context.resources.displayMetrics.density
+        val dp = { v: Int -> (v * density).toInt() }
+
+        holder.tvUnusedScopeInfo.text = unusedScopeLabel
+        holder.tvUnusedTotalBadge.text = "Sisa: $totalUnusedCount"
+
+        if (onlyUnusedActive) {
+            holder.tvUnusedSectionBadge.text = "Aset Tidak Terpakai ✓"
+            holder.tvUnusedSectionBadge.setBackgroundResource(R.drawable.bg_btn_blue_square)
+            holder.tvUnusedSectionBadge.setTextColor(Color.WHITE)
+        } else {
+            holder.tvUnusedSectionBadge.text = "Aset Tidak Terpakai"
+            holder.tvUnusedSectionBadge.setBackgroundResource(R.drawable.bg_badge_orange)
+            holder.tvUnusedSectionBadge.setTextColor(Color.parseColor("#E65100"))
+        }
+
+        holder.tvUnusedSectionBadge.setOnClickListener {
+            onToggleOnlyUnusedClick()
+        }
+
+        holder.llUnusedAssetRows.removeAllViews()
+
+        if (unusedSummaries.isEmpty()) {
+            holder.tvUnusedEmptyRows.visibility = View.VISIBLE
+            holder.btnToggleUnusedExpand.visibility = View.GONE
+        } else {
+            holder.tvUnusedEmptyRows.visibility = View.GONE
+            val visibleList = if (isUnusedExpanded || unusedSummaries.size <= COLLAPSED_MAX_ROWS) {
+                unusedSummaries
+            } else {
+                unusedSummaries.take(COLLAPSED_MAX_ROWS)
+            }
+
+            visibleList.forEachIndexed { idx, summary ->
+                val isSelected = selectedNamaAset != null &&
+                    summary.namaAset.equals(selectedNamaAset, ignoreCase = true)
+
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    isClickable = true
+                    isFocusable = true
+                    setPadding(dp(8), dp(7), dp(8), dp(7))
+                    if (isSelected) {
+                        setBackgroundResource(R.drawable.bg_nik_badge)
+                    } else {
+                        setBackgroundColor(Color.TRANSPARENT)
+                    }
+                    setOnClickListener { onUnusedAssetClick(summary.namaAset) }
+                }
+
+                val tvName = TextView(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).also {
+                        it.marginEnd = dp(8)
+                    }
+                    text = if (isSelected) "✓ ${summary.namaAset}" else summary.namaAset
+                    textSize = 12.5f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setTypeface(null, if (isSelected || summary.unusedCount > 0) Typeface.BOLD else Typeface.NORMAL)
+                    setTextColor(
+                        if (isSelected) Color.parseColor("#1C4E8F")
+                        else if (summary.unusedCount > 0) Color.parseColor("#0F172A")
+                        else Color.parseColor("#475569")
+                    )
+                }
+
+                val tvCount = TextView(context).apply {
+                    text = if (summary.unusedCount > 0) {
+                        "+(${summary.unusedCount}) Sisa"
+                    } else {
+                        "+(0)"
+                    }
+                    textSize = 11.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setPadding(dp(8), dp(2), dp(8), dp(2))
+                    if (summary.unusedCount > 0) {
+                        setBackgroundResource(R.drawable.bg_badge_green)
+                        setTextColor(Color.parseColor("#2E7D32"))
+                    } else {
+                        setBackgroundResource(R.drawable.bg_circle_gray)
+                        setTextColor(Color.parseColor("#64748B"))
+                    }
+                }
+
+                row.addView(tvName)
+                row.addView(tvCount)
+                holder.llUnusedAssetRows.addView(row)
+
+                if (idx < visibleList.lastIndex) {
+                    val divider = View(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            dp(1)
+                        )
+                        setBackgroundColor(Color.parseColor("#F1F5F9"))
+                    }
+                    holder.llUnusedAssetRows.addView(divider)
+                }
+            }
+
+            if (unusedSummaries.size > COLLAPSED_MAX_ROWS) {
+                holder.btnToggleUnusedExpand.visibility = View.VISIBLE
+                holder.btnToggleUnusedExpand.text = if (isUnusedExpanded) {
+                    "Tampilkan Lebih Sedikit ▲"
+                } else {
+                    "Lihat Semua (${unusedSummaries.size} Nama Aset) ▼"
+                }
+                holder.btnToggleUnusedExpand.setOnClickListener {
+                    onToggleExpandUnusedClick()
+                }
+            } else {
+                holder.btnToggleUnusedExpand.visibility = View.GONE
+            }
+        }
+
+        holder.tvAllSectionLabel.text = when {
+            onlyUnusedActive -> "ASET TIDAK TERPAKAI (${items.size})"
+            !selectedNamaAset.isNullOrBlank() -> "ALL • ${selectedNamaAset} (${items.size})"
+            else -> "ALL (${items.size})"
+        }
+    }
+
+    private fun bindItem(holder: ItemViewHolder, item: AssetItem) {
         val context = holder.itemView.context
 
         // Nama Aset
@@ -53,7 +238,7 @@ class InventoryAdapter(
         // Jumlah Unit (Menampilkan angka dari database)
         val totalUnit = item.unit ?: 1
         holder.tvUnitBadge.text = "$totalUnit Unit"
-        holder.tvItemUnit.text  = "$totalUnit Unit"
+        holder.tvItemUnit.text = "$totalUnit Unit"
 
         // Subtitle (Kode Aset & Merk dari database)
         val kode = item.kodeAset ?: "-"
@@ -178,8 +363,24 @@ class InventoryAdapter(
         holder.cardItemRoot.setOnClickListener { onItemClick(item) }
     }
 
-    fun updateData(newItems: List<AssetItem>) {
+    fun updateData(
+        newItems: List<AssetItem>,
+        newUnusedSummaries: List<UnusedAssetSummary>,
+        scopeLabel: String,
+        totalUnused: Int,
+        activeNamaAset: String?,
+        onlyUnused: Boolean,
+        expanded: Boolean,
+        hasHeader: Boolean
+    ) {
         items = newItems
+        unusedSummaries = newUnusedSummaries
+        unusedScopeLabel = scopeLabel
+        totalUnusedCount = totalUnused
+        selectedNamaAset = activeNamaAset
+        onlyUnusedActive = onlyUnused
+        isUnusedExpanded = expanded
+        showHeader = hasHeader
         notifyDataSetChanged()
     }
 }

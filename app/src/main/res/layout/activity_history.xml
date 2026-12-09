@@ -219,7 +219,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Data Stok"
+                    android:text="Ajukan Stok"
                     android:textColor="#94A3B8"
                     android:textSize="10.5sp"
                     android:textStyle="bold" />

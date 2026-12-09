@@ -113,10 +113,11 @@
                         android:background="@drawable/bg_badge_green"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="5dp"
-                        android:text="Tersedia: 1.968 Roll"
+                        android:text=""
                         android:textColor="#2E7D32"
                         android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:textStyle="bold"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <TextView

@@ -574,7 +574,7 @@ class HomeActivity : AppCompatActivity() {
             } else {
                 findViewById<TextView>(R.id.tvNotifTitle)?.text = "Informasi Pengajuan"
                 findViewById<TextView>(R.id.tvNotifMessage)?.text =
-                    "Pilih menu Ajukan Barang atau Scan QR untuk memulai pengajuan inventaris."
+                    "Pilih menu Ajukan Inventaris atau Scan QR untuk memulai pengajuan inventaris."
             }
         }
     }

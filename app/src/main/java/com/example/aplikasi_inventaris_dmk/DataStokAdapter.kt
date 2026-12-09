@@ -66,27 +66,12 @@ class DataStokAdapter(
             }
             tvDetail.text = detailText
 
-            val jumlah = item.jumlah ?: 0
-            val formattedJumlah = numberFormat.format(jumlah)
-            val isTersedia = (item.tersedia == true) || (jumlah > 0)
-
-            if (isTersedia) {
-                viewIndicator.setBackgroundColor(Color.parseColor("#2E7D32"))
-                tvJumlah.text = if (satuan != "-") "$formattedJumlah $satuan" else "$formattedJumlah Unit"
-                tvJumlah.setBackgroundResource(R.drawable.bg_btn_blue_square)
-                tvJumlah.setTextColor(Color.WHITE)
-
-                tvStatus.text = "Tersedia"
-                tvStatus.setTextColor(Color.parseColor("#2E7D32"))
-            } else {
-                viewIndicator.setBackgroundColor(Color.parseColor("#C62828"))
-                tvJumlah.text = if (satuan != "-") "0 $satuan" else "0 Unit"
-                tvJumlah.setBackgroundResource(R.drawable.bg_circle_red)
-                tvJumlah.setTextColor(Color.WHITE)
-
-                tvStatus.text = "Stok Habis"
-                tvStatus.setTextColor(Color.parseColor("#C62828"))
-            }
+            // Sesuai revisi: jumlah stok tidak ditampilkan kepada user
+            viewIndicator.setBackgroundColor(Color.parseColor("#1C4E8F"))
+            tvJumlah.text = "Ajukan →"
+            tvJumlah.setBackgroundResource(R.drawable.bg_btn_blue_square)
+            tvJumlah.setTextColor(Color.WHITE)
+            tvStatus.visibility = View.GONE
 
             // Reset state foto (mencegah glitch saat RecyclerView di-scroll)
             ivFotoStok.setImageDrawable(null)
@@ -95,7 +80,7 @@ class DataStokAdapter(
             cardFotoStok.setOnClickListener(null)
 
             if (PhotoLoader.hasPhoto(item.fotoBarang, item.fotoUrl)) {
-                val previewSubtitle = "Stok: $formattedJumlah ${if (satuan != "-") satuan else "Unit"} • #$urutanNo"
+                val previewSubtitle = "Satuan: ${if (satuan != "-") satuan else "Unit"} • #$urutanNo"
                 val openPreview = View.OnClickListener {
                     PhotoLoader.showImagePreviewPopup(
                         context = context,

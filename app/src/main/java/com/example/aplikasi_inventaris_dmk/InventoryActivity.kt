@@ -51,8 +51,11 @@ class InventoryActivity : AppCompatActivity() {
     // Filter aktif
     private var selectedKategoriId: Int? = null
     private var selectedKategoriName: String? = null
+    private var selectedNamaAset: String? = null
     private var selectedCabangId: Int? = null
     private var selectedCabangName: String? = null
+    private var onlyUnusedFilter: Boolean = false
+    private var isUnusedSectionExpanded: Boolean = false
 
     // Master data dari database sebagai default
     private val defaultKategoris = listOf(
@@ -103,8 +106,35 @@ class InventoryActivity : AppCompatActivity() {
         tvActiveFilter     = findViewById(R.id.tvActiveFilter)
         tvFilterLabel      = findViewById(R.id.tvFilterLabel)
 
-        rvInventory.layoutManager = GridLayoutManager(this, 2)
-        adapter = InventoryAdapter(emptyList()) { item -> openDetailFromAsset(item) }
+        adapter = InventoryAdapter(
+            items = emptyList(),
+            onItemClick = { item -> openDetailFromAsset(item) },
+            onUnusedAssetClick = { assetName ->
+                selectedNamaAset = if (selectedNamaAset != null && selectedNamaAset.equals(assetName, ignoreCase = true)) {
+                    null
+                } else {
+                    assetName
+                }
+                applyFilterAndSearch()
+                updateFilterLabel()
+            },
+            onToggleOnlyUnusedClick = {
+                onlyUnusedFilter = !onlyUnusedFilter
+                applyFilterAndSearch()
+                updateFilterLabel()
+            },
+            onToggleExpandUnusedClick = {
+                isUnusedSectionExpanded = !isUnusedSectionExpanded
+                applyFilterAndSearch()
+            }
+        )
+        val gridLayoutManager = GridLayoutManager(this, 2)
+        gridLayoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int): Int {
+                return if (adapter.isHeaderPosition(position)) 2 else 1
+            }
+        }
+        rvInventory.layoutManager = gridLayoutManager
         rvInventory.adapter = adapter
 
         // Navigasi (1x klik langsung berpindah tanpa menumpuk halaman)
@@ -284,91 +314,260 @@ class InventoryActivity : AppCompatActivity() {
         })
     }
 
+    private fun isAsetTidakTerpakai(item: AssetItem): Boolean {
+        val tipe = (item.statusBerjalan ?: "").trim().uppercase(java.util.Locale.ROOT)
+        return tipe.contains("TIDAK TERPAKAI") || tipe.contains("TIDAK DIPAKAI")
+    }
+
+    /**
+     * Menghitung ringkasan seluruh nama aset unik dalam kategori/cabang yang dipilih
+     * beserta jumlah aset yang statusnya "Aset Tidak Terpakai".
+     */
+    private fun buildUnusedSummaries(
+        kategoriId: Int?,
+        kategoriName: String?,
+        cabangId: Int?,
+        cabangName: String?,
+        searchQuery: String = ""
+    ): List<UnusedAssetSummary> {
+        var scoped = allItems
+
+        if (!kategoriName.isNullOrBlank()) {
+            val cleanSelected = getCleanCategoryName(kategoriName).trim().lowercase()
+            scoped = scoped.filter { item ->
+                val itemKat = getCleanCategoryName(item.kategori).trim().lowercase()
+                itemKat == cleanSelected || (kategoriId != null && kategoriId != 0 && item.kategoriId == kategoriId)
+            }
+        } else if (kategoriId != null && kategoriId != 0) {
+            scoped = scoped.filter { it.kategoriId == kategoriId }
+        }
+
+        if (!cabangName.isNullOrBlank()) {
+            val cleanCab = cabangName.trim().lowercase()
+            scoped = scoped.filter { item ->
+                val itemCab = item.cabang?.trim()?.lowercase() ?: ""
+                itemCab == cleanCab || (cabangId != null && cabangId != 0 && item.cabangId == cabangId)
+            }
+        } else if (cabangId != null && cabangId != 0) {
+            scoped = scoped.filter { it.cabangId == cabangId }
+        }
+
+        val grouped = scoped
+            .filter { !it.namaAset.isNullOrBlank() && it.namaAset.trim() != "-" }
+            .groupBy { it.namaAset!!.trim().uppercase(java.util.Locale.ROOT) }
+            .values
+            .map { groupItems ->
+                val displayName = groupItems.first().namaAset!!.trim()
+                val unusedCnt = groupItems.count { isAsetTidakTerpakai(it) }
+                UnusedAssetSummary(
+                    namaAset = displayName,
+                    unusedCount = unusedCnt,
+                    totalCount = groupItems.size
+                )
+            }
+
+        val filteredByQuery = if (searchQuery.isNotBlank()) {
+            val q = searchQuery.trim().lowercase(java.util.Locale.ROOT)
+            grouped.filter { it.namaAset.lowercase(java.util.Locale.ROOT).contains(q) }
+        } else {
+            grouped
+        }
+
+        // Urutkan aset yang memiliki sisa tidak terpakai (> 0) di atas, lalu sisanya urut abjad A-Z
+        return filteredByQuery.sortedWith(
+            compareByDescending<UnusedAssetSummary> { it.unusedCount > 0 }
+                .thenByDescending { it.unusedCount }
+                .thenBy { it.namaAset.lowercase(java.util.Locale.ROOT) }
+        )
+    }
+
     // ─── Popup Filter ────────────────────────────────────────────────────────
     private fun showFilterDialog() {
         val dialogView = layoutInflater.inflate(R.layout.dialog_filter_inventory, null)
+        val rgTipePemakaian = dialogView.findViewById<RadioGroup>(R.id.rgTipePemakaian)
+        val rbPemakaianSemua = dialogView.findViewById<RadioButton>(R.id.rbPemakaianSemua)
+        val rbPemakaianTidakTerpakai = dialogView.findViewById<RadioButton>(R.id.rbPemakaianTidakTerpakai)
         val rgKategori = dialogView.findViewById<RadioGroup>(R.id.rgKategori)
-        val rgCabang   = dialogView.findViewById<RadioGroup>(R.id.rgCabang)
         val rbKategoriSemua = dialogView.findViewById<RadioButton>(R.id.rbKategoriSemua)
-        val rbCabangSemua   = dialogView.findViewById<RadioButton>(R.id.rbCabangSemua)
+        val tvFilterNamaAsetTitle = dialogView.findViewById<TextView>(R.id.tvFilterNamaAsetTitle)
+        val tvFilterNamaAsetCount = dialogView.findViewById<TextView>(R.id.tvFilterNamaAsetCount)
+        val etSearchFilterNamaAset = dialogView.findViewById<EditText>(R.id.etSearchFilterNamaAset)
+        val rgNamaAset = dialogView.findViewById<RadioGroup>(R.id.rgNamaAset)
+        val rbNamaAsetSemua = dialogView.findViewById<RadioButton>(R.id.rbNamaAsetSemua)
+        val rgCabang = dialogView.findViewById<RadioGroup>(R.id.rgCabang)
+        val rbCabangSemua = dialogView.findViewById<RadioButton>(R.id.rbCabangSemua)
 
-        // Pastikan status centang "Semua" akurat
-        val isKatSemua = (selectedKategoriId == null && selectedKategoriName == null)
+        // State sementara di dalam dialog
+        var tempKatId: Int? = selectedKategoriId
+        var tempKatName: String? = selectedKategoriName
+        var tempNamaAset: String? = selectedNamaAset
+        var tempCabId: Int? = selectedCabangId
+        var tempCabName: String? = selectedCabangName
+        var tempSearchNamaAset = ""
+
+        rbPemakaianTidakTerpakai.isChecked = onlyUnusedFilter
+        rbPemakaianSemua.isChecked = !onlyUnusedFilter
+
+        val isKatSemua = (tempKatId == null && tempKatName == null)
         rbKategoriSemua.isChecked = isKatSemua
 
-        val isCabSemua = (selectedCabangId == null && selectedCabangName == null)
+        val isCabSemua = (tempCabId == null && tempCabName == null)
         rbCabangSemua.isChecked = isCabSemua
 
-        // Pastikan daftar kategori unik tanpa duplikasi
+        // Daftar kategori unik tanpa duplikasi
         val uniqueKategoris = kategoris
             .map { CategoryItem(it.id, getCleanCategoryName(it.namaKategori), it.kodeKategori) }
             .filter { !it.namaKategori.isNullOrBlank() && it.namaKategori != "-" }
             .distinctBy { it.namaKategori?.trim()?.lowercase() }
             .sortedBy { it.namaKategori }
 
-        // Tambah radio button semua kategori secara dinamis (tanpa duplikat)
         uniqueKategoris.forEach { kat ->
-            val isCheckedThis = (selectedKategoriName != null && kat.namaKategori.equals(selectedKategoriName, ignoreCase = true)) ||
-                    (selectedKategoriId != null && selectedKategoriId != 0 && kat.id == selectedKategoriId)
+            val isCheckedThis = (tempKatName != null && kat.namaKategori.equals(tempKatName, ignoreCase = true)) ||
+                (tempKatId != null && tempKatId != 0 && kat.id == tempKatId)
 
             val rb = RadioButton(this).apply {
                 id = View.generateViewId()
                 text = kat.namaKategori ?: "-"
                 textSize = 13f
                 setTextColor(Color.parseColor("#333333"))
-                tag = kat.id
+                tag = Pair(kat.id, kat.namaKategori)
                 isChecked = isCheckedThis
             }
             rgKategori.addView(rb)
         }
 
-        // Pastikan daftar cabang unik tanpa duplikasi
+        // Daftar cabang unik tanpa duplikasi
         val uniqueCabangs = cabangs
             .filter { !it.namaCabang.isNullOrBlank() && it.namaCabang != "-" }
             .distinctBy { it.namaCabang?.trim()?.lowercase() }
             .sortedBy { it.namaCabang }
 
-        // Tambah radio button semua cabang secara dinamis (tanpa duplikat)
         uniqueCabangs.forEach { cab ->
-            val isCheckedThis = (selectedCabangName != null && cab.namaCabang.equals(selectedCabangName, ignoreCase = true)) ||
-                    (selectedCabangId != null && selectedCabangId != 0 && cab.id == selectedCabangId)
+            val isCheckedThis = (tempCabName != null && cab.namaCabang.equals(tempCabName, ignoreCase = true)) ||
+                (tempCabId != null && tempCabId != 0 && cab.id == tempCabId)
 
             val rb = RadioButton(this).apply {
                 id = View.generateViewId()
                 text = cab.namaCabang ?: "-"
                 textSize = 13f
                 setTextColor(Color.parseColor("#333333"))
-                tag = cab.id
+                tag = Pair(cab.id, cab.namaCabang)
                 isChecked = isCheckedThis
             }
             rgCabang.addView(rb)
         }
 
+        // Fungsi untuk mengisi ulang daftar Nama Aset sesuai kategori & cabang terpilih + jumlah tidak terpakai +(N)
+        val rebuildNamaAsetOptions = {
+            // Hapus semua child kecuali rbNamaAsetSemua (index 0)
+            while (rgNamaAset.childCount > 1) {
+                rgNamaAset.removeViewAt(1)
+            }
+
+            val summaries = buildUnusedSummaries(
+                kategoriId = tempKatId,
+                kategoriName = tempKatName,
+                cabangId = tempCabId,
+                cabangName = tempCabName,
+                searchQuery = tempSearchNamaAset
+            )
+
+            tvFilterNamaAsetTitle.text = if (!tempKatName.isNullOrBlank()) {
+                "Nama Aset di $tempKatName (Sisa Tidak Terpakai)"
+            } else {
+                "Nama Aset & Sisa Tidak Terpakai"
+            }
+            tvFilterNamaAsetCount.text = "${summaries.size} Aset"
+
+            var matchedSelected = false
+            summaries.forEach { summary ->
+                val isCheckedThis = tempNamaAset != null && summary.namaAset.equals(tempNamaAset, ignoreCase = true)
+                if (isCheckedThis) matchedSelected = true
+
+                val sisaText = if (summary.unusedCount > 0) {
+                    "+(${summary.unusedCount}) Tidak Terpakai"
+                } else {
+                    "+(0)"
+                }
+
+                val rb = RadioButton(this).apply {
+                    id = View.generateViewId()
+                    text = "${summary.namaAset}   $sisaText"
+                    textSize = 12.5f
+                    setTextColor(
+                        if (summary.unusedCount > 0) Color.parseColor("#1B5E20")
+                        else Color.parseColor("#333333")
+                    )
+                    tag = summary.namaAset
+                    isChecked = isCheckedThis
+                }
+                rgNamaAset.addView(rb)
+            }
+
+            if (!matchedSelected) {
+                rbNamaAsetSemua.isChecked = true
+            }
+        }
+
+        rgKategori.setOnCheckedChangeListener { _, checkedId ->
+            if (checkedId == R.id.rbKategoriSemua || checkedId == -1) {
+                tempKatId = null
+                tempKatName = null
+            } else {
+                val rb = dialogView.findViewById<RadioButton>(checkedId)
+                @Suppress("UNCHECKED_CAST")
+                val pair = rb?.tag as? Pair<Int, String?>
+                tempKatId = pair?.first
+                tempKatName = pair?.second ?: rb?.text?.toString()
+            }
+            rebuildNamaAsetOptions()
+        }
+
+        rgCabang.setOnCheckedChangeListener { _, checkedId ->
+            if (checkedId == R.id.rbCabangSemua || checkedId == -1) {
+                tempCabId = null
+                tempCabName = null
+            } else {
+                val rb = dialogView.findViewById<RadioButton>(checkedId)
+                @Suppress("UNCHECKED_CAST")
+                val pair = rb?.tag as? Pair<Int, String?>
+                tempCabId = pair?.first
+                tempCabName = pair?.second ?: rb?.text?.toString()
+            }
+            rebuildNamaAsetOptions()
+        }
+
+        rgNamaAset.setOnCheckedChangeListener { _, checkedId ->
+            if (checkedId == R.id.rbNamaAsetSemua || checkedId == -1) {
+                tempNamaAset = null
+            } else {
+                val rb = dialogView.findViewById<RadioButton>(checkedId)
+                tempNamaAset = rb?.tag as? String
+            }
+        }
+
+        etSearchFilterNamaAset.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                tempSearchNamaAset = s?.toString()?.trim() ?: ""
+                rebuildNamaAsetOptions()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        // Isi awal daftar nama aset di dialog filter
+        rebuildNamaAsetOptions()
+
         AlertDialog.Builder(this)
             .setTitle(null)
             .setView(dialogView)
             .setPositiveButton("Terapkan") { _, _ ->
-                // Ambil pilihan kategori
-                val catCheckedId = rgKategori.checkedRadioButtonId
-                if (catCheckedId == R.id.rbKategoriSemua || catCheckedId == -1) {
-                    selectedKategoriId   = null
-                    selectedKategoriName = null
-                } else {
-                    val rb = dialogView.findViewById<RadioButton>(catCheckedId)
-                    selectedKategoriId   = rb?.tag as? Int
-                    selectedKategoriName = rb?.text?.toString()
-                }
-
-                // Ambil pilihan cabang
-                val cabCheckedId = rgCabang.checkedRadioButtonId
-                if (cabCheckedId == R.id.rbCabangSemua || cabCheckedId == -1) {
-                    selectedCabangId   = null
-                    selectedCabangName = null
-                } else {
-                    val rb = dialogView.findViewById<RadioButton>(cabCheckedId)
-                    selectedCabangId   = rb?.tag as? Int
-                    selectedCabangName = rb?.text?.toString()
-                }
+                onlyUnusedFilter = (rgTipePemakaian.checkedRadioButtonId == R.id.rbPemakaianTidakTerpakai)
+                selectedKategoriId = tempKatId
+                selectedKategoriName = tempKatName
+                selectedNamaAset = tempNamaAset
+                selectedCabangId = tempCabId
+                selectedCabangName = tempCabName
 
                 applyFilterAndSearch()
                 updateFilterLabel()
@@ -380,18 +579,22 @@ class InventoryActivity : AppCompatActivity() {
     }
 
     private fun resetFilter() {
-        selectedKategoriId   = null
+        selectedKategoriId = null
         selectedKategoriName = null
-        selectedCabangId     = null
-        selectedCabangName   = null
+        selectedNamaAset = null
+        selectedCabangId = null
+        selectedCabangName = null
+        onlyUnusedFilter = false
         applyFilterAndSearch()
         updateFilterLabel()
     }
 
     private fun updateFilterLabel() {
         val parts = mutableListOf<String>()
+        if (onlyUnusedFilter) parts.add("Aset Tidak Terpakai")
         selectedKategoriName?.let { parts.add("Kategori: $it") }
-        selectedCabangName?.let  { parts.add("Cabang: $it") }
+        selectedNamaAset?.let { parts.add("Aset: $it") }
+        selectedCabangName?.let { parts.add("Cabang: $it") }
 
         if (parts.isEmpty()) {
             tvActiveFilter.visibility = View.GONE
@@ -433,28 +636,72 @@ class InventoryActivity : AppCompatActivity() {
             }
         }
 
+        selectedNamaAset?.let { assetName ->
+            val targetName = assetName.trim().lowercase(java.util.Locale.ROOT)
+            filtered = filtered.filter { item ->
+                (item.namaAset ?: "").trim().lowercase(java.util.Locale.ROOT) == targetName
+            }
+        }
+
+        if (onlyUnusedFilter) {
+            filtered = filtered.filter { isAsetTidakTerpakai(it) }
+        }
+
         if (currentSearch.isNotEmpty()) {
             val q = currentSearch.lowercase()
             filtered = filtered.filter { item ->
                 (item.namaAset ?: "").lowercase().contains(q) ||
-                        (item.kodeAset ?: "").lowercase().contains(q) ||
-                        (item.merk ?: "").lowercase().contains(q) ||
-                        (item.kategori ?: "").lowercase().contains(q) ||
-                        (item.lokasi ?: "").lowercase().contains(q) ||
-                        (item.cabang ?: "").lowercase().contains(q)
+                    (item.kodeAset ?: "").lowercase().contains(q) ||
+                    (item.merk ?: "").lowercase().contains(q) ||
+                    (item.kategori ?: "").lowercase().contains(q) ||
+                    (item.lokasi ?: "").lowercase().contains(q) ||
+                    (item.cabang ?: "").lowercase().contains(q)
             }
+        }
+
+        // Bangun ringkasan semua nama aset pada kategori/cabang terpilih beserta sisa tidak terpakainya
+        val unusedSummaries = buildUnusedSummaries(
+            kategoriId = selectedKategoriId,
+            kategoriName = selectedKategoriName,
+            cabangId = selectedCabangId,
+            cabangName = selectedCabangName,
+            searchQuery = currentSearch
+        )
+        val totalUnusedInScope = unusedSummaries.sumOf { it.unusedCount }
+
+        val scopeParts = mutableListOf<String>()
+        scopeParts.add(selectedKategoriName ?: "Semua Kategori")
+        selectedCabangName?.let { scopeParts.add(it) }
+        val scopeLabel = scopeParts.joinToString(" • ")
+
+        // Jika memilih nama aset dari daftar Aset Tidak Terpakai, tampilkan aset tidak terpakai dulu di urutan atas
+        if (!selectedNamaAset.isNullOrBlank()) {
+            filtered = filtered.sortedByDescending { isAsetTidakTerpakai(it) }
         }
 
         // Memperbarui tampilan total aset dengan jumlah data yang sedang tampil/tersedia
         tvTotalItems.text = "${filtered.size}"
 
-        if (filtered.isEmpty()) {
+        val hasAnyData = allItems.isNotEmpty()
+        if (!hasAnyData) {
+            showEmpty("Tidak ada barang yang sesuai.")
+        } else if (filtered.isEmpty() && unusedSummaries.isEmpty()) {
             showEmpty("Tidak ada barang yang sesuai.")
         } else {
             layoutEmptyState.visibility = View.GONE
             rvInventory.visibility = View.VISIBLE
         }
-        adapter.updateData(filtered)
+
+        adapter.updateData(
+            newItems = filtered,
+            newUnusedSummaries = unusedSummaries,
+            scopeLabel = scopeLabel,
+            totalUnused = totalUnusedInScope,
+            activeNamaAset = selectedNamaAset,
+            onlyUnused = onlyUnusedFilter,
+            expanded = isUnusedSectionExpanded,
+            hasHeader = hasAnyData
+        )
     }
 
     private fun openDetailFromAsset(item: AssetItem) {

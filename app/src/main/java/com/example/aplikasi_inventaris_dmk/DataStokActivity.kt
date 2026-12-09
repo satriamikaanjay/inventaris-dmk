@@ -649,10 +649,8 @@ class DataStokActivity : AppCompatActivity() {
 
         val nomorUrut = item.urutan ?: item.id
         val kodeStok = String.format(Locale.US, "STK-%03d", nomorUrut)
-        val jumlah = item.jumlah ?: 0
         val satuan = item.satuan?.trim()?.takeIf { it.isNotEmpty() && it != "-" } ?: "Unit"
         val ket = item.keterangan?.trim()?.takeIf { it.isNotEmpty() && it != "-" } ?: "Tidak ada catatan tambahan"
-        val isTersedia = (item.tersedia == true) || (jumlah > 0)
 
         val tvKode = view.findViewById<TextView>(R.id.tvDetailKodeStok)
         val tvStatusBadge = view.findViewById<TextView>(R.id.tvDetailStatusBadge)
@@ -661,7 +659,6 @@ class DataStokActivity : AppCompatActivity() {
         val tvSubTitle = view.findViewById<TextView>(R.id.tvDetailSubTitle)
         val cardDetailFoto = view.findViewById<CardView>(R.id.cardDetailFotoStok)
         val ivDetailFoto = view.findViewById<ImageView>(R.id.ivDetailFotoStok)
-        val tvJumlahStok = view.findViewById<TextView>(R.id.tvDetailJumlahStok)
         val tvSatuanDasar = view.findViewById<TextView>(R.id.tvDetailSatuanDasar)
         val layoutInfoKonversi = view.findViewById<LinearLayout>(R.id.layoutDetailInfoKonversi)
         val tvInfoKonversi = view.findViewById<TextView>(R.id.tvDetailInfoKonversi)
@@ -670,10 +667,10 @@ class DataStokActivity : AppCompatActivity() {
         val btnTutup = view.findViewById<Button>(R.id.btnTutupDetailStok)
 
         tvKode.text = kodeStok
+        tvStatusBadge.visibility = View.GONE
         val namaBarangDisplay = item.namaBarang ?: "Barang Stok"
         tvNamaBarang.text = namaBarangDisplay
-        tvSubTitle.text = "Kategori: Data Stok Persediaan • Nomor Urut #$nomorUrut"
-        tvJumlahStok.text = "${numberFormat.format(jumlah)} $satuan"
+        tvSubTitle.text = "Kategori: Ajukan Stok Persediaan • Nomor Urut #$nomorUrut"
         tvSatuanDasar.text = satuan
         tvKeterangan.text = ket
 
@@ -684,7 +681,7 @@ class DataStokActivity : AppCompatActivity() {
                 PhotoLoader.showImagePreviewPopup(
                     context = this,
                     title = namaBarangDisplay,
-                    subtitle = "$kodeStok • Stok: ${numberFormat.format(jumlah)} $satuan",
+                    subtitle = "$kodeStok • Satuan: $satuan",
                     fotoBarang = item.fotoBarang,
                     fotoUrl = item.fotoUrl
                 )
@@ -706,18 +703,6 @@ class DataStokActivity : AppCompatActivity() {
             )
         }
 
-        if (isTersedia && jumlah > 0) {
-            tvStatusBadge.text = "TERSEDIA"
-            tvStatusBadge.setBackgroundResource(R.drawable.bg_badge_green)
-            tvStatusBadge.setTextColor(Color.parseColor("#2E7D32"))
-            tvJumlahStok.setTextColor(Color.parseColor("#1C4E8F"))
-        } else {
-            tvStatusBadge.text = "STOK HABIS"
-            tvStatusBadge.setBackgroundResource(R.drawable.bg_badge_red)
-            tvStatusBadge.setTextColor(Color.parseColor("#C62828"))
-            tvJumlahStok.setTextColor(Color.parseColor("#C62828"))
-        }
-
         val (_, infoKonversiText) = getConversionOptionsForItem(item)
         if (!infoKonversiText.isNullOrBlank()) {
             layoutInfoKonversi.visibility = View.VISIBLE
@@ -729,15 +714,9 @@ class DataStokActivity : AppCompatActivity() {
         btnClose.setOnClickListener { dialog.dismiss() }
         btnTutup.setOnClickListener { dialog.dismiss() }
 
+        // Sesuai revisi: user bisa mengajukan stok berapa pun (termasuk lebih dari yang tersedia);
+        // Admin yang menentukan berapa jumlah barang yang di-ACC.
         btnPermintaan.setOnClickListener {
-            if (jumlah <= 0) {
-                Toast.makeText(
-                    this,
-                    "Stok \"${item.namaBarang}\" sedang kosong (0 $satuan), tidak dapat mengajukan peminjaman/permintaan.",
-                    Toast.LENGTH_LONG
-                ).show()
-                return@setOnClickListener
-            }
             dialog.dismiss()
             showFormPengajuanPermintaanStokDialog(item)
         }
@@ -844,15 +823,9 @@ class DataStokActivity : AppCompatActivity() {
         btnSubmit.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#1C4E8F"))
 
         tvNamaBarang.text = item.namaBarang ?: "Barang Stok"
-        tvKode.text = "Kode Stok: $kodeStok"
-        tvTersediaBadge.text = "Tersedia: ${numberFormat.format(stokTersedia)} $baseSatuan"
-        if (stokTersedia > 0) {
-            tvTersediaBadge.setBackgroundResource(R.drawable.bg_badge_green)
-            tvTersediaBadge.setTextColor(Color.parseColor("#2E7D32"))
-        } else {
-            tvTersediaBadge.setBackgroundResource(R.drawable.bg_badge_red)
-            tvTersediaBadge.setTextColor(Color.parseColor("#C62828"))
-        }
+        tvKode.text = "Kode Stok: $kodeStok • Satuan: $baseSatuan"
+        // Jumlah stok tersedia disembunyikan sesuai revisi
+        tvTersediaBadge.visibility = View.GONE
 
         // 1. Nama otomatis terisi dari akun user yang login
         etNamaPemohon.setText(currentUserName)
@@ -875,13 +848,14 @@ class DataStokActivity : AppCompatActivity() {
         }
         spinnerSatuan.adapter = spinnerAdapter
 
+        // Sesuai revisi: tidak membatasi jumlah berdasarkan stok tersedia & tidak menampilkan sisa stok.
+        // Admin dapat menentukan berapa jumlah barang yang di-ACC saat persetujuan.
         val validateAndRefreshPreview = {
             val selectedOpt = (spinnerSatuan.selectedItem as? SatuanConversionOption)
                 ?: conversionOptions.first()
             val rawInput = etJumlah.text?.toString()?.trim() ?: ""
             val inputQty = rawInput.toIntOrNull() ?: 0
             val totalBaseQty = inputQty.toLong() * selectedOpt.multiplier.toLong()
-            val maxInSelectedUnit = if (selectedOpt.multiplier > 0) stokTersedia / selectedOpt.multiplier else 0
 
             if (inputQty <= 0) {
                 boxValidasi.setBackgroundResource(R.drawable.bg_badge_orange)
@@ -889,38 +863,14 @@ class DataStokActivity : AppCompatActivity() {
                 tvValidasiInfo.text = "⚠ Masukkan jumlah minimal 1 ${selectedOpt.shortLabel}."
                 btnSubmit.isEnabled = false
                 btnSubmit.alpha = 0.5f
-            } else if (stokTersedia > 0 && totalBaseQty > stokTersedia) {
-                boxValidasi.setBackgroundResource(R.drawable.bg_badge_red)
-                tvValidasiInfo.setTextColor(Color.parseColor("#C62828"))
-                val detailKonversi = if (selectedOpt.multiplier > 1) {
-                    "$inputQty ${selectedOpt.shortLabel} = ${numberFormat.format(totalBaseQty)} ${selectedOpt.baseSatuan}"
-                } else {
-                    "${numberFormat.format(totalBaseQty)} ${selectedOpt.baseSatuan}"
-                }
-                val saranMax = if (maxInSelectedUnit > 0) {
-                    "Maksimal yang bisa dipinjam untuk satuan ini: ${numberFormat.format(maxInSelectedUnit)} ${selectedOpt.shortLabel} (${numberFormat.format(maxInSelectedUnit * selectedOpt.multiplier)} ${selectedOpt.baseSatuan})."
-                } else {
-                    "Stok saat ini (${numberFormat.format(stokTersedia)} ${selectedOpt.baseSatuan}) tidak cukup untuk 1 ${selectedOpt.shortLabel} (${selectedOpt.multiplier} ${selectedOpt.baseSatuan}). Silakan pilih satuan ${selectedOpt.baseSatuan}."
-                }
-                tvValidasiInfo.text = "❌ Tidak bisa meminjam lebih dari stok tersedia!\nDiminta: $detailKonversi, sedangkan stok tersedia hanya ${numberFormat.format(stokTersedia)} ${selectedOpt.baseSatuan}.\n$saranMax"
-                etJumlah.error = "Melebihi stok tersedia (${numberFormat.format(stokTersedia)} ${selectedOpt.baseSatuan})"
-                btnSubmit.isEnabled = false
-                btnSubmit.alpha = 0.5f
-            } else if (stokTersedia <= 0) {
-                boxValidasi.setBackgroundResource(R.drawable.bg_badge_red)
-                tvValidasiInfo.setTextColor(Color.parseColor("#C62828"))
-                tvValidasiInfo.text = "❌ Stok barang ini sedang habis (0 ${selectedOpt.baseSatuan})."
-                btnSubmit.isEnabled = false
-                btnSubmit.alpha = 0.5f
             } else {
                 etJumlah.error = null
                 boxValidasi.setBackgroundResource(R.drawable.bg_badge_green)
                 tvValidasiInfo.setTextColor(Color.parseColor("#2E7D32"))
-                val sisaStok = maxOf(0L, stokTersedia.toLong() - totalBaseQty)
                 if (selectedOpt.multiplier > 1) {
-                    tvValidasiInfo.text = "✓ Konversi: ${numberFormat.format(inputQty)} ${selectedOpt.shortLabel} = ${numberFormat.format(totalBaseQty)} ${selectedOpt.baseSatuan}\nSisa stok jika disetujui: ${numberFormat.format(sisaStok)} ${selectedOpt.baseSatuan} (dari ${numberFormat.format(stokTersedia)} ${selectedOpt.baseSatuan})"
+                    tvValidasiInfo.text = "✓ Total diajukan: ${numberFormat.format(inputQty)} ${selectedOpt.shortLabel} (setara ${numberFormat.format(totalBaseQty)} ${selectedOpt.baseSatuan})\nJumlah yang diberikan akan ditentukan saat ACC Admin."
                 } else {
-                    tvValidasiInfo.text = "✓ Total dipinjam: ${numberFormat.format(totalBaseQty)} ${selectedOpt.baseSatuan}\nSisa stok jika disetujui: ${numberFormat.format(sisaStok)} ${selectedOpt.baseSatuan} (dari ${numberFormat.format(stokTersedia)} ${selectedOpt.baseSatuan})"
+                    tvValidasiInfo.text = "✓ Total diajukan: ${numberFormat.format(totalBaseQty)} ${selectedOpt.baseSatuan}\nJumlah yang diberikan akan ditentukan saat ACC Admin."
                 }
                 btnSubmit.isEnabled = !isSubmitting
                 btnSubmit.alpha = if (isSubmitting) 0.6f else 1.0f
@@ -954,19 +904,8 @@ class DataStokActivity : AppCompatActivity() {
 
         btnPlus.setOnClickListener {
             if (isSubmitting) return@setOnClickListener
-            val selectedOpt = (spinnerSatuan.selectedItem as? SatuanConversionOption)
-                ?: conversionOptions.first()
             val current = etJumlah.text?.toString()?.trim()?.toIntOrNull() ?: 0
             val next = current + 1
-            val nextBaseQty = next.toLong() * selectedOpt.multiplier.toLong()
-            if (stokTersedia > 0 && nextBaseQty > stokTersedia) {
-                Toast.makeText(
-                    this,
-                    "Tidak dapat melebihi stok tersedia (${numberFormat.format(stokTersedia)} ${selectedOpt.baseSatuan})!",
-                    Toast.LENGTH_SHORT
-                ).show()
-                return@setOnClickListener
-            }
             etJumlah.setText(next.toString())
             etJumlah.setSelection(etJumlah.text.length)
         }
@@ -992,13 +931,9 @@ class DataStokActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            if (stokTersedia > 0 && totalBaseQtyLong > stokTersedia) {
-                etJumlah.error = "Melebihi stok tersedia (${numberFormat.format(stokTersedia)} ${selectedOpt.baseSatuan})"
-                Toast.makeText(
-                    this,
-                    "Jumlah yang dipinjam (${numberFormat.format(totalBaseQtyLong)} ${selectedOpt.baseSatuan}) melebihi stok tersedia (${numberFormat.format(stokTersedia)} ${selectedOpt.baseSatuan})!",
-                    Toast.LENGTH_LONG
-                ).show()
+            if (totalBaseQtyLong > Int.MAX_VALUE) {
+                etJumlah.error = "Jumlah terlalu besar"
+                etJumlah.requestFocus()
                 return@setOnClickListener
             }
 

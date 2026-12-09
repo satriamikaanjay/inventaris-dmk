@@ -337,10 +337,16 @@ class HistoryActivity : AppCompatActivity() {
         }
         inner.addView(tvJenis)
 
-        // Jika Pengajuan Stok: tampilkan Jumlah Stok & Satuan (+ Harga jika ada)
+        // Jika Pengajuan Stok: tampilkan Jumlah Diajukan (+ Jumlah Disetujui Admin jika ada & Harga jika ada)
         if (isStokItem) {
             val qty = item.unitJumlah ?: 1
             val sat = item.satuan?.takeIf { it.isNotBlank() && it != "-" } ?: "Unit"
+            val approvedQty = item.jumlahDisetujui
+            val approvedSuffix = if (approvedQty != null && approvedQty >= 0 && statusLabel == "DITERIMA") {
+                " • Disetujui Admin: $approvedQty $sat"
+            } else {
+                ""
+            }
             val hargaVal = item.nilaiEstimasi ?: 0.0
             val hargaSuffix = if (hargaVal > 0) {
                 val nf = java.text.NumberFormat.getNumberInstance(java.util.Locale.Builder().setLanguage("id").setRegion("ID").build())
@@ -349,7 +355,7 @@ class HistoryActivity : AppCompatActivity() {
                 ""
             }
             val tvJumlahStok = TextView(ctx).apply {
-                text = "Jumlah Stok: $qty $sat$hargaSuffix"
+                text = "Jumlah Diajukan: $qty $sat$approvedSuffix$hargaSuffix"
                 textSize = 11.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.parseColor("#047857"))
@@ -417,12 +423,13 @@ class HistoryActivity : AppCompatActivity() {
         }
         inner.addView(tvNotifStatus)
 
-        // Catatan Admin jika ada
+        // Catatan Admin jika ada (warna hijau bila disetujui, merah bila ditolak)
         if (!item.alasanPenolakan.isNullOrBlank()) {
+            val noteColor = if (statusLabel == "DITERIMA") "#1B5E20" else "#C62828"
             val tvAlasan = TextView(ctx).apply {
                 text = "Catatan Admin: ${item.alasanPenolakan}"
                 textSize = 11f
-                setTextColor(Color.parseColor("#C62828"))
+                setTextColor(Color.parseColor(noteColor))
                 setPadding(0, dpToPx(4), 0, 0)
                 setTypeface(null, Typeface.ITALIC)
             }
