@@ -142,7 +142,7 @@
                     android:paddingTop="5dp"
                     android:paddingEnd="10dp"
                     android:paddingBottom="5dp"
-                    android:text="Ajukan →"
+                    android:text="+ Pilih"
                     android:textColor="#FFFFFF"
                     android:textSize="11.5sp"
                     android:textStyle="bold" />

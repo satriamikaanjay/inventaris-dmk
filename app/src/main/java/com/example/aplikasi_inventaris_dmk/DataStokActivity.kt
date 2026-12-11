@@ -33,8 +33,10 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.example.aplikasi_inventaris_dmk.network.ApiClient
+import com.example.aplikasi_inventaris_dmk.network.BranchListResponse
 import com.example.aplikasi_inventaris_dmk.network.PengajuanLocalStore
 import com.example.aplikasi_inventaris_dmk.network.PengajuanRequest
+import com.example.aplikasi_inventaris_dmk.network.PengajuanStokItemPayload
 import com.example.aplikasi_inventaris_dmk.network.PengajuanSubmitResponse
 import com.example.aplikasi_inventaris_dmk.network.StokItem
 import com.example.aplikasi_inventaris_dmk.network.StokListResponse
@@ -69,6 +71,32 @@ class DataStokActivity : AppCompatActivity() {
         val fileSizeStr: String,
         val mimeType: String,
         val base64Data: String
+    )
+
+    data class StokCartEntry(
+        val stokItem: StokItem,
+        val kodeStok: String,
+        val inputQty: Int,
+        val option: SatuanConversionOption,
+        val totalBaseQty: Int,
+        val itemNote: String
+    ) {
+        fun shortBadgeLabel(): String = "$inputQty ${option.shortLabel}"
+
+        fun detailQtyLabel(nf: NumberFormat): String {
+            return if (option.multiplier > 1) {
+                "${nf.format(inputQty)} ${option.shortLabel} (= ${nf.format(totalBaseQty)} ${option.baseSatuan})"
+            } else {
+                "${nf.format(totalBaseQty)} ${option.baseSatuan}"
+            }
+        }
+    }
+
+    data class LainnyaManualEntry(
+        val namaBarang: String,
+        val qty: Int,
+        val satuan: String,
+        val hargaLong: Long
     )
 
     private var onFilePickedForDialog: ((SelectedAttachment) -> Unit)? = null
@@ -134,9 +162,16 @@ class DataStokActivity : AppCompatActivity() {
     private lateinit var btnFilterHabis: TextView
     private lateinit var btnPengajuanLainnyaLuar: Button
 
+    private lateinit var cardCartBarStok: CardView
+    private lateinit var tvCartBarTitle: TextView
+    private lateinit var tvCartBarSummary: TextView
+    private lateinit var btnCartBarReview: Button
+
     private lateinit var adapter: DataStokAdapter
 
     private var masterStokList: List<StokItem> = emptyList()
+    private val stokCartMap: LinkedHashMap<Int, StokCartEntry> = LinkedHashMap()
+    private var availableBranches: MutableList<String> = mutableListOf("Pusat")
     private var currentFilter: FilterStatus = FilterStatus.SEMUA
     private var currentQuery: String = ""
 
@@ -157,6 +192,7 @@ class DataStokActivity : AppCompatActivity() {
         setupRecyclerView()
         setupListeners()
         loadDataStok(showLoadingIndicator = true)
+        loadBranchesForStok()
     }
 
     private fun resolveActiveUserAccount() {
@@ -202,15 +238,69 @@ class DataStokActivity : AppCompatActivity() {
         btnFilterHabis = findViewById(R.id.btnFilterHabis)
         btnPengajuanLainnyaLuar = findViewById(R.id.btnPengajuanLainnyaLuar)
 
+        cardCartBarStok = findViewById(R.id.cardCartBarStok)
+        tvCartBarTitle = findViewById(R.id.tvCartBarTitle)
+        tvCartBarSummary = findViewById(R.id.tvCartBarSummary)
+        btnCartBarReview = findViewById(R.id.btnCartBarReview)
+
         swipeRefresh.setColorSchemeColors(Color.parseColor("#1C4E8F"), Color.parseColor("#2E7D32"))
     }
 
     private fun setupRecyclerView() {
-        adapter = DataStokAdapter(emptyList()) { selectedItem ->
-            showStokDetailDialog(selectedItem)
-        }
+        adapter = DataStokAdapter(
+            itemList = emptyList(),
+            onItemClick = { selectedItem ->
+                showStokDetailDialog(selectedItem)
+            },
+            onQuickAddClick = { selectedItem ->
+                showFormPengajuanPermintaanStokDialog(selectedItem, quickCartMode = true)
+            }
+        )
         rvDataStok.layoutManager = LinearLayoutManager(this)
         rvDataStok.adapter = adapter
+    }
+
+    private fun loadBranchesForStok() {
+        ApiClient.instance.getBranches().enqueue(object : Callback<BranchListResponse> {
+            override fun onResponse(
+                call: Call<BranchListResponse>,
+                response: Response<BranchListResponse>
+            ) {
+                val names = response.body()?.data
+                    ?.mapNotNull { it.namaCabang?.trim()?.takeIf { n -> n.isNotEmpty() } }
+                    ?.distinct()
+                    ?: emptyList()
+                if (names.isNotEmpty()) {
+                    availableBranches.clear()
+                    availableBranches.addAll(names)
+                }
+            }
+
+            override fun onFailure(call: Call<BranchListResponse>, t: Throwable) {}
+        })
+    }
+
+    private fun refreshCartBarUi() {
+        val badgeMap = LinkedHashMap<Int, String>()
+        stokCartMap.forEach { (id, entry) ->
+            badgeMap[id] = entry.shortBadgeLabel()
+        }
+        adapter.updateCartSummary(badgeMap)
+
+        val count = stokCartMap.size
+        if (count <= 0) {
+            cardCartBarStok.visibility = View.GONE
+            return
+        }
+
+        cardCartBarStok.visibility = View.VISIBLE
+        tvCartBarTitle.text = "🛒 Daftar Ajuan ($count Jenis Barang)"
+        val summary = stokCartMap.values.joinToString(", ") { entry ->
+            val nm = entry.stokItem.namaBarang?.trim().orEmpty().ifEmpty { "Barang" }
+            "$nm (${entry.shortBadgeLabel()})"
+        }
+        tvCartBarSummary.text = summary
+        btnCartBarReview.text = "Kirim ($count) →"
     }
 
     private fun setupListeners() {
@@ -265,6 +355,13 @@ class DataStokActivity : AppCompatActivity() {
         // Tombol Pengajuan Lainnya di luar daftar (untuk mengajukan barang yang belum ada di Data Stok)
         btnPengajuanLainnyaLuar.setOnClickListener {
             showFormPengajuanLainnyaStokDialog()
+        }
+
+        cardCartBarStok.setOnClickListener {
+            showCartCheckoutDialog()
+        }
+        btnCartBarReview.setOnClickListener {
+            showCartCheckoutDialog()
         }
 
         findViewById<LinearLayout>(R.id.btnNavHome)?.setOnClickListener {
@@ -663,6 +760,7 @@ class DataStokActivity : AppCompatActivity() {
         val layoutInfoKonversi = view.findViewById<LinearLayout>(R.id.layoutDetailInfoKonversi)
         val tvInfoKonversi = view.findViewById<TextView>(R.id.tvDetailInfoKonversi)
         val tvKeterangan = view.findViewById<TextView>(R.id.tvDetailKeteranganStok)
+        val btnTambahKeDaftar = view.findViewById<Button>(R.id.btnTambahKeDaftarStok)
         val btnPermintaan = view.findViewById<Button>(R.id.btnPengajuanPermintaanStok)
         val btnTutup = view.findViewById<Button>(R.id.btnTutupDetailStok)
 
@@ -711,14 +809,26 @@ class DataStokActivity : AppCompatActivity() {
             layoutInfoKonversi.visibility = View.GONE
         }
 
+        val existingInCart = stokCartMap[item.id]
+        if (existingInCart != null) {
+            btnTambahKeDaftar.text = "✏️ Ubah di Daftar Ajuan (${existingInCart.shortBadgeLabel()})"
+        } else {
+            btnTambahKeDaftar.text = "🛒 + Tambah ke Daftar Ajuan (Multi-Item)"
+        }
+
         btnClose.setOnClickListener { dialog.dismiss() }
         btnTutup.setOnClickListener { dialog.dismiss() }
+
+        btnTambahKeDaftar.setOnClickListener {
+            dialog.dismiss()
+            showFormPengajuanPermintaanStokDialog(item, quickCartMode = true)
+        }
 
         // Sesuai revisi: user bisa mengajukan stok berapa pun (termasuk lebih dari yang tersedia);
         // Admin yang menentukan berapa jumlah barang yang di-ACC.
         btnPermintaan.setOnClickListener {
             dialog.dismiss()
-            showFormPengajuanPermintaanStokDialog(item)
+            showFormPengajuanPermintaanStokDialog(item, quickCartMode = false)
         }
 
         dialog.show()
@@ -729,13 +839,14 @@ class DataStokActivity : AppCompatActivity() {
     }
 
     /**
-     * Menampilkan Form Pengajuan Permintaan untuk item yang sudah ada di Data Stok:
-     * - Nama pemohon otomatis terisi dari akun yang login
-     * - Pilihan satuan dasar atau satuan konversi lebih besar (Slop / Dus)
-     * - Validasi tidak bisa meminjam melebihi stok yang tersedia
-     * - Textbox deskripsi / keterangan (opsional)
+     * Menampilkan Form Pengajuan Permintaan untuk item yang sudah ada di Data Stok.
+     * Mendukung mode tambah ke Daftar Ajuan Multi-Item maupun ajukan langsung 1 barang.
      */
-    private fun showFormPengajuanPermintaanStokDialog(item: StokItem) {
+    private fun showFormPengajuanPermintaanStokDialog(
+        item: StokItem,
+        quickCartMode: Boolean = false,
+        onSavedToCart: (() -> Unit)? = null
+    ) {
         resolveActiveUserAccount()
 
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_form_pengajuan_stok, null)
@@ -749,8 +860,8 @@ class DataStokActivity : AppCompatActivity() {
 
         val nomorUrut = item.urutan ?: item.id
         val kodeStok = String.format(Locale.US, "STK-%03d", nomorUrut)
-        val stokTersedia = maxOf(0, item.jumlah ?: 0)
         val baseSatuan = item.satuan?.trim()?.takeIf { it.isNotEmpty() && it != "-" } ?: "Unit"
+        val existingCartEntry = stokCartMap[item.id]
 
         val tvBadgeJenis = view.findViewById<TextView>(R.id.tvBadgeJenisFormStok)
         val tvTitleForm = view.findViewById<TextView>(R.id.tvTitleFormStok)
@@ -768,6 +879,7 @@ class DataStokActivity : AppCompatActivity() {
         val btnPlus = view.findViewById<Button>(R.id.btnPlusJumlahStok)
         val boxValidasi = view.findViewById<LinearLayout>(R.id.boxValidasiStok)
         val tvValidasiInfo = view.findViewById<TextView>(R.id.tvValidasiStokInfo)
+        val layoutSectionUpload = view.findViewById<LinearLayout>(R.id.layoutSectionUploadStok)
         val layoutUploadFile = view.findViewById<LinearLayout>(R.id.layoutUploadFileStok)
         val tvSelectedFileName = view.findViewById<TextView>(R.id.tvSelectedFileNameStok)
         val tvSelectedFileInfo = view.findViewById<TextView>(R.id.tvSelectedFileInfoStok)
@@ -775,7 +887,9 @@ class DataStokActivity : AppCompatActivity() {
         val layoutFileActions = view.findViewById<LinearLayout>(R.id.layoutFileActionsStok)
         val btnLihatFile = view.findViewById<Button>(R.id.btnLihatFileStok)
         val btnHapusFile = view.findViewById<Button>(R.id.btnHapusFileStok)
+        val tvLabelDeskripsi = view.findViewById<TextView>(R.id.tvLabelDeskripsiStok)
         val etDeskripsi = view.findViewById<EditText>(R.id.etDeskripsiStok)
+        val btnTambahKeDaftar = view.findViewById<Button>(R.id.btnTambahKeDaftarFormStok)
         val btnBatal = view.findViewById<Button>(R.id.btnBatalFormStok)
         val btnSubmit = view.findViewById<Button>(R.id.btnSubmitFormStok)
 
@@ -816,11 +930,33 @@ class DataStokActivity : AppCompatActivity() {
             }
         }
 
-        tvBadgeJenis.text = "PENGAJUAN PERMINTAAN (DATA STOK)"
-        tvTitleForm.text = "Form Pengajuan Permintaan"
-        tvLabelJumlah.text = "Jumlah Stok yang Ingin Dipinjam / Diminta"
-        btnSubmit.text = "Ajukan Permintaan"
-        btnSubmit.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#1C4E8F"))
+        if (quickCartMode) {
+            tvBadgeJenis.text = "DAFTAR AJUAN MULTI-ITEM"
+            tvTitleForm.text = if (existingCartEntry != null) "Ubah Barang di Daftar Ajuan" else "Tambah ke Daftar Ajuan"
+            tvLabelJumlah.text = "Jumlah yang Ingin Diajukan"
+            layoutSectionUpload.visibility = View.GONE
+            tvLabelDeskripsi.text = "Catatan Khusus Barang Ini (Opsional)"
+            etDeskripsi.hint = "Catatan opsional untuk barang ini (lampiran & keterangan umum diisi saat kirim semua)..."
+            btnTambahKeDaftar.text = if (existingCartEntry != null) "✓ Simpan Perubahan" else "🛒 + Masukkan ke Daftar Ajuan"
+            if (existingCartEntry != null) {
+                btnSubmit.text = "Hapus dari Daftar"
+                btnSubmit.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#DC2626"))
+            } else {
+                btnSubmit.visibility = View.GONE
+            }
+        } else {
+            tvBadgeJenis.text = "PENGAJUAN PERMINTAAN (DATA STOK)"
+            tvTitleForm.text = "Form Pengajuan Permintaan"
+            tvLabelJumlah.text = "Jumlah Stok yang Ingin Dipinjam / Diminta"
+            layoutSectionUpload.visibility = View.VISIBLE
+            btnTambahKeDaftar.text = if (existingCartEntry != null) {
+                "✓ Update di Daftar Ajuan (${stokCartMap.size} Barang)"
+            } else {
+                "🛒 + Tambah ke Daftar Ajuan (Pilih Barang Lain)"
+            }
+            btnSubmit.text = "Ajukan Langsung"
+            btnSubmit.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#1C4E8F"))
+        }
 
         tvNamaBarang.text = item.namaBarang ?: "Barang Stok"
         tvKode.text = "Kode Stok: $kodeStok • Satuan: $baseSatuan"
@@ -848,6 +984,19 @@ class DataStokActivity : AppCompatActivity() {
         }
         spinnerSatuan.adapter = spinnerAdapter
 
+        // Prefill jika barang sudah ada di daftar ajuan
+        if (existingCartEntry != null) {
+            val matchIdx = conversionOptions.indexOfFirst {
+                it.shortLabel.equals(existingCartEntry.option.shortLabel, ignoreCase = true) &&
+                    it.multiplier == existingCartEntry.option.multiplier
+            }
+            if (matchIdx >= 0) {
+                spinnerSatuan.setSelection(matchIdx)
+            }
+            etJumlah.setText(existingCartEntry.inputQty.toString())
+            etDeskripsi.setText(existingCartEntry.itemNote)
+        }
+
         // Sesuai revisi: tidak membatasi jumlah berdasarkan stok tersedia & tidak menampilkan sisa stok.
         // Admin dapat menentukan berapa jumlah barang yang di-ACC saat persetujuan.
         val validateAndRefreshPreview = {
@@ -861,8 +1010,12 @@ class DataStokActivity : AppCompatActivity() {
                 boxValidasi.setBackgroundResource(R.drawable.bg_badge_orange)
                 tvValidasiInfo.setTextColor(Color.parseColor("#E65100"))
                 tvValidasiInfo.text = "⚠ Masukkan jumlah minimal 1 ${selectedOpt.shortLabel}."
-                btnSubmit.isEnabled = false
-                btnSubmit.alpha = 0.5f
+                btnTambahKeDaftar.isEnabled = false
+                btnTambahKeDaftar.alpha = 0.5f
+                if (!quickCartMode) {
+                    btnSubmit.isEnabled = false
+                    btnSubmit.alpha = 0.5f
+                }
             } else {
                 etJumlah.error = null
                 boxValidasi.setBackgroundResource(R.drawable.bg_badge_green)
@@ -872,8 +1025,12 @@ class DataStokActivity : AppCompatActivity() {
                 } else {
                     tvValidasiInfo.text = "✓ Total diajukan: ${numberFormat.format(totalBaseQty)} ${selectedOpt.baseSatuan}\nJumlah yang diberikan akan ditentukan saat ACC Admin."
                 }
-                btnSubmit.isEnabled = !isSubmitting
-                btnSubmit.alpha = if (isSubmitting) 0.6f else 1.0f
+                btnTambahKeDaftar.isEnabled = !isSubmitting
+                btnTambahKeDaftar.alpha = if (isSubmitting) 0.6f else 1.0f
+                if (!quickCartMode) {
+                    btnSubmit.isEnabled = !isSubmitting
+                    btnSubmit.alpha = if (isSubmitting) 0.6f else 1.0f
+                }
             }
         }
 
@@ -917,8 +1074,55 @@ class DataStokActivity : AppCompatActivity() {
             if (!isSubmitting) dialog.dismiss()
         }
 
+        btnTambahKeDaftar.setOnClickListener {
+            if (isSubmitting) return@setOnClickListener
+
+            val selectedOpt = (spinnerSatuan.selectedItem as? SatuanConversionOption)
+                ?: conversionOptions.first()
+            val inputQty = etJumlah.text?.toString()?.trim()?.toIntOrNull() ?: 0
+            val totalBaseQtyLong = inputQty.toLong() * selectedOpt.multiplier.toLong()
+
+            if (inputQty <= 0) {
+                etJumlah.error = "Masukkan jumlah minimal 1"
+                etJumlah.requestFocus()
+                return@setOnClickListener
+            }
+            if (totalBaseQtyLong > Int.MAX_VALUE) {
+                etJumlah.error = "Jumlah terlalu besar"
+                etJumlah.requestFocus()
+                return@setOnClickListener
+            }
+
+            val rawDeskripsi = etDeskripsi.text?.toString()?.trim() ?: ""
+            stokCartMap[item.id] = StokCartEntry(
+                stokItem = item,
+                kodeStok = kodeStok,
+                inputQty = inputQty,
+                option = selectedOpt,
+                totalBaseQty = totalBaseQtyLong.toInt(),
+                itemNote = rawDeskripsi
+            )
+            refreshCartBarUi()
+            dialog.dismiss()
+            Toast.makeText(
+                this,
+                "✓ ${item.namaBarang ?: "Barang"} ($inputQty ${selectedOpt.shortLabel}) masuk Daftar Ajuan (${stokCartMap.size} barang)",
+                Toast.LENGTH_SHORT
+            ).show()
+            onSavedToCart?.invoke()
+        }
+
         btnSubmit.setOnClickListener {
             if (isSubmitting) return@setOnClickListener
+
+            if (quickCartMode && existingCartEntry != null) {
+                stokCartMap.remove(item.id)
+                refreshCartBarUi()
+                dialog.dismiss()
+                Toast.makeText(this, "Dihapus dari Daftar Ajuan", Toast.LENGTH_SHORT).show()
+                onSavedToCart?.invoke()
+                return@setOnClickListener
+            }
 
             val selectedOpt = (spinnerSatuan.selectedItem as? SatuanConversionOption)
                 ?: conversionOptions.first()
@@ -957,6 +1161,7 @@ class DataStokActivity : AppCompatActivity() {
             isSubmitting = true
             btnSubmit.isEnabled = false
             btnSubmit.text = "Mengirim..."
+            btnTambahKeDaftar.isEnabled = false
             btnBatal.isEnabled = false
             spinnerSatuan.isEnabled = false
             etJumlah.isEnabled = false
@@ -1055,7 +1260,8 @@ class DataStokActivity : AppCompatActivity() {
                             .show()
                     } else {
                         btnSubmit.isEnabled = true
-                        btnSubmit.text = "Ajukan Permintaan"
+                        btnSubmit.text = "Ajukan Langsung"
+                        btnTambahKeDaftar.isEnabled = true
                         btnBatal.isEnabled = true
                         spinnerSatuan.isEnabled = true
                         etJumlah.isEnabled = true
@@ -1073,7 +1279,8 @@ class DataStokActivity : AppCompatActivity() {
                 override fun onFailure(call: Call<PengajuanSubmitResponse>, t: Throwable) {
                     isSubmitting = false
                     btnSubmit.isEnabled = true
-                    btnSubmit.text = "Ajukan Permintaan"
+                    btnSubmit.text = "Ajukan Langsung"
+                    btnTambahKeDaftar.isEnabled = true
                     btnBatal.isEnabled = true
                     spinnerSatuan.isEnabled = true
                     etJumlah.isEnabled = true
@@ -1091,6 +1298,394 @@ class DataStokActivity : AppCompatActivity() {
         }
 
         validateAndRefreshPreview()
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.94).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    /**
+     * Menampilkan dialog Ringkasan Daftar Ajuan (Multi-Item) sehingga user cabang
+     * dapat mengajukan beberapa jenis barang sekaligus dalam 1 kali kirim.
+     */
+    private fun showCartCheckoutDialog() {
+        if (stokCartMap.isEmpty()) {
+            Toast.makeText(this, "Pilih minimal 1 barang stok terlebih dahulu.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        resolveActiveUserAccount()
+
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_cart_pengajuan_stok, null)
+        val dialog = AlertDialog.Builder(this)
+            .setView(view)
+            .setCancelable(false)
+            .create()
+
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+
+        val btnClose = view.findViewById<TextView>(R.id.btnCloseCartDialog)
+        val tvItemsHeader = view.findViewById<TextView>(R.id.tvCartItemsHeader)
+        val btnKosongkan = view.findViewById<TextView>(R.id.btnCartKosongkan)
+        val layoutItemsContainer = view.findViewById<LinearLayout>(R.id.layoutCartItemsContainer)
+        val btnTambahBarangLain = view.findViewById<Button>(R.id.btnCartTambahBarangLain)
+        val etNamaPemohon = view.findViewById<EditText>(R.id.etCartNamaPemohon)
+        val spinnerCabang = view.findViewById<Spinner>(R.id.spinnerCartCabang)
+        val layoutUploadFile = view.findViewById<LinearLayout>(R.id.layoutCartUploadFile)
+        val tvSelectedFileName = view.findViewById<TextView>(R.id.tvCartSelectedFileName)
+        val tvSelectedFileInfo = view.findViewById<TextView>(R.id.tvCartSelectedFileInfo)
+        val btnPilihFile = view.findViewById<Button>(R.id.btnCartPilihFile)
+        val layoutFileActions = view.findViewById<LinearLayout>(R.id.layoutCartFileActions)
+        val btnLihatFile = view.findViewById<Button>(R.id.btnCartLihatFile)
+        val btnHapusFile = view.findViewById<Button>(R.id.btnCartHapusFile)
+        val etDeskripsiUmum = view.findViewById<EditText>(R.id.etCartDeskripsiUmum)
+        val btnTutup = view.findViewById<Button>(R.id.btnCartTutup)
+        val btnSubmitAll = view.findViewById<Button>(R.id.btnCartSubmitAll)
+
+        etNamaPemohon.setText(currentUserName)
+
+        val branchList = if (availableBranches.isNotEmpty()) availableBranches.toList() else listOf("Pusat")
+        val branchAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            branchList
+        ).also {
+            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        spinnerCabang.adapter = branchAdapter
+
+        var selectedAttachment: SelectedAttachment? = null
+        var isSubmitting = false
+
+        val applySelectedFileUi: (SelectedAttachment?) -> Unit = { att ->
+            selectedAttachment = att
+            if (att != null) {
+                tvSelectedFileName.text = att.fileName
+                tvSelectedFileInfo.text = "Ukuran: ${att.fileSizeStr} • Berlaku untuk semua barang"
+                tvSelectedFileInfo.setTextColor(Color.parseColor("#2E7D32"))
+                btnPilihFile.text = "Ganti File"
+                layoutFileActions.visibility = View.VISIBLE
+            } else {
+                tvSelectedFileName.text = "Belum ada file dipilih (Opsional)"
+                tvSelectedFileInfo.text = "Berlaku untuk seluruh barang dalam pengajuan ini"
+                tvSelectedFileInfo.setTextColor(Color.parseColor("#64748B"))
+                btnPilihFile.text = "Pilih File"
+                layoutFileActions.visibility = View.GONE
+            }
+        }
+
+        val triggerPickFile = {
+            if (!isSubmitting) {
+                onFilePickedForDialog = { att -> applySelectedFileUi(att) }
+                pickAnyFileLauncher.launch(arrayOf("*/*"))
+            }
+        }
+        btnPilihFile.setOnClickListener { triggerPickFile() }
+        layoutUploadFile.setOnClickListener { triggerPickFile() }
+        btnLihatFile.setOnClickListener { openSelectedFilePreview(selectedAttachment) }
+        btnHapusFile.setOnClickListener {
+            if (!isSubmitting) applySelectedFileUi(null)
+        }
+
+        val dp = resources.displayMetrics.density
+        fun renderCartRows() {
+            layoutItemsContainer.removeAllViews()
+            val entries = stokCartMap.values.toList()
+            tvItemsHeader.text = "Daftar Barang Dipilih (${entries.size} Jenis)"
+            btnSubmitAll.text = "Kirim Semua (${entries.size} Barang)"
+            btnSubmitAll.isEnabled = entries.isNotEmpty() && !isSubmitting
+            btnSubmitAll.alpha = if (entries.isNotEmpty() && !isSubmitting) 1.0f else 0.5f
+
+            if (entries.isEmpty()) {
+                dialog.dismiss()
+                return
+            }
+
+            entries.forEachIndexed { idx, entry ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setBackgroundResource(R.drawable.bg_input_rounded)
+                    setPadding((10 * dp).toInt(), (9 * dp).toInt(), (10 * dp).toInt(), (9 * dp).toInt())
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        bottomMargin = (7 * dp).toInt()
+                    }
+                }
+
+                val infoCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = (8 * dp).toInt()
+                    }
+                }
+
+                val tvTitle = TextView(this).apply {
+                    text = "${idx + 1}. ${entry.stokItem.namaBarang ?: "Barang Stok"}"
+                    setTextColor(Color.parseColor("#0F172A"))
+                    textSize = 13f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                }
+                val tvQty = TextView(this).apply {
+                    text = "Jumlah: ${entry.detailQtyLabel(numberFormat)}"
+                    setTextColor(Color.parseColor("#0F766E"))
+                    textSize = 11.5f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                }
+                infoCol.addView(tvTitle)
+                infoCol.addView(tvQty)
+
+                if (entry.itemNote.isNotBlank()) {
+                    val tvNote = TextView(this).apply {
+                        text = "Catatan: ${entry.itemNote}"
+                        setTextColor(Color.parseColor("#64748B"))
+                        textSize = 10.5f
+                    }
+                    infoCol.addView(tvNote)
+                }
+
+                val btnEdit = TextView(this).apply {
+                    text = "Ubah"
+                    setTextColor(Color.parseColor("#1C4E8F"))
+                    textSize = 11.5f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setBackgroundResource(R.drawable.bg_nik_badge)
+                    setPadding((8 * dp).toInt(), (5 * dp).toInt(), (8 * dp).toInt(), (5 * dp).toInt())
+                    setOnClickListener {
+                        if (!isSubmitting) {
+                            showFormPengajuanPermintaanStokDialog(
+                                item = entry.stokItem,
+                                quickCartMode = true,
+                                onSavedToCart = {
+                                    renderCartRows()
+                                }
+                            )
+                        }
+                    }
+                }
+
+                val btnDelete = TextView(this).apply {
+                    text = "✕"
+                    setTextColor(Color.parseColor("#C62828"))
+                    textSize = 12f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setBackgroundResource(R.drawable.bg_badge_red)
+                    setPadding((8 * dp).toInt(), (5 * dp).toInt(), (8 * dp).toInt(), (5 * dp).toInt())
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginStart = (6 * dp).toInt()
+                    }
+                    setOnClickListener {
+                        if (!isSubmitting) {
+                            stokCartMap.remove(entry.stokItem.id)
+                            refreshCartBarUi()
+                            renderCartRows()
+                        }
+                    }
+                }
+
+                row.addView(infoCol)
+                row.addView(btnEdit)
+                row.addView(btnDelete)
+                layoutItemsContainer.addView(row)
+            }
+        }
+
+        renderCartRows()
+
+        btnClose.setOnClickListener { if (!isSubmitting) dialog.dismiss() }
+        btnTutup.setOnClickListener { if (!isSubmitting) dialog.dismiss() }
+        btnTambahBarangLain.setOnClickListener { if (!isSubmitting) dialog.dismiss() }
+
+        btnKosongkan.setOnClickListener {
+            if (isSubmitting) return@setOnClickListener
+            stokCartMap.clear()
+            refreshCartBarUi()
+            dialog.dismiss()
+            Toast.makeText(this, "Daftar ajuan dikosongkan", Toast.LENGTH_SHORT).show()
+        }
+
+        btnSubmitAll.setOnClickListener {
+            if (isSubmitting) return@setOnClickListener
+            val entries = stokCartMap.values.toList()
+            if (entries.isEmpty()) {
+                Toast.makeText(this, "Belum ada barang di daftar ajuan.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            val selectedCabang = spinnerCabang.selectedItem?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "Pusat"
+            val rawKetUmum = etDeskripsiUmum.text?.toString()?.trim() ?: ""
+            val ketUmumFinal = rawKetUmum.ifEmpty {
+                "Pengajuan permintaan ${entries.size} jenis barang stok oleh $currentUserName ($selectedCabang)"
+            }
+
+            val itemsPayload = entries.map { entry ->
+                val itemKet = buildString {
+                    if (entry.option.multiplier > 1) {
+                        append("[Pilihan Satuan: ${entry.inputQty} ${entry.option.shortLabel} = ${entry.totalBaseQty} ${entry.option.baseSatuan}]")
+                    }
+                    if (entry.itemNote.isNotBlank()) {
+                        if (isNotEmpty()) append(" — ")
+                        append(entry.itemNote)
+                    }
+                }
+                PengajuanStokItemPayload(
+                    dataStokId = entry.stokItem.id,
+                    namaBarang = entry.stokItem.namaBarang ?: "Barang Stok",
+                    namaAset = entry.stokItem.namaBarang ?: "Barang Stok",
+                    unitJumlah = entry.totalBaseQty,
+                    satuan = entry.option.baseSatuan,
+                    nilaiEstimasi = null,
+                    keterangan = itemKet.ifBlank { null }
+                )
+            }
+
+            val firstEntry = entries.first()
+            isSubmitting = true
+            btnSubmitAll.isEnabled = false
+            btnSubmitAll.text = "Mengirim ${entries.size} Barang..."
+            btnTutup.isEnabled = false
+            btnTambahBarangLain.isEnabled = false
+            spinnerCabang.isEnabled = false
+            btnPilihFile.isEnabled = false
+            btnHapusFile.isEnabled = false
+            etDeskripsiUmum.isEnabled = false
+
+            val requestBody = PengajuanRequest(
+                userId = if (currentUserId > 0) currentUserId else null,
+                namaUser = currentUserName,
+                pemohon = currentUserName,
+                asetId = null,
+                dataStokId = firstEntry.stokItem.id,
+                kodeAset = firstEntry.kodeStok,
+                namaAset = firstEntry.stokItem.namaBarang ?: "Barang Stok",
+                kategori = "Data Stok",
+                kategoriNama = "Data Stok",
+                unitJumlah = firstEntry.totalBaseQty,
+                satuan = firstEntry.option.baseSatuan,
+                nilaiEstimasi = null,
+                lokasi = "Gudang Data Stok",
+                cabangAsal = selectedCabang,
+                ruanganAsal = "Gudang Stok",
+                cabangTujuan = selectedCabang,
+                ruanganTujuan = "Gudang Stok",
+                jenis = "permintaan",
+                jenisPengajuan = "permintaan",
+                keterangan = ketUmumFinal,
+                fileName = selectedAttachment?.fileName,
+                fileBase64 = selectedAttachment?.base64Data,
+                items = itemsPayload
+            )
+
+            ApiClient.instance.submitPengajuan(requestBody).enqueue(object : Callback<PengajuanSubmitResponse> {
+                override fun onResponse(
+                    call: Call<PengajuanSubmitResponse>,
+                    response: Response<PengajuanSubmitResponse>
+                ) {
+                    isSubmitting = false
+                    val body = response.body()
+                    val isOk = response.isSuccessful && body != null && (body.status == "success" || body.success == true)
+
+                    if (isOk) {
+                        val returnedItems = body.items?.takeIf { it.isNotEmpty() }
+                            ?: listOfNotNull(body.data)
+
+                        val savedSummaryLines = mutableListOf<String>()
+                        entries.forEachIndexed { idx, entry ->
+                            val srvItem = returnedItems.getOrNull(idx)
+                            val saved = PengajuanLocalStore.saveSubmission(
+                                context = this@DataStokActivity,
+                                serverItem = srvItem,
+                                userId = if (currentUserId > 0) currentUserId else null,
+                                userName = currentUserName,
+                                dataStokId = entry.stokItem.id,
+                                kodeAset = entry.kodeStok,
+                                namaAset = entry.stokItem.namaBarang ?: "Barang Stok",
+                                kategori = "Data Stok",
+                                unitJumlah = entry.totalBaseQty,
+                                satuan = entry.option.baseSatuan,
+                                nilaiEstimasi = null,
+                                lokasi = "Gudang Data Stok",
+                                cabangAsal = selectedCabang,
+                                ruanganAsal = "Gudang Stok",
+                                cabangTujuan = selectedCabang,
+                                ruanganTujuan = "Gudang Stok",
+                                jenisPengajuan = "permintaan",
+                                keterangan = srvItem?.keterangan ?: ketUmumFinal,
+                                fileName = selectedAttachment?.fileName,
+                                localFileUri = selectedAttachment?.uri?.toString()
+                            )
+                            val noTag = saved.nomorPengajuan?.takeIf { it.isNotBlank() && it != "-" }?.let { " [$it]" } ?: ""
+                            savedSummaryLines.add("• ${entry.stokItem.namaBarang ?: "Barang"} — ${entry.detailQtyLabel(numberFormat)}$noTag")
+                        }
+
+                        stokCartMap.clear()
+                        refreshCartBarUi()
+                        dialog.dismiss()
+                        loadDataStok(showLoadingIndicator = false)
+
+                        AlertDialog.Builder(this@DataStokActivity)
+                            .setTitle("✅ ${entries.size} Barang Berhasil Diajukan")
+                            .setMessage(
+                                "Pemohon: $currentUserName\n" +
+                                "Cabang: $selectedCabang\n" +
+                                "Lampiran: ${selectedAttachment?.fileName ?: "Tidak ada (Opsional)"}\n\n" +
+                                "Daftar Barang:\n" +
+                                savedSummaryLines.joinToString("\n") +
+                                "\n\nSemua barang telah masuk ke halaman Pengajuan Admin di Web dan menunggu ACC."
+                            )
+                            .setPositiveButton("Lihat Riwayat") { _, _ ->
+                                startActivity(Intent(this@DataStokActivity, HistoryActivity::class.java).apply {
+                                    putExtra("USER_NAME", currentUserName)
+                                    putExtra("USER_EMAIL", currentUserEmail)
+                                    putExtra("USER_ROLE", currentUserRole)
+                                    putExtra("USER_ID", currentUserId)
+                                })
+                            }
+                            .setNegativeButton("Selesai", null)
+                            .show()
+                    } else {
+                        btnSubmitAll.isEnabled = true
+                        btnSubmitAll.text = "Kirim Semua (${entries.size} Barang)"
+                        btnTutup.isEnabled = true
+                        btnTambahBarangLain.isEnabled = true
+                        spinnerCabang.isEnabled = true
+                        btnPilihFile.isEnabled = true
+                        btnHapusFile.isEnabled = true
+                        etDeskripsiUmum.isEnabled = true
+
+                        val fallback = "Gagal mengirim pengajuan multi-item (HTTP ${response.code()})."
+                        val errMsg = body?.message?.takeIf { it.isNotBlank() }
+                            ?: ApiClient.extractErrorMessage(response, fallback)
+                        Toast.makeText(this@DataStokActivity, "❌ $errMsg", Toast.LENGTH_LONG).show()
+                    }
+                }
+
+                override fun onFailure(call: Call<PengajuanSubmitResponse>, t: Throwable) {
+                    isSubmitting = false
+                    btnSubmitAll.isEnabled = true
+                    btnSubmitAll.text = "Kirim Semua (${entries.size} Barang)"
+                    btnTutup.isEnabled = true
+                    btnTambahBarangLain.isEnabled = true
+                    spinnerCabang.isEnabled = true
+                    btnPilihFile.isEnabled = true
+                    btnHapusFile.isEnabled = true
+                    etDeskripsiUmum.isEnabled = true
+
+                    Toast.makeText(
+                        this@DataStokActivity,
+                        "❌ Koneksi ke server gagal: ${t.localizedMessage}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            })
+        }
+
         dialog.show()
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels * 0.94).toInt(),
@@ -1124,6 +1719,10 @@ class DataStokActivity : AppCompatActivity() {
         val spinnerSatuan = view.findViewById<Spinner>(R.id.spinnerLainnyaSatuan)
         val etHarga = view.findViewById<EditText>(R.id.etLainnyaHarga)
         val tvFormatHarga = view.findViewById<TextView>(R.id.tvLainnyaFormatHarga)
+        val btnTambahManualKeDaftar = view.findViewById<Button>(R.id.btnLainnyaTambahKeDaftar)
+        val layoutLainnyaCartBox = view.findViewById<LinearLayout>(R.id.layoutLainnyaCartBox)
+        val tvLainnyaCartHeader = view.findViewById<TextView>(R.id.tvLainnyaCartHeader)
+        val layoutLainnyaCartItems = view.findViewById<LinearLayout>(R.id.layoutLainnyaCartItems)
         val layoutUploadFile = view.findViewById<LinearLayout>(R.id.layoutUploadFileLainnya)
         val tvSelectedFileName = view.findViewById<TextView>(R.id.tvSelectedFileNameLainnya)
         val tvSelectedFileInfo = view.findViewById<TextView>(R.id.tvSelectedFileInfoLainnya)
@@ -1135,8 +1734,56 @@ class DataStokActivity : AppCompatActivity() {
         val btnBatal = view.findViewById<Button>(R.id.btnBatalLainnyaStok)
         val btnSubmit = view.findViewById<Button>(R.id.btnSubmitLainnyaStok)
 
+        val manualItemsList = mutableListOf<LainnyaManualEntry>()
         var selectedAttachment: SelectedAttachment? = null
         var isSubmitting = false
+
+        val dp = resources.displayMetrics.density
+        fun renderManualCartList() {
+            layoutLainnyaCartItems.removeAllViews()
+            if (manualItemsList.isEmpty()) {
+                layoutLainnyaCartBox.visibility = View.GONE
+                btnSubmit.text = "Ajukan Lainnya"
+                return
+            }
+            layoutLainnyaCartBox.visibility = View.VISIBLE
+            tvLainnyaCartHeader.text = "📦 Daftar Barang Akan Diajukan (${manualItemsList.size} Jenis)"
+            btnSubmit.text = "Ajukan Semua (${manualItemsList.size} Barang)"
+
+            manualItemsList.forEachIndexed { idx, entry ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(0, (4 * dp).toInt(), 0, (4 * dp).toInt())
+                }
+                val hargaPart = if (entry.hargaLong > 0L) " • Rp ${numberFormat.format(entry.hargaLong)}" else ""
+                val tvInfo = TextView(this).apply {
+                    text = "${idx + 1}. ${entry.namaBarang} (${numberFormat.format(entry.qty)} ${entry.satuan}$hargaPart)"
+                    setTextColor(Color.parseColor("#0F172A"))
+                    textSize = 12f
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = (6 * dp).toInt()
+                    }
+                }
+                val btnDel = TextView(this).apply {
+                    text = "✕"
+                    setTextColor(Color.parseColor("#C62828"))
+                    textSize = 11.5f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setBackgroundResource(R.drawable.bg_badge_red)
+                    setPadding((7 * dp).toInt(), (3 * dp).toInt(), (7 * dp).toInt(), (3 * dp).toInt())
+                    setOnClickListener {
+                        if (!isSubmitting && idx in manualItemsList.indices) {
+                            manualItemsList.removeAt(idx)
+                            renderManualCartList()
+                        }
+                    }
+                }
+                row.addView(tvInfo)
+                row.addView(btnDel)
+                layoutLainnyaCartItems.addView(row)
+            }
+        }
 
         val applySelectedFileUi: (SelectedAttachment?) -> Unit = { att ->
             selectedAttachment = att
@@ -1256,6 +1903,35 @@ class DataStokActivity : AppCompatActivity() {
             etJumlah.setSelection(etJumlah.text.length)
         }
 
+        btnTambahManualKeDaftar.setOnClickListener {
+            if (isSubmitting) return@setOnClickListener
+            val nm = etNamaBarang.text?.toString()?.trim() ?: ""
+            if (nm.isEmpty()) {
+                etNamaBarang.error = "Isi nama barang dulu"
+                etNamaBarang.requestFocus()
+                return@setOnClickListener
+            }
+            val q = etJumlah.text?.toString()?.trim()?.toIntOrNull() ?: 0
+            if (q <= 0) {
+                etJumlah.error = "Minimal 1"
+                etJumlah.requestFocus()
+                return@setOnClickListener
+            }
+            val sat = spinnerSatuan.selectedItem?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "Unit"
+            val rawH = etHarga.text?.toString()?.replace("[^0-9]".toRegex(), "") ?: ""
+            val hLong = rawH.toLongOrNull() ?: 0L
+
+            manualItemsList.add(LainnyaManualEntry(nm, q, sat, hLong))
+            etNamaBarang.setText("")
+            etJumlah.setText("1")
+            etHarga.setText("")
+            etNamaBarang.error = null
+            renderManualCartList()
+            updatePreviewHarga()
+            etNamaBarang.requestFocus()
+            Toast.makeText(this, "✓ \"$nm\" ditambahkan ke daftar (${manualItemsList.size} barang)", Toast.LENGTH_SHORT).show()
+        }
+
         btnClose.setOnClickListener {
             if (!isSubmitting) dialog.dismiss()
         }
@@ -1266,48 +1942,73 @@ class DataStokActivity : AppCompatActivity() {
         btnSubmit.setOnClickListener {
             if (isSubmitting) return@setOnClickListener
 
-            val inputNamaBarang = etNamaBarang.text?.toString()?.trim() ?: ""
-            if (inputNamaBarang.isEmpty()) {
+            val pendingNama = etNamaBarang.text?.toString()?.trim() ?: ""
+            val finalEntries = manualItemsList.toMutableList()
+            if (pendingNama.isNotEmpty()) {
+                val q = etJumlah.text?.toString()?.trim()?.toIntOrNull() ?: 0
+                if (q <= 0) {
+                    etJumlah.error = "Minimal 1"
+                    etJumlah.requestFocus()
+                    Toast.makeText(this, "Jumlah barang minimal 1!", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val sat = spinnerSatuan.selectedItem?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "Unit"
+                val rawH = etHarga.text?.toString()?.replace("[^0-9]".toRegex(), "") ?: ""
+                val hLong = rawH.toLongOrNull() ?: 0L
+                finalEntries.add(LainnyaManualEntry(pendingNama, q, sat, hLong))
+            }
+
+            if (finalEntries.isEmpty()) {
                 etNamaBarang.error = "Nama barang wajib diisi"
                 etNamaBarang.requestFocus()
                 Toast.makeText(this, "Silakan isi nama barang yang ingin diajukan!", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
-            val inputQty = etJumlah.text?.toString()?.trim()?.toIntOrNull() ?: 0
-            if (inputQty <= 0) {
-                etJumlah.error = "Minimal 1"
-                etJumlah.requestFocus()
-                Toast.makeText(this, "Jumlah barang minimal 1!", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-
-            val rawHarga = etHarga.text?.toString()?.replace("[^0-9]".toRegex(), "") ?: ""
-            val inputHargaLong = rawHarga.toLongOrNull() ?: 0L
-            val nilaiEstimasiValue: Double? = if (inputHargaLong > 0L) inputHargaLong.toDouble() else null
-
-            val selectedSatuan = spinnerSatuan.selectedItem?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "Unit"
             val rawDeskripsi = etDeskripsi.text?.toString()?.trim() ?: ""
-            val hargaFormatted = if (inputHargaLong > 0L) "Rp ${numberFormat.format(inputHargaLong)}" else null
-
-            val keteranganFinal = buildString {
-                if (hargaFormatted != null) {
-                    append("[Barang Baru di Luar Stok • Harga: $hargaFormatted]")
-                } else {
-                    append("[Barang Baru di Luar Stok]")
-                }
-                if (rawDeskripsi.isNotEmpty()) {
-                    append(" — ")
-                    append(rawDeskripsi)
-                }
-            }
-
             val kodeStokBaru = "STK-BARU"
             val jenisApi = "lainnya_stok"
+            val isBatch = finalEntries.size > 1
+            val firstEntry = finalEntries.first()
+
+            val firstHargaFormatted = if (firstEntry.hargaLong > 0L) "Rp ${numberFormat.format(firstEntry.hargaLong)}" else null
+            val keteranganFinal = buildString {
+                if (!isBatch) {
+                    if (firstHargaFormatted != null) {
+                        append("[Barang Baru di Luar Stok • Harga: $firstHargaFormatted]")
+                    } else {
+                        append("[Barang Baru di Luar Stok]")
+                    }
+                    if (rawDeskripsi.isNotEmpty()) {
+                        append(" — ")
+                        append(rawDeskripsi)
+                    }
+                } else {
+                    append(rawDeskripsi.ifEmpty { "Pengajuan ${finalEntries.size} barang baru di luar stok oleh $currentUserName" })
+                }
+            }
+
+            val batchItemsPayload = if (isBatch) {
+                finalEntries.map { entry ->
+                    val hFmt = if (entry.hargaLong > 0L) " • Harga: Rp ${numberFormat.format(entry.hargaLong)}" else ""
+                    PengajuanStokItemPayload(
+                        dataStokId = null,
+                        namaBarang = entry.namaBarang,
+                        namaAset = entry.namaBarang,
+                        unitJumlah = entry.qty,
+                        satuan = entry.satuan,
+                        nilaiEstimasi = if (entry.hargaLong > 0L) entry.hargaLong.toDouble() else null,
+                        keterangan = "[Barang Baru di Luar Stok$hFmt]"
+                    )
+                }
+            } else {
+                null
+            }
 
             isSubmitting = true
             btnSubmit.isEnabled = false
             btnSubmit.text = "Mengirim..."
+            btnTambahManualKeDaftar.isEnabled = false
             btnBatal.isEnabled = false
             etNamaBarang.isEnabled = false
             etJumlah.isEnabled = false
@@ -1324,12 +2025,12 @@ class DataStokActivity : AppCompatActivity() {
                 asetId = null,
                 dataStokId = null,
                 kodeAset = kodeStokBaru,
-                namaAset = inputNamaBarang,
+                namaAset = firstEntry.namaBarang,
                 kategori = "Data Stok (Barang Baru)",
                 kategoriNama = "Data Stok (Barang Baru)",
-                unitJumlah = inputQty,
-                satuan = selectedSatuan,
-                nilaiEstimasi = nilaiEstimasiValue,
+                unitJumlah = firstEntry.qty,
+                satuan = firstEntry.satuan,
+                nilaiEstimasi = if (firstEntry.hargaLong > 0L) firstEntry.hargaLong.toDouble() else null,
                 lokasi = "Pengajuan Barang Baru",
                 cabangAsal = "Pusat",
                 ruanganAsal = "Gudang Stok",
@@ -1339,7 +2040,8 @@ class DataStokActivity : AppCompatActivity() {
                 jenisPengajuan = jenisApi,
                 keterangan = keteranganFinal,
                 fileName = selectedAttachment?.fileName,
-                fileBase64 = selectedAttachment?.base64Data
+                fileBase64 = selectedAttachment?.base64Data,
+                items = batchItemsPayload
             )
 
             ApiClient.instance.submitPengajuan(requestBody).enqueue(object : Callback<PengajuanSubmitResponse> {
@@ -1352,44 +2054,57 @@ class DataStokActivity : AppCompatActivity() {
                     val isOk = response.isSuccessful && body != null && (body.status == "success" || body.success == true)
 
                     if (isOk) {
-                        val savedItem = PengajuanLocalStore.saveSubmission(
-                            context = this@DataStokActivity,
-                            serverItem = body.data,
-                            userId = if (currentUserId > 0) currentUserId else null,
-                            userName = currentUserName,
-                            dataStokId = null,
-                            kodeAset = kodeStokBaru,
-                            namaAset = inputNamaBarang,
-                            kategori = "Data Stok (Barang Baru)",
-                            unitJumlah = inputQty,
-                            satuan = selectedSatuan,
-                            nilaiEstimasi = nilaiEstimasiValue,
-                            lokasi = "Pengajuan Barang Baru",
-                            cabangAsal = "Pusat",
-                            ruanganAsal = "Gudang Stok",
-                            cabangTujuan = "Pusat",
-                            ruanganTujuan = "Gudang Stok",
-                            jenisPengajuan = jenisApi,
-                            keterangan = keteranganFinal,
-                            fileName = selectedAttachment?.fileName,
-                            localFileUri = selectedAttachment?.uri?.toString()
-                        )
+                        val returnedItems = body.items?.takeIf { it.isNotEmpty() }
+                            ?: listOfNotNull(body.data)
+
+                        val summaryLines = mutableListOf<String>()
+                        finalEntries.forEachIndexed { idx, entry ->
+                            val srvItem = returnedItems.getOrNull(idx)
+                            val savedItem = PengajuanLocalStore.saveSubmission(
+                                context = this@DataStokActivity,
+                                serverItem = srvItem,
+                                userId = if (currentUserId > 0) currentUserId else null,
+                                userName = currentUserName,
+                                dataStokId = null,
+                                kodeAset = kodeStokBaru,
+                                namaAset = entry.namaBarang,
+                                kategori = "Data Stok (Barang Baru)",
+                                unitJumlah = entry.qty,
+                                satuan = entry.satuan,
+                                nilaiEstimasi = if (entry.hargaLong > 0L) entry.hargaLong.toDouble() else null,
+                                lokasi = "Pengajuan Barang Baru",
+                                cabangAsal = "Pusat",
+                                ruanganAsal = "Gudang Stok",
+                                cabangTujuan = "Pusat",
+                                ruanganTujuan = "Gudang Stok",
+                                jenisPengajuan = jenisApi,
+                                keterangan = srvItem?.keterangan ?: keteranganFinal,
+                                fileName = selectedAttachment?.fileName,
+                                localFileUri = selectedAttachment?.uri?.toString()
+                            )
+                            val noTag = savedItem.nomorPengajuan?.takeIf { it.isNotBlank() && it != "-" }?.let { " [$it]" } ?: ""
+                            summaryLines.add("• ${entry.namaBarang} — ${numberFormat.format(entry.qty)} ${entry.satuan}$noTag")
+                        }
 
                         dialog.dismiss()
                         loadDataStok(showLoadingIndicator = false)
 
+                        val titleText = if (isBatch) {
+                            "✅ ${finalEntries.size} Barang Lainnya Terkirim"
+                        } else {
+                            "✅ Pengajuan Lainnya Terkirim"
+                        }
+
                         AlertDialog.Builder(this@DataStokActivity)
-                            .setTitle("✅ Pengajuan Lainnya Terkirim")
+                            .setTitle(titleText)
                             .setMessage(
-                                "Nomor Pengajuan: ${savedItem.nomorPengajuan ?: "-"}\n" +
                                 "Jenis: Pengajuan Lainnya (Data Stok)\n" +
                                 "Pemohon: $currentUserName\n" +
-                                "Nama Barang: $inputNamaBarang\n" +
-                                "Jumlah: ${numberFormat.format(inputQty)} $selectedSatuan\n" +
-                                "Harga: ${hargaFormatted ?: "- (Opsional)"}\n" +
                                 "Lampiran File: ${selectedAttachment?.fileName ?: "Tidak ada (Opsional)"}\n" +
                                 "Keterangan: ${rawDeskripsi.ifEmpty { "-" }}\n\n" +
-                                "Pengajuan ini telah masuk ke halaman Pengajuan Admin di Web (tab Pengajuan Lainnya Data Stok)."
+                                "Barang Diajukan:\n" +
+                                summaryLines.joinToString("\n") +
+                                "\n\nPengajuan ini telah masuk ke halaman Pengajuan Admin di Web (tab Pengajuan Lainnya Data Stok)."
                             )
                             .setPositiveButton("Lihat Riwayat") { _, _ ->
                                 startActivity(Intent(this@DataStokActivity, HistoryActivity::class.java).apply {
@@ -1403,7 +2118,8 @@ class DataStokActivity : AppCompatActivity() {
                             .show()
                     } else {
                         btnSubmit.isEnabled = true
-                        btnSubmit.text = "Ajukan Lainnya"
+                        btnSubmit.text = if (manualItemsList.isNotEmpty()) "Ajukan Semua (${manualItemsList.size} Barang)" else "Ajukan Lainnya"
+                        btnTambahManualKeDaftar.isEnabled = true
                         btnBatal.isEnabled = true
                         etNamaBarang.isEnabled = true
                         etJumlah.isEnabled = true
@@ -1423,7 +2139,8 @@ class DataStokActivity : AppCompatActivity() {
                 override fun onFailure(call: Call<PengajuanSubmitResponse>, t: Throwable) {
                     isSubmitting = false
                     btnSubmit.isEnabled = true
-                    btnSubmit.text = "Ajukan Lainnya"
+                    btnSubmit.text = if (manualItemsList.isNotEmpty()) "Ajukan Semua (${manualItemsList.size} Barang)" else "Ajukan Lainnya"
+                    btnTambahManualKeDaftar.isEnabled = true
                     btnBatal.isEnabled = true
                     etNamaBarang.isEnabled = true
                     etJumlah.isEnabled = true

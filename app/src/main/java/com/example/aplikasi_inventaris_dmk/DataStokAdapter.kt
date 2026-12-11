@@ -9,18 +9,23 @@ import android.widget.TextView
 import androidx.cardview.widget.CardView
 import androidx.recyclerview.widget.RecyclerView
 import com.example.aplikasi_inventaris_dmk.network.StokItem
-import java.text.NumberFormat
 import java.util.Locale
 
 class DataStokAdapter(
     private var itemList: List<StokItem> = emptyList(),
-    private val onItemClick: (StokItem) -> Unit
+    private val onItemClick: (StokItem) -> Unit,
+    private val onQuickAddClick: (StokItem) -> Unit = onItemClick
 ) : RecyclerView.Adapter<DataStokAdapter.StokViewHolder>() {
 
-    private val numberFormat = NumberFormat.getNumberInstance(Locale.Builder().setLanguage("id").setRegion("ID").build())
+    private var cartBadgeMap: Map<Int, String> = emptyMap()
 
     fun updateData(newList: List<StokItem>) {
         itemList = newList
+        notifyDataSetChanged()
+    }
+
+    fun updateCartSummary(newCartBadgeMap: Map<Int, String>) {
+        cartBadgeMap = newCartBadgeMap
         notifyDataSetChanged()
     }
 
@@ -66,12 +71,24 @@ class DataStokAdapter(
             }
             tvDetail.text = detailText
 
-            // Sesuai revisi: jumlah stok tidak ditampilkan kepada user
-            viewIndicator.setBackgroundColor(Color.parseColor("#1C4E8F"))
-            tvJumlah.text = "Ajukan →"
-            tvJumlah.setBackgroundResource(R.drawable.bg_btn_blue_square)
-            tvJumlah.setTextColor(Color.WHITE)
-            tvStatus.visibility = View.GONE
+            // Sesuai revisi: jumlah stok tidak ditampilkan kepada user;
+            // tampilkan tombol "+ Pilih" atau status "✓ Di Daftar" untuk multi-item.
+            val cartLabel = cartBadgeMap[item.id]
+            if (!cartLabel.isNullOrBlank()) {
+                viewIndicator.setBackgroundColor(Color.parseColor("#0F766E"))
+                tvJumlah.text = "✓ $cartLabel"
+                tvJumlah.setBackgroundResource(R.drawable.bg_badge_green)
+                tvJumlah.setTextColor(Color.parseColor("#047857"))
+                tvStatus.text = "Di daftar ajuan • Ubah"
+                tvStatus.setTextColor(Color.parseColor("#0F766E"))
+                tvStatus.visibility = View.VISIBLE
+            } else {
+                viewIndicator.setBackgroundColor(Color.parseColor("#1C4E8F"))
+                tvJumlah.text = "+ Pilih"
+                tvJumlah.setBackgroundResource(R.drawable.bg_btn_blue_square)
+                tvJumlah.setTextColor(Color.WHITE)
+                tvStatus.visibility = View.GONE
+            }
 
             // Reset state foto (mencegah glitch saat RecyclerView di-scroll)
             ivFotoStok.setImageDrawable(null)
@@ -107,6 +124,10 @@ class DataStokAdapter(
                         cardFotoStok.setOnClickListener(null)
                     }
                 )
+            }
+
+            tvJumlah.setOnClickListener {
+                onQuickAddClick(item)
             }
 
             cardRoot.setOnClickListener {

@@ -76,6 +76,16 @@ data class BranchItem(
     @SerializedName("ruangan") val ruangan: List<String>? = null
 )
 
+data class PengajuanStokItemPayload(
+    @SerializedName("data_stok_id") val dataStokId: Int? = null,
+    @SerializedName("nama_barang") val namaBarang: String,
+    @SerializedName("nama_aset") val namaAset: String = namaBarang,
+    @SerializedName("unit_jumlah") val unitJumlah: Int,
+    @SerializedName("satuan") val satuan: String,
+    @SerializedName("nilai_estimasi") val nilaiEstimasi: Double? = null,
+    @SerializedName("keterangan") val keterangan: String? = null
+)
+
 data class PengajuanRequest(
     @SerializedName("user_id") val userId: Int?,
     @SerializedName("nama_user") val namaUser: String,
@@ -99,7 +109,8 @@ data class PengajuanRequest(
     @SerializedName("jenis_pengajuan") val jenisPengajuan: String = jenis,
     @SerializedName("keterangan") val keterangan: String?,
     @SerializedName("file_name") val fileName: String? = null,
-    @SerializedName("file_base64") val fileBase64: String? = null
+    @SerializedName("file_base64") val fileBase64: String? = null,
+    @SerializedName("items") val items: List<PengajuanStokItemPayload>? = null
 )
 
 data class PengajuanItem(
@@ -154,8 +165,10 @@ data class StokItem(
 data class PengajuanSubmitResponse(
     @SerializedName("status") val status: String?,
     @SerializedName("success") val success: Boolean? = null,
+    @SerializedName("total_item") val totalItem: Int? = null,
     @SerializedName("message") val message: String?,
-    @SerializedName("data") val data: PengajuanItem?
+    @SerializedName("data") val data: PengajuanItem?,
+    @SerializedName("items") val items: List<PengajuanItem>? = null
 )
 
 data class PengajuanUserResponse(

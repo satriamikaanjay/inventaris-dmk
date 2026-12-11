@@ -287,6 +287,48 @@
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
+            <!-- Tambah ke daftar multi-item barang baru -->
+            <Button
+                android:id="@+id/btnLainnyaTambahKeDaftar"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="10dp"
+                android:backgroundTint="#E8F0FB"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="+ Tambah Barang Ini ke Daftar (Bisa Lebih Dari 1 Jenis)"
+                android:textAllCaps="false"
+                android:textColor="#1C4E8F"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/layoutLainnyaCartBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_input_rounded"
+                android:orientation="vertical"
+                android:padding="10dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvLainnyaCartHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="📦 Daftar Barang Akan Diajukan (0)"
+                    android:textColor="#047857"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/layoutLainnyaCartItems"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
             <!-- 5. Upload File / Lampiran (Opsional - Mendukung Semua File) -->
             <TextView
                 android:layout_width="match_parent"

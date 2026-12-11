@@ -261,16 +261,29 @@
             android:textSize="12.5sp"
             android:textStyle="bold" />
 
-        <!-- Button Pengajuan Peminjaman / Permintaan -->
+        <!-- Button Tambah ke Daftar Ajuan (Bisa pilih beberapa jenis barang sekaligus) -->
+        <Button
+            android:id="@+id/btnTambahKeDaftarStok"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:backgroundTint="#0F766E"
+            android:text="🛒 + Tambah ke Daftar Ajuan (Multi-Item)"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <!-- Button Pengajuan Peminjaman / Permintaan Langsung 1 Barang -->
         <Button
             android:id="@+id/btnPengajuanPermintaanStok"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
+            android:layout_height="46dp"
+            android:layout_marginTop="8dp"
             android:backgroundTint="#1C4E8F"
-            android:text="📥 Pengajuan Peminjaman / Permintaan"
+            android:text="📥 Ajukan 1 Barang Ini Langsung"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:textSize="13.5sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <Button
