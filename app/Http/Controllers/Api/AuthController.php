@@ -143,6 +143,43 @@ class AuthController extends Controller
 
         $uid = $dbUser->users_id ?? $dbUser->id;
         $uname = $dbUser->nama_lengkap ?: ($dbUser->name ?? $identifier);
+
+        $cabangId = null;
+        $namaCabang = null;
+        try {
+            if (Schema::hasTable('cabangs')) {
+                if (Schema::hasColumn('users', 'cabang_id') && !empty($dbUser->cabang_id)) {
+                    $cabObj = \App\Models\Cabang::find((int) $dbUser->cabang_id);
+                    if ($cabObj) {
+                        $cabangId = (int) $cabObj->id;
+                        $namaCabang = (string) $cabObj->nama_cabang;
+                    }
+                }
+
+                // Fallback cerdas untuk akun role user lama yang belum diatur cabang_id-nya:
+                // cocokkan kata utuh nama cabang pada nama_lengkap / email jika tepat 1 cabang cocok
+                if ($cabangId === null && $normRole === 'user') {
+                    $haystack = mb_strtolower(trim($uname . ' ' . (string) ($dbUser->email ?? '')), 'UTF-8');
+                    $matchedCabangs = [];
+                    foreach (\App\Models\Cabang::orderBy('nama_cabang')->get(['id', 'nama_cabang']) as $c) {
+                        $cNama = trim((string) $c->nama_cabang);
+                        if ($cNama === '' || $cNama === '-') {
+                            continue;
+                        }
+                        $pattern = '/(^|[^a-z0-9])' . preg_quote(mb_strtolower($cNama, 'UTF-8'), '/') . '([^a-z0-9]|$)/u';
+                        if (preg_match($pattern, $haystack) === 1) {
+                            $matchedCabangs[] = $c;
+                        }
+                    }
+                    if (count($matchedCabangs) === 1) {
+                        $cabangId = (int) $matchedCabangs[0]->id;
+                        $namaCabang = (string) $matchedCabangs[0]->nama_cabang;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
         $userData = [
             'id'           => (int) $uid,
             'user_id'      => (int) $uid,
@@ -150,6 +187,8 @@ class AuthController extends Controller
             'nama_lengkap' => $uname,
             'email'        => $dbUser->email ?: $identifier,
             'role'         => $dbUser->role ?: 'user',
+            'cabang_id'    => $cabangId,
+            'nama_cabang'  => $namaCabang,
         ];
 
         return response()->json([

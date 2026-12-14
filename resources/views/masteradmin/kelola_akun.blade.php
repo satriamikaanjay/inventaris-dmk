@@ -46,12 +46,21 @@
     }
     if (!isset($akuns)) {
         try {
-            $semuaAkunDb = \App\Models\User::orderBy('nama_lengkap')->get();
+            $semuaAkunDb = \App\Models\User::with('cabang')->orderBy('nama_lengkap')->get();
             $akuns = $semuaAkunDb->groupBy(function ($u) {
                 return strtolower(str_replace(' ', '_', trim((string) ($u->role ?? 'user'))));
             });
         } catch (\Throwable $e) {
             $akuns = collect();
+        }
+    }
+    if (!isset($daftarCabang)) {
+        try {
+            $daftarCabang = \Illuminate\Support\Facades\Schema::hasTable('cabangs')
+                ? \App\Models\Cabang::orderBy('nama_cabang')->get(['id', 'nama_cabang'])
+                : collect();
+        } catch (\Throwable $e) {
+            $daftarCabang = collect();
         }
     }
 @endphp
@@ -539,6 +548,18 @@
                             </div>
                         </div>
 
+                        @if($kodeRole === 'user')
+                        <div class="form-group">
+                            <label>Cabang User <span style="font-weight: 400; color: var(--text-muted);">(untuk filter aset di APK)</span></label>
+                            <select name="cabang_id">
+                                <option value="">— Pilih Cabang (Opsional) —</option>
+                                @foreach($daftarCabang as $cab)
+                                    <option value="{{ $cab->id }}" {{ ($isiLama && (string) old('cabang_id') === (string) $cab->id) ? 'selected' : '' }}>{{ $cab->nama_cabang }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @endif
+
                         <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 6px; background: var(--role-color);">
                             Tambah {{ $labelRole }}
                         </button>
@@ -559,7 +580,17 @@
                             <div class="akun-view">
                                 <div class="akun-avatar">{{ strtoupper(mb_substr($akun->nama_lengkap ?? '?', 0, 1)) }}</div>
                                 <div class="akun-info">
-                                    <div class="akun-nama">{{ $akun->nama_lengkap }}@if($akunSaya)<span class="akun-tag">Anda</span>@endif</div>
+                                    <div class="akun-nama">
+                                        {{ $akun->nama_lengkap }}
+                                        @if($akunSaya)<span class="akun-tag">Anda</span>@endif
+                                        @if($kodeRole === 'user')
+                                            @if($akun->cabang)
+                                                <span class="akun-tag" style="background: #fef3c7; color: #b45309;">Cabang: {{ $akun->cabang->nama_cabang }}</span>
+                                            @else
+                                                <span class="akun-tag" style="background: #f1f5f9; color: #64748b;">Cabang belum diatur</span>
+                                            @endif
+                                        @endif
+                                    </div>
                                     <div class="akun-email">{{ $akun->email }}</div>
                                 </div>
                                 <div class="akun-actions">
@@ -587,6 +618,18 @@
                                     <label>Email</label>
                                     <input type="email" name="email" value="{{ $sedangEdit ? old('email') : $akun->email }}" maxlength="150" autocomplete="off" required>
                                 </div>
+                                @if($kodeRole === 'user')
+                                <div class="form-group">
+                                    <label>Cabang User <span style="font-weight: 400; color: var(--text-muted);">(aset yang tampil di APK)</span></label>
+                                    <select name="cabang_id">
+                                        <option value="">— Semua / Belum Diatur —</option>
+                                        @php $cabTerpilihEdit = $sedangEdit ? old('cabang_id') : $akun->cabang_id; @endphp
+                                        @foreach($daftarCabang as $cab)
+                                            <option value="{{ $cab->id }}" {{ (string) $cabTerpilihEdit === (string) $cab->id ? 'selected' : '' }}>{{ $cab->nama_cabang }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                @endif
                                 <div class="form-group">
                                     <label>Password Baru <span style="font-weight: 400; color: var(--text-muted);">(kosongkan jika tidak diganti)</span></label>
                                     <div class="password-wrap">

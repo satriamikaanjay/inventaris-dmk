@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Cabang;
 use App\Models\RiwayatAktivitas;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -23,29 +26,49 @@ class KelolaAkunController extends Controller
 
     private const DAPAT_DIHAPUS = ['admin', 'user'];
 
+    private function pastikanKolomCabangUser(): void
+    {
+        try {
+            if (Schema::hasTable('users') && ! Schema::hasColumn('users', 'cabang_id')) {
+                Schema::table('users', function (Blueprint $table) {
+                    $table->unsignedBigInteger('cabang_id')->nullable()->after('role')->index();
+                });
+            }
+        } catch (\Throwable $e) {
+        }
+    }
+
     public function index()
     {
         $this->wajibMasterAdmin();
+        $this->pastikanKolomCabangUser();
 
-        $akuns = User::orderBy('nama_lengkap')->get()
+        $daftarCabang = Schema::hasTable('cabangs')
+            ? Cabang::orderBy('nama_cabang')->get(['id', 'nama_cabang'])
+            : collect();
+
+        $akuns = User::with('cabang')->orderBy('nama_lengkap')->get()
             ->groupBy(fn ($u) => $this->normalisasiRole($u->role));
 
         return view('masteradmin.kelola_akun', [
-            'roles'  => self::ROLES,
-            'akuns'  => $akuns,
-            'idSaya' => Auth::id(),
+            'roles'        => self::ROLES,
+            'akuns'        => $akuns,
+            'idSaya'       => Auth::id(),
+            'daftarCabang' => $daftarCabang,
         ]);
     }
 
     public function store(Request $request)
     {
         $this->wajibMasterAdmin();
+        $this->pastikanKolomCabangUser();
 
         $data = $request->validate([
             'role'         => ['required', Rule::in(array_keys(self::ROLES))],
             'nama_lengkap' => ['required', 'string', 'max:100'],
             'email'        => ['required', 'email', 'max:150', Rule::unique((new User)->getTable(), 'email')],
             'password'     => ['required', 'string', 'min:8', 'max:100'],
+            'cabang_id'    => ['nullable', 'integer', 'exists:cabangs,id'],
         ], $this->pesan());
 
         $roleIdMap = [
@@ -60,10 +83,20 @@ class KelolaAkunController extends Controller
         $user->password     = Hash::make($data['password']);
         $user->role         = $data['role'];
         $user->role_id      = $roleIdMap[$data['role']] ?? 3;
+        if (Schema::hasColumn('users', 'cabang_id')) {
+            $user->cabang_id = ! empty($data['cabang_id']) ? (int) $data['cabang_id'] : null;
+        }
         $user->save();
 
         $label = self::ROLES[$data['role']];
-        $this->catat("Menambahkan akun {$label}: {$user->nama_lengkap} ({$user->email})");
+        $cabInfo = '';
+        if (! empty($user->cabang_id)) {
+            $cabObj = Cabang::find($user->cabang_id);
+            if ($cabObj) {
+                $cabInfo = " [Cabang: {$cabObj->nama_cabang}]";
+            }
+        }
+        $this->catat("Menambahkan akun {$label}: {$user->nama_lengkap} ({$user->email}){$cabInfo}");
 
         return redirect()->route('kelola_akun.index')
             ->with('success', "Akun {$label} \"{$user->nama_lengkap}\" berhasil ditambahkan.");
@@ -72,6 +105,7 @@ class KelolaAkunController extends Controller
     public function update(Request $request, $id)
     {
         $this->wajibMasterAdmin();
+        $this->pastikanKolomCabangUser();
 
         $user = User::findOrFail($id);
 
@@ -82,6 +116,7 @@ class KelolaAkunController extends Controller
                 Rule::unique($user->getTable(), 'email')->ignore($user->getKey(), $user->getKeyName()),
             ],
             'password'     => ['nullable', 'string', 'min:8', 'max:100'],
+            'cabang_id'    => ['nullable', 'integer', 'exists:cabangs,id'],
         ], $this->pesan());
 
         $diubah = [];
@@ -90,6 +125,15 @@ class KelolaAkunController extends Controller
         }
         if ($user->email !== $data['email']) {
             $diubah[] = 'email';
+        }
+
+        if (Schema::hasColumn('users', 'cabang_id') && $request->has('cabang_id')) {
+            $cabangBaru = ! empty($data['cabang_id']) ? (int) $data['cabang_id'] : null;
+            $cabangLama = ! empty($user->cabang_id) ? (int) $user->cabang_id : null;
+            if ($cabangBaru !== $cabangLama) {
+                $user->cabang_id = $cabangBaru;
+                $diubah[] = 'cabang';
+            }
         }
 
         if (empty($user->role_id)) {

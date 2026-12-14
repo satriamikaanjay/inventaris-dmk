@@ -795,6 +795,16 @@
             <div class="submenu-pengajuan" id="submenu-pengajuan-list">
                 <div style="font-size: 10px; font-weight: 800; color: #64748b; padding: 6px 12px 2px; letter-spacing: 0.5px; text-transform: uppercase;">Pengajuan Data Aset</div>
                 <button type="button"
+                        class="submenu-pengajuan-btn {{ ($pendingPerJenisSb['lainnya_aset'] ?? 0) > 0 ? 'has-pending' : '' }}"
+                        data-jenis="lainnya_aset"
+                        data-subperm-key="pengajuan_lainnya_aset"
+                        data-init-hide="{{ (isset($permissionsUserSaatIni['pengajuan_lainnya_aset']) && empty($permissionsUserSaatIni['pengajuan_lainnya_aset']['view'])) ? '1' : '0' }}"
+                        onclick="pilihKategoriPengajuan('lainnya_aset')">
+                    <span class="submenu-dot"></span>
+                    <span>Pengajuan Aset</span>
+                    <span class="badge-sub-pengajuan {{ ($pendingPerJenisSb['lainnya_aset'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-lainnya_aset">{{ $pendingPerJenisSb['lainnya_aset'] ?? 0 }}</span>
+                </button>
+                <button type="button"
                         class="submenu-pengajuan-btn {{ ($pendingPerJenisSb['perpindahan'] ?? 0) > 0 ? 'has-pending' : '' }}"
                         data-jenis="perpindahan"
                         data-subperm-key="pengajuan_perpindahan"
@@ -823,16 +833,6 @@
                     <span class="submenu-dot"></span>
                     <span>Pengajuan Servis</span>
                     <span class="badge-sub-pengajuan {{ ($pendingPerJenisSb['servis'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-servis">{{ $pendingPerJenisSb['servis'] ?? 0 }}</span>
-                </button>
-                <button type="button"
-                        class="submenu-pengajuan-btn {{ ($pendingPerJenisSb['lainnya_aset'] ?? 0) > 0 ? 'has-pending' : '' }}"
-                        data-jenis="lainnya_aset"
-                        data-subperm-key="pengajuan_lainnya_aset"
-                        data-init-hide="{{ (isset($permissionsUserSaatIni['pengajuan_lainnya_aset']) && empty($permissionsUserSaatIni['pengajuan_lainnya_aset']['view'])) ? '1' : '0' }}"
-                        onclick="pilihKategoriPengajuan('lainnya_aset')">
-                    <span class="submenu-dot"></span>
-                    <span>Pengajuan Lainnya</span>
-                    <span class="badge-sub-pengajuan {{ ($pendingPerJenisSb['lainnya_aset'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-lainnya_aset">{{ $pendingPerJenisSb['lainnya_aset'] ?? 0 }}</span>
                 </button>
 
                 <div style="font-size: 10px; font-weight: 800; color: #059669; padding: 8px 12px 2px; letter-spacing: 0.5px; text-transform: uppercase; border-top: 1px dashed #e2e8f0; margin-top: 4px;">Pengajuan Data Stok</div>
@@ -1701,6 +1701,11 @@
         }
 
         const INFO_KATEGORI_PENGAJUAN = {
+            lainnya_aset: {
+                judul: 'Pengajuan Aset (Data Aset)',
+                ikon: '',
+                deskripsi: 'Kelola pengajuan permintaan aset cabang (pemilihan unit aset tidak terpakai atau pengadaan barang baru).'
+            },
             perpindahan: {
                 judul: 'Pengajuan Perpindahan (Data Aset)',
                 ikon: '',
@@ -1715,11 +1720,6 @@
                 judul: 'Pengajuan Servis (Data Aset)',
                 ikon: '',
                 deskripsi: 'Ajukan perbaikan dan perawatan berkala (maintenance) untuk aset yang bermasalah.'
-            },
-            lainnya_aset: {
-                judul: 'Pengajuan Lainnya (Data Aset)',
-                ikon: '',
-                deskripsi: 'Kelola pengajuan khusus lainnya yang berkaitan dengan Data Aset.'
             },
             permintaan: {
                 judul: 'Pengajuan Permintaan (Data Stok)',
@@ -1747,13 +1747,16 @@
                         <div class="header-title">
                             <h1 style="font-size: 25px; font-weight: 800; color: var(--primary-color);">Menu Pengajuan Aset &amp; Stok</h1>
                             <p style="font-size: 13px; color: var(--text-muted); font-weight: 500; margin-top: 5px;">
-                                Pilih jenis pengajuan untuk Data Aset (Perpindahan, Peleburan, Servis, Lainnya) atau Data Stok (Permintaan, Lainnya).
+                                Pilih jenis pengajuan untuk Data Aset (Pengajuan Aset, Perpindahan, Peleburan, Servis) atau Data Stok (Permintaan, Lainnya).
                             </p>
                         </div>
                     </header>
 
                     <div class="pengajuan-top-buttons">
-                        <button type="button" class="btn-tab-pengajuan active" data-tab-jenis="perpindahan" onclick="pilihKategoriPengajuan('perpindahan')">
+                        <button type="button" class="btn-tab-pengajuan active" data-tab-jenis="lainnya_aset" onclick="pilihKategoriPengajuan('lainnya_aset')">
+                            <span>Pengajuan Aset</span>
+                        </button>
+                        <button type="button" class="btn-tab-pengajuan" data-tab-jenis="perpindahan" onclick="pilihKategoriPengajuan('perpindahan')">
                             <span>Pengajuan Perpindahan</span>
                         </button>
                         <button type="button" class="btn-tab-pengajuan" data-tab-jenis="peleburan" onclick="pilihKategoriPengajuan('peleburan')">
@@ -1761,9 +1764,6 @@
                         </button>
                         <button type="button" class="btn-tab-pengajuan" data-tab-jenis="servis" onclick="pilihKategoriPengajuan('servis')">
                             <span>Pengajuan Servis</span>
-                        </button>
-                        <button type="button" class="btn-tab-pengajuan" data-tab-jenis="lainnya_aset" onclick="pilihKategoriPengajuan('lainnya_aset')">
-                            <span>Pengajuan Lainnya (Aset)</span>
                         </button>
                         <button type="button" class="btn-tab-pengajuan" data-tab-jenis="permintaan" onclick="pilihKategoriPengajuan('permintaan')">
                             <span>Pengajuan Permintaan (Stok)</span>
@@ -1775,13 +1775,13 @@
 
                     <div class="pengajuan-content-card" id="kartu-isi-pengajuan">
                         <h2 id="judul-isi-pengajuan" style="font-size: 18px; font-weight: 800; color: var(--primary-color); margin-bottom: 6px;">
-                            Pengajuan Perpindahan (Data Aset)
+                            Pengajuan Aset (Data Aset)
                         </h2>
                         <p id="deskripsi-isi-pengajuan" style="font-size: 13px; color: #64748b; margin-bottom: 16px;">
-                            Kelola mutasi dan perpindahan penempatan ruangan atau cabang aset inventaris.
+                            Kelola pengajuan permintaan aset cabang (pemilihan unit aset tidak terpakai atau pengadaan barang baru).
                         </p>
                         <div style="padding: 30px 20px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; text-align: center; color: #64748b; font-size: 13px; font-weight: 600;">
-                            Silakan pilih atau kelola data pada kategori <strong id="label-kategori-aktif" style="color: var(--primary-color);">Pengajuan Perpindahan (Data Aset)</strong>.
+                            Silakan pilih atau kelola data pada kategori <strong id="label-kategori-aktif" style="color: var(--primary-color);">Pengajuan Aset (Data Aset)</strong>.
                         </div>
                     </div>
                 `;
@@ -1790,14 +1790,14 @@
             return panel;
         }
 
-        window.tampilkanViewPengajuanDiMain = function (jenis = 'perpindahan') {
+        window.tampilkanViewPengajuanDiMain = function (jenis = 'lainnya_aset') {
             const mainEl = document.querySelector('main');
             if (!mainEl) return;
 
             const panel = pastikanPanelUtamaPengajuanAda();
             if (!panel) return;
 
-            const listJenis = ['perpindahan', 'peleburan', 'servis', 'lainnya_aset', 'permintaan', 'lainnya_stok'];
+            const listJenis = ['lainnya_aset', 'perpindahan', 'peleburan', 'servis', 'permintaan', 'lainnya_stok'];
             listJenis.forEach(j => {
                 const sk = 'pengajuan_' + j;
                 const boleh = currentPerms && currentPerms[sk] ? !!currentPerms[sk].view : true;
@@ -2182,7 +2182,7 @@
 
         window.pilihKategoriPengajuan = function (jenis) {
             if (sedangPindahHalaman) return;
-            const targetJenis = jenis || 'perpindahan';
+            const targetJenis = jenis || 'lainnya_aset';
             const sedangDiHalamanPengajuan = window.location.pathname.toLowerCase().includes('/pengajuan');
             if (sedangDiHalamanPengajuan && typeof window.bukaTabPengajuan === 'function') {
                 window.bukaTabPengajuan(targetJenis, true);
@@ -2205,7 +2205,7 @@
 
             const urlParams = new URLSearchParams(window.location.search);
             if (urlParams.has('pengajuan')) {
-                window.pilihKategoriPengajuan(urlParams.get('pengajuan') || 'perpindahan');
+                window.pilihKategoriPengajuan(urlParams.get('pengajuan') || 'lainnya_aset');
             }
         });
     })();

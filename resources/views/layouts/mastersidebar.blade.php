@@ -594,6 +594,14 @@
       				<div class="submenu-pengajuan" id="submenu-pengajuan-list">
       					<div style="font-size: 10px; font-weight: 800; color: #64748b; padding: 6px 12px 2px; letter-spacing: 0.5px; text-transform: uppercase;">Pengajuan Data Aset</div>
       					<button type="button"
+      					        class="submenu-pengajuan-btn {{ ($pendingPerJenisMasterSb['lainnya_aset'] ?? 0) > 0 ? 'has-pending' : '' }}"
+      					        data-jenis="lainnya_aset"
+      					        onclick="pilihKategoriPengajuan('lainnya_aset')">
+      						<span class="submenu-dot"></span>
+      						<span>Pengajuan Aset</span>
+      						<span class="badge-sub-pengajuan {{ ($pendingPerJenisMasterSb['lainnya_aset'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-lainnya_aset">{{ $pendingPerJenisMasterSb['lainnya_aset'] ?? 0 }}</span>
+      					</button>
+      					<button type="button"
       					        class="submenu-pengajuan-btn {{ ($pendingPerJenisMasterSb['perpindahan'] ?? 0) > 0 ? 'has-pending' : '' }}"
       					        data-jenis="perpindahan"
       					        onclick="pilihKategoriPengajuan('perpindahan')">
@@ -616,14 +624,6 @@
       						<span class="submenu-dot"></span>
       						<span>Pengajuan Servis</span>
       						<span class="badge-sub-pengajuan {{ ($pendingPerJenisMasterSb['servis'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-servis">{{ $pendingPerJenisMasterSb['servis'] ?? 0 }}</span>
-      					</button>
-      					<button type="button"
-      					        class="submenu-pengajuan-btn {{ ($pendingPerJenisMasterSb['lainnya_aset'] ?? 0) > 0 ? 'has-pending' : '' }}"
-      					        data-jenis="lainnya_aset"
-      					        onclick="pilihKategoriPengajuan('lainnya_aset')">
-      						<span class="submenu-dot"></span>
-      						<span>Pengajuan Lainnya</span>
-      						<span class="badge-sub-pengajuan {{ ($pendingPerJenisMasterSb['lainnya_aset'] ?? 0) > 0 ? '' : 'is-hidden' }}" id="badge-sub-pengajuan-lainnya_aset">{{ $pendingPerJenisMasterSb['lainnya_aset'] ?? 0 }}</span>
       					</button>
 
       					<div style="font-size: 10px; font-weight: 800; color: #059669; padding: 8px 12px 2px; letter-spacing: 0.5px; text-transform: uppercase; border-top: 1px dashed #e2e8f0; margin-top: 4px;">Pengajuan Data Stok</div>
@@ -1241,7 +1241,7 @@
 
         window.pilihKategoriPengajuan = function (jenis) {
             if (sedangPindahHalaman) return;
-            const targetJenis = jenis || 'perpindahan';
+            const targetJenis = jenis || 'lainnya_aset';
             const sedangDiHalamanPengajuan = window.location.pathname.toLowerCase().includes('/pengajuan');
             if (sedangDiHalamanPengajuan && typeof window.bukaTabPengajuan === 'function') {
                 window.bukaTabPengajuan(targetJenis, true);

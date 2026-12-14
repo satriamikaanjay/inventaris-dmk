@@ -29,44 +29,48 @@
         return \App\Http\Controllers\AdminPengajuanController::formatRowUntukWeb($r);
     })->values();
 
-    $daftarJenisAset = ['perpindahan', 'peleburan', 'servis', 'lainnya_aset'];
+    if (!isset($asetTidakTerpakaiList)) {
+        $asetTidakTerpakaiList = \App\Http\Controllers\AdminPengajuanController::ambilDaftarAsetTidakTerpakai();
+    }
+
+    $daftarJenisAset = ['lainnya_aset', 'perpindahan', 'peleburan', 'servis'];
     $daftarJenisStok = ['permintaan', 'lainnya_stok'];
     $daftarJenisValid = array_merge($daftarJenisAset, $daftarJenisStok);
-    $rawJenisQuery = (string) request()->query('jenis', request()->query('pengajuan', 'perpindahan'));
+    $rawJenisQuery = (string) request()->query('jenis', request()->query('pengajuan', 'lainnya_aset'));
     if (strtolower(trim($rawJenisQuery)) === 'semua') {
         $jenisAktif = 'semua';
     } else {
         $jenisAktif = \App\Http\Controllers\AdminPengajuanController::normalisasiJenisUntukWeb($rawJenisQuery);
         if (!in_array($jenisAktif, $daftarJenisValid, true)) {
-            $jenisAktif = 'perpindahan';
+            $jenisAktif = 'lainnya_aset';
         }
     }
 
     $labelNamaPengajuan = [
+        'lainnya_aset' => 'Pengajuan Aset',
         'perpindahan'  => 'Pengajuan Perpindahan',
         'peleburan'    => 'Pengajuan Peleburan',
         'servis'       => 'Pengajuan Servis',
-        'lainnya_aset' => 'Pengajuan Lainnya',
         'permintaan'   => 'Pengajuan Permintaan',
         'lainnya_stok' => 'Pengajuan Lainnya',
     ];
 
     $labelJudulSection = [
         'semua'        => 'Semua Pengajuan (Data Aset & Data Stok)',
+        'lainnya_aset' => 'Pengajuan Aset (Data Aset)',
         'perpindahan'  => 'Pengajuan Perpindahan (Data Aset)',
         'peleburan'    => 'Pengajuan Peleburan (Data Aset)',
         'servis'       => 'Pengajuan Servis (Data Aset)',
-        'lainnya_aset' => 'Pengajuan Lainnya (Data Aset)',
         'permintaan'   => 'Pengajuan Permintaan (Data Stok)',
         'lainnya_stok' => 'Pengajuan Lainnya (Data Stok)',
     ];
 
     $deskripsiPengajuan = [
         'semua'        => 'Daftar gabungan seluruh bentuk pengajuan Data Aset dan Data Stok dalam satu tampilan terpadu.',
+        'lainnya_aset' => 'Daftar Pengajuan Aset dari cabang. Master Admin / Admin memilih manual unit aset tidak terpakai untuk cabang, atau memutuskan masuk Pengadaan Barang Baru jika sisa 0.',
         'perpindahan'  => 'Daftar ajuan perpindahan ruangan/cabang Data Aset dari User. Master Admin dapat memverifikasi dan memantau secara real-time.',
         'peleburan'    => 'Daftar ajuan peleburan/penghapusan Data Aset rusak berat dari User. Master Admin dapat memverifikasi dan memantau secara real-time.',
         'servis'       => 'Daftar ajuan servis/perbaikan Data Aset bermasalah dari User. Master Admin dapat memverifikasi dan memantau secara real-time.',
-        'lainnya_aset' => 'Daftar pengajuan lainnya terkait Data Aset dari User. Master Admin dapat mengedit harga kapan saja, termasuk setelah di-ACC.',
         'permintaan'   => 'Daftar ajuan permintaan barang Data Stok dari User / Cabang. Saat di-ACC, jumlah stok otomatis disesuaikan.',
         'lainnya_stok' => 'Daftar pengajuan lainnya terkait persediaan Data Stok dari User. Master Admin dapat mengedit harga kapan saja, termasuk setelah di-ACC.',
     ];
@@ -905,7 +909,7 @@
         <header class="main-header">
             <div class="header-title">
                 <h1>Verifikasi &amp; Pemantauan Pengajuan (Master Admin)</h1>
-                <p>Kelola seluruh pengajuan <strong>Data Aset</strong> (Perpindahan, Peleburan, Servis, Pengajuan Lainnya) dan <strong>Data Stok</strong> (Permintaan, Pengajuan Lainnya). Master Admin memiliki akses penuh untuk mengedit harga pada Pengajuan Lainnya sebelum maupun sesudah di-ACC.</p>
+                <p>Kelola seluruh pengajuan <strong>Data Aset</strong> (Pengajuan Aset, Perpindahan, Peleburan, Servis) dan <strong>Data Stok</strong> (Permintaan, Pengajuan Lainnya). Master Admin memiliki akses penuh untuk mengedit harga sebelum maupun sesudah di-ACC.</p>
             </div>
             <div class="live-indicator-pill">
                 <span class="live-indicator-dot"></span>
@@ -945,7 +949,7 @@
             <div class="pengajuan-group-card grup-aset">
                 <div class="pengajuan-group-head">
                     <span class="pengajuan-group-title">Pengajuan Data Aset</span>
-                    <span class="pengajuan-group-sub">Perpindahan • Peleburan • Servis • Lainnya</span>
+                    <span class="pengajuan-group-sub">Pengajuan Aset • Perpindahan • Peleburan • Servis</span>
                 </div>
                 <div class="pengajuan-top-buttons">
                     @foreach($daftarJenisAset as $jTab)
@@ -1108,31 +1112,39 @@
 
     <input type="hidden" id="json-jenis-aktif-pengajuan" value="{{ json_encode($jenisAktif) }}">
     <input type="hidden" id="json-data-awal-pengajuan" value="{{ json_encode($semuaItemFormatted) }}">
+    <input type="hidden" id="json-aset-tidak-terpakai" value="{{ json_encode($asetTidakTerpakaiList) }}">
     <input type="hidden" id="json-url-poll-pengajuan" value="{{ json_encode(route('masteradmin.pengajuan.index')) }}">
 
     <script>
         const NAMA_KATEGORI_PENGAJUAN = {
             semua: 'Semua Pengajuan (Data Aset & Data Stok)',
+            lainnya_aset: 'Pengajuan Aset (Data Aset)',
             perpindahan: 'Pengajuan Perpindahan (Data Aset)',
             peleburan: 'Pengajuan Peleburan (Data Aset)',
             servis: 'Pengajuan Servis (Data Aset)',
-            lainnya_aset: 'Pengajuan Lainnya (Data Aset)',
             permintaan: 'Pengajuan Permintaan (Data Stok)',
             lainnya_stok: 'Pengajuan Lainnya (Data Stok)'
         };
 
-        const DAFTAR_JENIS_VALID_JS = ['perpindahan', 'peleburan', 'servis', 'lainnya_aset', 'permintaan', 'lainnya_stok'];
+        const DAFTAR_JENIS_VALID_JS = ['lainnya_aset', 'perpindahan', 'peleburan', 'servis', 'permintaan', 'lainnya_stok'];
 
         const CSRF_TOKEN_PENGAJUAN = (document.querySelector('meta[name="csrf-token"]') && document.querySelector('meta[name="csrf-token"]').getAttribute('content')) || '';
         const URL_POLL_PENGAJUAN = JSON.parse(document.getElementById('json-url-poll-pengajuan').value || '""');
 
-        window.jenisPengajuanAktif = JSON.parse(document.getElementById('json-jenis-aktif-pengajuan').value || '"perpindahan"');
+        window.jenisPengajuanAktif = JSON.parse(document.getElementById('json-jenis-aktif-pengajuan').value || '"lainnya_aset"');
 
         let daftarPengajuanGlobal = [];
         try {
             daftarPengajuanGlobal = JSON.parse(document.getElementById('json-data-awal-pengajuan').value || '[]') || [];
         } catch (e) {
             daftarPengajuanGlobal = [];
+        }
+
+        let daftarAsetTidakTerpakaiGlobal = [];
+        try {
+            daftarAsetTidakTerpakaiGlobal = JSON.parse(document.getElementById('json-aset-tidak-terpakai').value || '[]') || [];
+        } catch (e) {
+            daftarAsetTidakTerpakaiGlobal = [];
         }
 
         let idPengajuanSedangDibuka = null;
@@ -1162,6 +1174,21 @@
                 label = 'Ditolak';
             }
             return '\x3cspan class="status-badge ' + cls + '"\x3e' + escHtml(label) + '\x3c/span\x3e';
+        }
+
+        function cariAsetTidakTerpakaiCocok(namaAset) {
+            const target = String(namaAset || '').trim().toLowerCase();
+            const cocok = [];
+            const lainnya = [];
+            daftarAsetTidakTerpakaiGlobal.forEach(function (a) {
+                const nm = String(a.nama_aset || '').trim().toLowerCase();
+                if (target !== '' && target !== '-' && nm === target) {
+                    cocok.push(a);
+                } else {
+                    lainnya.push(a);
+                }
+            });
+            return { cocok: cocok, lainnya: lainnya };
         }
 
         function buatRingkasanPindahAtauLokasiHtml(item) {
@@ -1205,12 +1232,26 @@
             if (item.jenis === 'lainnya_aset') {
                 const ruangPakai = (item.ruangan_tujuan && item.ruangan_tujuan !== '-') ? item.ruangan_tujuan : rAsal;
                 const cabangPakai = (item.cabang_tujuan && item.cabang_tujuan !== '-') ? item.cabang_tujuan : cAsal;
+                const stAsetLow = String(item.status || '').toLowerCase();
                 const hargaBadgeAset = (item.nilai_estimasi && Number(item.nilai_estimasi) > 0 && item.nilai_estimasi_fmt)
                     ? '\x3cspan style="color: #1d4ed8; font-size: 12px; font-weight: 800;"\x3e • Harga: ' + escHtml(item.nilai_estimasi_fmt) + '\x3c/span\x3e'
                     : '';
+                let keputusanBadge = '';
+                if (item.keputusan_aset === 'pilih_aset') {
+                    keputusanBadge = '\x3cspan style="color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:800;margin-left:6px;"\x3e✓ Unit Diberikan' + (item.kode_aset && item.kode_aset !== '-' ? ': ' + escHtml(item.kode_aset) : '') + '\x3c/span\x3e';
+                } else if (item.keputusan_aset === 'pengadaan_baru') {
+                    keputusanBadge = '\x3cspan style="color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:800;margin-left:6px;"\x3e🛒 Pengadaan Barang Baru\x3c/span\x3e';
+                } else if (stAsetLow === 'menunggu') {
+                    const matchInfo = cariAsetTidakTerpakaiCocok(item.nama_aset);
+                    if (matchInfo.cocok.length > 0) {
+                        keputusanBadge = '\x3cspan style="color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin-left:6px;"\x3eSisa Tidak Terpakai: ' + matchInfo.cocok.length + ' unit\x3c/span\x3e';
+                    } else {
+                        keputusanBadge = '\x3cspan style="color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin-left:6px;"\x3eSisa 0 → Usulan Pengadaan Baru\x3c/span\x3e';
+                    }
+                }
                 return (
-                    '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(namaAset) + '\x3cspan style="color: var(--primary-color); font-size: 12px;"\x3e' + escHtml(kodeAset) + '\x3c/span\x3e' + hargaBadgeAset + '\x3c/div\x3e' +
-                    '\x3cdiv style="font-size: 12px; color: #475569; margin-top: 3px;"\x3eLokasi/Cabang: \x3cstrong\x3e' + escHtml(ruangPakai) + ' (' + escHtml(cabangPakai) + ')\x3c/strong\x3e • ' + escHtml(item.unit_jumlah || 1) + ' Unit\x3c/div\x3e'
+                    '\x3cdiv style="font-weight: 700; color: #0f172a;"\x3e' + escHtml(namaAset) + '\x3cspan style="color: var(--primary-color); font-size: 12px;"\x3e' + escHtml(kodeAset) + '\x3c/span\x3e' + keputusanBadge + hargaBadgeAset + '\x3c/div\x3e' +
+                    '\x3cdiv style="font-size: 12px; color: #475569; margin-top: 3px;"\x3eCabang Tujuan: \x3cstrong\x3e' + escHtml(cabangPakai) + '\x3c/strong\x3e' + (ruangPakai && ruangPakai !== 'Tanpa Ruangan' ? ' (' + escHtml(ruangPakai) + ')' : '') + ' • ' + escHtml(item.unit_jumlah || 1) + ' Unit\x3c/div\x3e'
                 );
             }
 
@@ -1231,7 +1272,7 @@
 
             let tombolCepatHtml = '';
             if (isMenunggu) {
-                if (item.jenis === 'permintaan') {
+                if (item.jenis === 'permintaan' || item.jenis === 'lainnya_aset') {
                     tombolCepatHtml =
                         '\x3cbutton type="button" class="btn-aksi-sm btn-terima-ajuan" data-id="' + escHtml(item.id) + '" onclick="bukaModalDetailPengajuan(this.dataset.id)"\x3e✓ Proses ACC\x3c/button\x3e' +
                         '\x3cbutton type="button" class="btn-aksi-sm btn-tolak-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Ditolak\', this)"\x3e✕ Tolak\x3c/button\x3e';
@@ -1616,12 +1657,107 @@
 
             let infoTambahanHtml = '';
             let boxHargaLainnyaAsetHtml = '';
+            let boxKeputusanAsetHtml = '';
             const satuanLabel = (item.satuan && item.satuan !== '-') ? item.satuan : 'Unit';
             if (item.jenis === 'lainnya_aset') {
                 infoTambahanHtml =
                     '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3ePrioritas / Target Selesai\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.prioritas || 'Normal') + (item.tanggal_selesai_fmt && item.tanggal_selesai_fmt !== '-' ? ' • ' + escHtml(item.tanggal_selesai_fmt) : '') + '\x3c/div\x3e\x3c/div\x3e' +
                     '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eJumlah Unit\x3c/div\x3e\x3cdiv class="detail-field-val"\x3e' + escHtml(item.unit_jumlah || 1) + ' Unit\x3c/div\x3e\x3c/div\x3e';
                 boxHargaLainnyaAsetHtml = buatBoxEditHargaHtml(item);
+
+                const stAsetModalLow = String(item.status || 'Menunggu').toLowerCase();
+                if (stAsetModalLow === 'menunggu') {
+                    const matchRes = cariAsetTidakTerpakaiCocok(item.nama_aset);
+                    const jumlahCocok = matchRes.cocok.length;
+                    const defaultMode = jumlahCocok > 0 ? 'pilih_aset' : 'pengadaan_baru';
+                    const ruangDefault = (item.ruangan_tujuan && item.ruangan_tujuan !== '-' && !String(item.ruangan_tujuan).toLowerCase().includes('gudang'))
+                        ? item.ruangan_tujuan
+                        : (cTujuan && cTujuan !== '-' ? ('Kantor Cabang ' + cTujuan) : '');
+
+                    let opsiSelectHtml = '\x3coption value=""\x3e— Pilih Unit Aset Tidak Terpakai —\x3c/option\x3e';
+                    if (matchRes.cocok.length > 0) {
+                        opsiSelectHtml += '\x3coptgroup label="Cocok dengan ' + escHtml(item.nama_aset || 'Aset') + ' (' + matchRes.cocok.length + ' unit)"\x3e';
+                        matchRes.cocok.forEach(function (a, idxA) {
+                            const selAttr = (idxA === 0 && defaultMode === 'pilih_aset') ? ' selected' : '';
+                            opsiSelectHtml += '\x3coption value="' + escHtml(a.aset_id) + '"' + selAttr + '\x3e' +
+                                escHtml(a.kode_aset) + ' — ' + escHtml(a.nama_aset) +
+                                (a.merk && a.merk !== '-' ? ' (' + escHtml(a.merk) + ')' : '') +
+                                ' [' + escHtml(a.cabang) + ' / ' + escHtml(a.ruangan) + ' • ' + escHtml(a.status_aset) + ']\x3c/option\x3e';
+                        });
+                        opsiSelectHtml += '\x3c/optgroup\x3e';
+                    }
+                    if (matchRes.lainnya.length > 0) {
+                        opsiSelectHtml += '\x3coptgroup label="Aset Tidak Terpakai Lainnya (' + matchRes.lainnya.length + ' unit)"\x3e';
+                        matchRes.lainnya.forEach(function (a) {
+                            opsiSelectHtml += '\x3coption value="' + escHtml(a.aset_id) + '"\x3e' +
+                                escHtml(a.kode_aset) + ' — ' + escHtml(a.nama_aset) +
+                                (a.merk && a.merk !== '-' ? ' (' + escHtml(a.merk) + ')' : '') +
+                                ' [' + escHtml(a.cabang) + ' / ' + escHtml(a.ruangan) + ' • ' + escHtml(a.status_aset) + ']\x3c/option\x3e';
+                        });
+                        opsiSelectHtml += '\x3c/optgroup\x3e';
+                    }
+
+                    const bannerStokAset = jumlahCocok > 0
+                        ? '\x3cdiv style="font-size:12px;color:#065f46;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-weight:600;"\x3e✓ Tersedia \x3cstrong\x3e' + jumlahCocok + ' unit\x3c/strong\x3e aset tidak terpakai untuk \x3cstrong\x3e' + escHtml(item.nama_aset || '-') + '\x3c/strong\x3e. Admin dapat memilih unit secara manual untuk diberikan ke Cabang \x3cstrong\x3e' + escHtml(cTujuan) + '\x3c/strong\x3e.\x3c/div\x3e'
+                        : '\x3cdiv style="font-size:12px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-weight:600;"\x3e⚠ Aset tidak terpakai untuk \x3cstrong\x3e' + escHtml(item.nama_aset || '-') + '\x3c/strong\x3e berjumlah \x3cstrong\x3e0\x3c/strong\x3e. Otomatis disarankan masuk \x3cstrong\x3ePengadaan Barang Baru\x3c/strong\x3e (sesuai keputusan Admin).\x3c/div\x3e';
+
+                    boxKeputusanAsetHtml =
+                        '\x3cdiv class="detail-field-box" style="border-left: 4px solid #1a4f91; background: #f8fafc;"\x3e' +
+                            '\x3cdiv class="detail-field-label" style="color:#1a4f91;font-size:12px;margin-bottom:8px;"\x3eKeputusan Admin — Pengajuan Aset Cabang\x3c/div\x3e' +
+                            bannerStokAset +
+                            '\x3cdiv style="display:flex;flex-direction:column;gap:8px;"\x3e' +
+                                '\x3clabel style="display:flex;align-items:flex-start;gap:8px;padding:9px 11px;border:1.5px solid ' + (defaultMode === 'pilih_aset' ? '#1a4f91' : '#cbd5e1') + ';border-radius:8px;background:#fff;cursor:pointer;" id="lbl-keputusan-pilih-aset"\x3e' +
+                                    '\x3cinput type="radio" name="keputusan_aset_modal" value="pilih_aset" data-id="' + escHtml(item.id) + '" ' + (defaultMode === 'pilih_aset' ? 'checked' : '') + ' onchange="ubahKeputusanAsetModal(\'pilih_aset\')" style="margin-top:3px;"\x3e' +
+                                    '\x3cdiv style="flex:1;"\x3e' +
+                                        '\x3cdiv style="font-size:13px;font-weight:700;color:#0f172a;"\x3eBerikan Aset Tidak Terpakai (Pilih Manual)\x3c/div\x3e' +
+                                        '\x3cdiv style="font-size:11.5px;color:#64748b;"\x3eUnit aset yang dipilih otomatis dipindahkan ke Cabang ' + escHtml(cTujuan) + ' &amp; statusnya menjadi terpakai.\x3c/div\x3e' +
+                                    '\x3c/div\x3e' +
+                                '\x3c/label\x3e' +
+                                '\x3cdiv id="panel-pilih-aset-modal" style="' + (defaultMode === 'pilih_aset' ? '' : 'display:none;') + 'padding:10px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;"\x3e' +
+                                    '\x3cdiv style="font-size:11.5px;font-weight:700;color:#1e3a8a;margin-bottom:5px;"\x3ePilih Unit Aset yang Akan Diberikan ke Cabang ' + escHtml(cTujuan) + ':\x3c/div\x3e' +
+                                    '\x3cselect id="select-aset-tidak-terpakai-modal" data-id="' + escHtml(item.id) + '" style="width:100%;padding:8px 10px;border:1.5px solid #93c5fd;border-radius:7px;font-size:12.5px;background:#fff;font-family:inherit;"\x3e' + opsiSelectHtml + '\x3c/select\x3e' +
+                                    '\x3cdiv style="margin-top:8px;"\x3e' +
+                                        '\x3cdiv style="font-size:11.5px;font-weight:700;color:#1e3a8a;margin-bottom:4px;"\x3eRuangan Penempatan di Cabang ' + escHtml(cTujuan) + ' (Opsional):\x3c/div\x3e' +
+                                        '\x3cinput type="text" id="input-ruangan-aset-modal" data-id="' + escHtml(item.id) + '" value="' + escHtml(ruangDefault) + '" placeholder="Mis: Ruang Operasional ' + escHtml(cTujuan) + '" style="width:100%;padding:7px 10px;border:1px solid #cbd5e1;border-radius:7px;font-size:12.5px;font-family:inherit;"\x3e' +
+                                    '\x3c/div\x3e' +
+                                '\x3c/div\x3e' +
+                                '\x3clabel style="display:flex;align-items:flex-start;gap:8px;padding:9px 11px;border:1.5px solid ' + (defaultMode === 'pengadaan_baru' ? '#d97706' : '#cbd5e1') + ';border-radius:8px;background:#fff;cursor:pointer;" id="lbl-keputusan-pengadaan-baru"\x3e' +
+                                    '\x3cinput type="radio" name="keputusan_aset_modal" value="pengadaan_baru" data-id="' + escHtml(item.id) + '" ' + (defaultMode === 'pengadaan_baru' ? 'checked' : '') + ' onchange="ubahKeputusanAsetModal(\'pengadaan_baru\')" style="margin-top:3px;"\x3e' +
+                                    '\x3cdiv style="flex:1;"\x3e' +
+                                        '\x3cdiv style="font-size:13px;font-weight:700;color:#92400e;"\x3ePengadaan Barang Baru\x3c/div\x3e' +
+                                        '\x3cdiv style="font-size:11.5px;color:#64748b;"\x3eMasuk keputusan Pengadaan Barang Baru untuk Cabang ' + escHtml(cTujuan) + ' (gunakan kolom Estimasi Harga di bawah bila perlu).\x3c/div\x3e' +
+                                    '\x3c/div\x3e' +
+                                '\x3c/label\x3e' +
+                                '\x3cdiv id="panel-pengadaan-baru-modal" style="' + (defaultMode === 'pengadaan_baru' ? '' : 'display:none;') + 'padding:10px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;"\x3e' +
+                                    '\x3cdiv style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"\x3e' +
+                                        '\x3cdiv\x3e' +
+                                            '\x3cdiv style="font-size:11.5px;font-weight:700;color:#92400e;margin-bottom:4px;"\x3eVendor / Supplier (Opsional)\x3c/div\x3e' +
+                                            '\x3cinput type="text" id="input-vendor-pengadaan-modal" data-id="' + escHtml(item.id) + '" placeholder="Nama vendor pengadaan..." style="width:100%;padding:7px 10px;border:1px solid #fcd34d;border-radius:7px;font-size:12.5px;font-family:inherit;background:#fff;"\x3e' +
+                                        '\x3c/div\x3e' +
+                                        '\x3cdiv\x3e' +
+                                            '\x3cdiv style="font-size:11.5px;font-weight:700;color:#92400e;margin-bottom:4px;"\x3eRuangan Tujuan (Opsional)\x3c/div\x3e' +
+                                            '\x3cinput type="text" id="input-ruangan-pengadaan-modal" data-id="' + escHtml(item.id) + '" value="' + escHtml(ruangDefault) + '" placeholder="Ruangan cabang tujuan..." style="width:100%;padding:7px 10px;border:1px solid #fcd34d;border-radius:7px;font-size:12.5px;font-family:inherit;background:#fff;"\x3e' +
+                                        '\x3c/div\x3e' +
+                                    '\x3c/div\x3e' +
+                                    '\x3clabel style="display:flex;align-items:center;gap:7px;margin-top:8px;font-size:12px;font-weight:600;color:#78350f;cursor:pointer;"\x3e' +
+                                        '\x3cinput type="checkbox" id="chk-buat-aset-baru-modal" data-id="' + escHtml(item.id) + '"\x3e' +
+                                        '\x3cspan\x3eSekaligus tambahkan unit barang baru ke Data Aset Cabang ' + escHtml(cTujuan) + '\x3c/span\x3e' +
+                                    '\x3c/label\x3e' +
+                                '\x3c/div\x3e' +
+                            '\x3c/div\x3e' +
+                        '\x3c/div\x3e';
+                } else if (item.keputusan_aset === 'pilih_aset' || item.keputusan_aset === 'pengadaan_baru') {
+                    const isPengadaan = item.keputusan_aset === 'pengadaan_baru';
+                    boxKeputusanAsetHtml =
+                        '\x3cdiv class="detail-field-box" style="border-left: 4px solid ' + (isPengadaan ? '#d97706' : '#059669') + '; background: ' + (isPengadaan ? '#fffbeb' : '#ecfdf5') + ';"\x3e' +
+                            '\x3cdiv class="detail-field-label" style="color:' + (isPengadaan ? '#92400e' : '#065f46') + ';"\x3eKeputusan Admin\x3c/div\x3e' +
+                            '\x3cdiv class="detail-field-val" style="color:' + (isPengadaan ? '#b45309' : '#047857') + ';"\x3e' +
+                                (isPengadaan
+                                    ? '🛒 Masuk Pengadaan Barang Baru untuk Cabang ' + escHtml(cTujuan)
+                                    : '✓ Diberikan Unit Aset Tidak Terpakai (' + escHtml(item.kode_aset || '-') + ') ke Cabang ' + escHtml(cTujuan)) +
+                            '\x3c/div\x3e' +
+                        '\x3c/div\x3e';
+                }
             } else if (item.jenis === 'lainnya_stok') {
                 infoTambahanHtml =
                     buatBoxEditHargaHtml(item) +
@@ -1711,6 +1847,7 @@
                     '\x3cdiv class="detail-field-box" style="border-left: 3px solid #10b981;"\x3e\x3cdiv class="detail-field-label"\x3eKe (Ruangan & Cabang Tujuan)\x3c/div\x3e\x3cdiv class="detail-field-val" style="color:#047857;"\x3e' + escHtml(rTujuan) + ' — Cabang ' + escHtml(cTujuan) + '\x3c/div\x3e\x3c/div\x3e' +
                 '\x3c/div\x3e' +
                 (infoTambahanHtml ? '\x3cdiv class="detail-grid-2"\x3e' + infoTambahanHtml + '\x3c/div\x3e' : '') +
+                boxKeputusanAsetHtml +
                 boxHargaLainnyaAsetHtml +
                 '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eDeskripsi / Alasan Pengajuan User\x3c/div\x3e\x3cdiv class="detail-field-val" style="font-weight:500;line-height:1.5;"\x3e' + escHtml(item.keterangan || '-') + '\x3c/div\x3e\x3c/div\x3e' +
                 '\x3cdiv class="detail-field-box"\x3e\x3cdiv class="detail-field-label"\x3eLampiran Bukti / File\x3c/div\x3e\x3cdiv class="detail-field-val" style="margin-top:4px;"\x3e' + lampiranHtml + '\x3c/div\x3e\x3c/div\x3e' +
@@ -1743,6 +1880,17 @@
             modal.classList.add('show');
         };
 
+        window.ubahKeputusanAsetModal = function (mode) {
+            const pPilih = document.getElementById('panel-pilih-aset-modal');
+            const pPengadaan = document.getElementById('panel-pengadaan-baru-modal');
+            const lblPilih = document.getElementById('lbl-keputusan-pilih-aset');
+            const lblPengadaan = document.getElementById('lbl-keputusan-pengadaan-baru');
+            if (pPilih) pPilih.style.display = mode === 'pilih_aset' ? 'block' : 'none';
+            if (pPengadaan) pPengadaan.style.display = mode === 'pengadaan_baru' ? 'block' : 'none';
+            if (lblPilih) lblPilih.style.borderColor = mode === 'pilih_aset' ? '#1a4f91' : '#cbd5e1';
+            if (lblPengadaan) lblPengadaan.style.borderColor = mode === 'pengadaan_baru' ? '#d97706' : '#cbd5e1';
+        };
+
         window.tutupModalDetailPengajuan = function () {
             const modal = document.getElementById('modalDetailPengajuan');
             if (modal) modal.classList.remove('show');
@@ -1762,6 +1910,38 @@
             };
             if (hargaInput && String(hargaInput.dataset.id || '') === String(idAjuan)) {
                 payloadVerifikasi.nilai_estimasi = parseAngkaHargaInput(hargaInput.value);
+            }
+            if (item.jenis === 'lainnya_aset' && statusTarget === 'Disetujui' && String(item.status || '').toLowerCase() === 'menunggu') {
+                const radioKeputusan = document.querySelector('input[name="keputusan_aset_modal"]:checked');
+                if (radioKeputusan && String(radioKeputusan.dataset.id || '') === String(idAjuan)) {
+                    const modeKeputusan = radioKeputusan.value;
+                    payloadVerifikasi.keputusan_aset = modeKeputusan;
+                    if (modeKeputusan === 'pilih_aset') {
+                        const selAset = document.getElementById('select-aset-tidak-terpakai-modal');
+                        const asetDipilihVal = selAset ? parseInt(selAset.value, 10) : 0;
+                        if (!asetDipilihVal || isNaN(asetDipilihVal)) {
+                            alert('Silakan pilih unit Aset Tidak Terpakai yang akan diberikan ke cabang, atau pilih opsi Pengadaan Barang Baru.');
+                            if (selAset) selAset.focus();
+                            return;
+                        }
+                        payloadVerifikasi.aset_terpilih_id = asetDipilihVal;
+                        const ruangAsetIn = document.getElementById('input-ruangan-aset-modal');
+                        if (ruangAsetIn && ruangAsetIn.value.trim() !== '') {
+                            payloadVerifikasi.ruangan_tujuan = ruangAsetIn.value.trim();
+                        }
+                    } else if (modeKeputusan === 'pengadaan_baru') {
+                        const vendorIn = document.getElementById('input-vendor-pengadaan-modal');
+                        const ruangPengIn = document.getElementById('input-ruangan-pengadaan-modal');
+                        const chkBuat = document.getElementById('chk-buat-aset-baru-modal');
+                        if (vendorIn && vendorIn.value.trim() !== '') {
+                            payloadVerifikasi.vendor_pengadaan = vendorIn.value.trim();
+                        }
+                        if (ruangPengIn && ruangPengIn.value.trim() !== '') {
+                            payloadVerifikasi.ruangan_tujuan = ruangPengIn.value.trim();
+                        }
+                        payloadVerifikasi.buat_aset_baru = !!(chkBuat && chkBuat.checked);
+                    }
+                }
             }
             if (item.jenis === 'permintaan' && statusTarget === 'Disetujui') {
                 const jmlAccInput = document.getElementById('input-jumlah-disetujui-modal');
@@ -1812,6 +1992,9 @@
 
                 const data = await res.json();
                 if (data && data.success) {
+                    if (Array.isArray(data.aset_tidak_terpakai)) {
+                        daftarAsetTidakTerpakaiGlobal = data.aset_tidak_terpakai;
+                    }
                     if (data.item) {
                         const idx = daftarPengajuanGlobal.findIndex(function (x) { return String(x.id) === String(idAjuan); });
                         if (idx !== -1) {
@@ -1922,6 +2105,9 @@
                 if (res.ok) {
                     const data = await res.json();
                     if (data && data.success && Array.isArray(data.items)) {
+                        if (Array.isArray(data.aset_tidak_terpakai)) {
+                            daftarAsetTidakTerpakaiGlobal = data.aset_tidak_terpakai;
+                        }
                         const setIdLama = new Set(daftarPengajuanGlobal.map(function (x) { return String(x.id); }));
                         const itemBaruMasuk = data.items.filter(function (x) { return !setIdLama.has(String(x.id)); });
                         const itemModalSebelum = idPengajuanSedangDibuka !== null
@@ -1962,13 +2148,13 @@
         }
 
         window.bukaTabPengajuan = function (jenis, updateUrl = true) {
-            if (jenis === 'peminjaman' || jenis === 'lainnya') {
+            if (jenis === 'peminjaman' || jenis === 'lainnya' || jenis === 'pengajuan_aset' || jenis === 'aset') {
                 jenis = 'lainnya_aset';
             } else if (jenis === 'stok_lainnya') {
                 jenis = 'lainnya_stok';
             }
             if (jenis !== 'semua' && DAFTAR_JENIS_VALID_JS.indexOf(jenis) === -1) {
-                jenis = 'perpindahan';
+                jenis = 'lainnya_aset';
             }
 
             window.jenisPengajuanAktif = jenis;

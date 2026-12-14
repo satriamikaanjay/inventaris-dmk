@@ -52,6 +52,13 @@
             'caps'      => ['view'],
             'labels'    => ['view' => 'Buka Menu'],
         ],
+        'pengajuan_lainnya_aset' => [
+            'nama'      => '↳ [Data Aset] Pengajuan Aset',
+            'grup'      => 'MENU PENGAJUAN ASET',
+            'deskripsi' => 'Buka atau tutup akses verifikasi (Terima / Tolak) Pengajuan Aset (pemilihan aset tidak terpakai / pengadaan baru)',
+            'caps'      => ['view'],
+            'labels'    => ['view' => 'Buka Pengajuan'],
+        ],
         'pengajuan_perpindahan' => [
             'nama'      => '↳ [Data Aset] Pengajuan Perpindahan',
             'grup'      => 'MENU PENGAJUAN ASET',
@@ -70,13 +77,6 @@
             'nama'      => '↳ [Data Aset] Pengajuan Servis',
             'grup'      => 'MENU PENGAJUAN ASET',
             'deskripsi' => 'Buka atau tutup akses verifikasi (Terima / Tolak) Pengajuan Servis Data Aset',
-            'caps'      => ['view'],
-            'labels'    => ['view' => 'Buka Pengajuan'],
-        ],
-        'pengajuan_lainnya_aset' => [
-            'nama'      => '↳ [Data Aset] Pengajuan Lainnya',
-            'grup'      => 'MENU PENGAJUAN ASET',
-            'deskripsi' => 'Buka atau tutup akses verifikasi (Terima / Tolak) Pengajuan Lainnya untuk Data Aset',
             'caps'      => ['view'],
             'labels'    => ['view' => 'Buka Pengajuan'],
         ],
