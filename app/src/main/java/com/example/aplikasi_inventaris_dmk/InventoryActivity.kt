@@ -57,6 +57,10 @@ class InventoryActivity : AppCompatActivity() {
     private var onlyUnusedFilter: Boolean = false
     private var isUnusedSectionExpanded: Boolean = false
 
+    // Cabang milik akun yang sedang login (membatasi grid aset di bawah Aset Tidak Terpakai)
+    private var userCabangId: Int? = null
+    private var userCabangName: String? = null
+
     // Master data dari database sebagai default
     private val defaultKategoris = listOf(
         CategoryItem(0, "Alat Kantor", "H"),
@@ -92,10 +96,14 @@ class InventoryActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_inventory)
 
-        val userName  = intent.getStringExtra("USER_NAME")  ?: "User"
-        val userEmail = intent.getStringExtra("USER_EMAIL") ?: ""
-        val userRole  = intent.getStringExtra("USER_ROLE")  ?: "Staff"
-        val userId    = intent.getIntExtra("USER_ID", 0)
+        val savedSession = PengajuanLocalStore.getActiveSession(this)
+        val userName  = intent.getStringExtra("USER_NAME")?.takeIf { it.isNotBlank() } ?: savedSession?.userName ?: "User"
+        val userEmail = intent.getStringExtra("USER_EMAIL")?.takeIf { it.isNotBlank() } ?: savedSession?.userEmail ?: ""
+        val userRole  = intent.getStringExtra("USER_ROLE")?.takeIf { it.isNotBlank() } ?: savedSession?.userRole ?: "Staff"
+        val userId    = intent.getIntExtra("USER_ID", 0).takeIf { it > 0 } ?: savedSession?.userId ?: 0
+        userCabangId = intent.getIntExtra("USER_CABANG_ID", 0).takeIf { it > 0 } ?: savedSession?.cabangId
+        userCabangName = intent.getStringExtra("USER_CABANG_NAME")?.trim()?.takeIf { it.isNotBlank() }
+            ?: savedSession?.cabangName
 
         rvInventory        = findViewById(R.id.rvInventory)
         progressBarLoading = findViewById(R.id.progressBarLoading)
@@ -109,15 +117,7 @@ class InventoryActivity : AppCompatActivity() {
         adapter = InventoryAdapter(
             items = emptyList(),
             onItemClick = { item -> openDetailFromAsset(item) },
-            onUnusedAssetClick = { assetName ->
-                selectedNamaAset = if (selectedNamaAset != null && selectedNamaAset.equals(assetName, ignoreCase = true)) {
-                    null
-                } else {
-                    assetName
-                }
-                applyFilterAndSearch()
-                updateFilterLabel()
-            },
+            onUnusedAssetClick = { summary -> openPengajuanAsetFromUnused(summary) },
             onToggleOnlyUnusedClick = {
                 onlyUnusedFilter = !onlyUnusedFilter
                 applyFilterAndSearch()
@@ -143,6 +143,8 @@ class InventoryActivity : AppCompatActivity() {
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra("USER_NAME", userName); putExtra("USER_EMAIL", userEmail)
                 putExtra("USER_ROLE", userRole); putExtra("USER_ID", userId)
+                putExtra("USER_CABANG_ID", userCabangId ?: 0)
+                putExtra("USER_CABANG_NAME", userCabangName ?: "")
             })
             finish()
         }
@@ -153,6 +155,8 @@ class InventoryActivity : AppCompatActivity() {
             startActivity(Intent(this, ScanActivity::class.java).apply {
                 putExtra("USER_NAME", userName); putExtra("USER_EMAIL", userEmail)
                 putExtra("USER_ROLE", userRole); putExtra("USER_ID", userId)
+                putExtra("USER_CABANG_ID", userCabangId ?: 0)
+                putExtra("USER_CABANG_NAME", userCabangName ?: "")
             })
         }
         val openDataStok = {
@@ -160,6 +164,8 @@ class InventoryActivity : AppCompatActivity() {
                 flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                 putExtra("USER_NAME", userName); putExtra("USER_EMAIL", userEmail)
                 putExtra("USER_ROLE", userRole); putExtra("USER_ID", userId)
+                putExtra("USER_CABANG_ID", userCabangId ?: 0)
+                putExtra("USER_CABANG_NAME", userCabangName ?: "")
             })
             finish()
         }
@@ -169,6 +175,8 @@ class InventoryActivity : AppCompatActivity() {
                 flags = Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                 putExtra("USER_NAME", userName); putExtra("USER_EMAIL", userEmail)
                 putExtra("USER_ROLE", userRole); putExtra("USER_ID", userId)
+                putExtra("USER_CABANG_ID", userCabangId ?: 0)
+                putExtra("USER_CABANG_NAME", userCabangName ?: "")
             })
             finish()
         }
@@ -314,6 +322,47 @@ class InventoryActivity : AppCompatActivity() {
         })
     }
 
+    private fun hasAssignedUserBranch(): Boolean {
+        return (userCabangId != null && userCabangId!! > 0) || !userCabangName.isNullOrBlank()
+    }
+
+    private fun matchesUserBranch(item: AssetItem): Boolean {
+        if (!hasAssignedUserBranch()) return true
+        val idMatch = userCabangId != null && userCabangId!! > 0 && item.cabangId == userCabangId
+        val nameMatch = !userCabangName.isNullOrBlank() &&
+            item.cabang?.trim().equals(userCabangName!!.trim(), ignoreCase = true)
+        return idMatch || nameMatch
+    }
+
+    private fun openPengajuanAsetFromUnused(summary: UnusedAssetSummary) {
+        val savedSession = PengajuanLocalStore.getActiveSession(this)
+        val userName  = intent.getStringExtra("USER_NAME")?.takeIf { it.isNotBlank() } ?: savedSession?.userName ?: "Pengguna"
+        val userEmail = intent.getStringExtra("USER_EMAIL")?.takeIf { it.isNotBlank() } ?: savedSession?.userEmail ?: ""
+        val userRole  = intent.getStringExtra("USER_ROLE")?.takeIf { it.isNotBlank() } ?: savedSession?.userRole ?: ""
+        val userId    = intent.getIntExtra("USER_ID", 0).takeIf { it > 0 } ?: savedSession?.userId ?: 0
+
+        val formIntent = Intent(this, FormPengajuanActivity::class.java).apply {
+            putExtra("JENIS_PENGAJUAN", "Pengajuan Aset")
+            putExtra("FROM_UNUSED_ASET", true)
+            putExtra("UNUSED_COUNT", summary.unusedCount)
+            putExtra("ITEM_NAME", summary.namaAset)
+            putExtra("ITEM_CODE", "REQ-ASET")
+            putExtra("ITEM_ASET_ID", 0)
+            putExtra("ITEM_CATEGORY", summary.kategori ?: selectedKategoriName ?: "Umum")
+            putExtra("ITEM_CABANG", userCabangName ?: "-")
+            putExtra("ITEM_CABANG_ID", userCabangId ?: 0)
+            putExtra("ITEM_RUANGAN", "-")
+            putExtra("ITEM_LOCATION", userCabangName ?: "-")
+            putExtra("USER_ID", userId)
+            putExtra("USER_NAME", userName)
+            putExtra("USER_EMAIL", userEmail)
+            putExtra("USER_ROLE", userRole)
+            putExtra("USER_CABANG_ID", userCabangId ?: 0)
+            putExtra("USER_CABANG_NAME", userCabangName ?: "")
+        }
+        startActivity(formIntent)
+    }
+
     private fun isAsetTidakTerpakai(item: AssetItem): Boolean {
         val tipe = (item.statusBerjalan ?: "").trim().uppercase(java.util.Locale.ROOT)
         return tipe.contains("TIDAK TERPAKAI") || tipe.contains("TIDAK DIPAKAI")
@@ -359,10 +408,12 @@ class InventoryActivity : AppCompatActivity() {
             .map { groupItems ->
                 val displayName = groupItems.first().namaAset!!.trim()
                 val unusedCnt = groupItems.count { isAsetTidakTerpakai(it) }
+                val katName = groupItems.firstOrNull { !it.kategori.isNullOrBlank() && it.kategori != "-" }?.kategori
                 UnusedAssetSummary(
                     namaAset = displayName,
                     unusedCount = unusedCnt,
-                    totalCount = groupItems.size
+                    totalCount = groupItems.size,
+                    kategori = katName
                 )
             }
 
@@ -396,6 +447,8 @@ class InventoryActivity : AppCompatActivity() {
         val rbNamaAsetSemua = dialogView.findViewById<RadioButton>(R.id.rbNamaAsetSemua)
         val rgCabang = dialogView.findViewById<RadioGroup>(R.id.rgCabang)
         val rbCabangSemua = dialogView.findViewById<RadioButton>(R.id.rbCabangSemua)
+        val layoutFilterCabangSection = dialogView.findViewById<LinearLayout>(R.id.layoutFilterCabangSection)
+        val tvLockedCabangInfo = dialogView.findViewById<TextView>(R.id.tvLockedCabangInfo)
 
         // State sementara di dalam dialog
         var tempKatId: Int? = selectedKategoriId
@@ -404,6 +457,16 @@ class InventoryActivity : AppCompatActivity() {
         var tempCabId: Int? = selectedCabangId
         var tempCabName: String? = selectedCabangName
         var tempSearchNamaAset = ""
+
+        val lockedToUserBranch = hasAssignedUserBranch()
+        if (lockedToUserBranch) {
+            layoutFilterCabangSection.visibility = View.GONE
+            tvLockedCabangInfo.visibility = View.VISIBLE
+            tvLockedCabangInfo.text = "Daftar aset di bawah otomatis difilter khusus Cabang: ${userCabangName ?: "Cabang Anda"}."
+        } else {
+            layoutFilterCabangSection.visibility = View.VISIBLE
+            tvLockedCabangInfo.visibility = View.GONE
+        }
 
         rbPemakaianTidakTerpakai.isChecked = onlyUnusedFilter
         rbPemakaianSemua.isChecked = !onlyUnusedFilter
@@ -436,28 +499,30 @@ class InventoryActivity : AppCompatActivity() {
             rgKategori.addView(rb)
         }
 
-        // Daftar cabang unik tanpa duplikasi
-        val uniqueCabangs = cabangs
-            .filter { !it.namaCabang.isNullOrBlank() && it.namaCabang != "-" }
-            .distinctBy { it.namaCabang?.trim()?.lowercase() }
-            .sortedBy { it.namaCabang }
+        // Daftar cabang unik tanpa duplikasi (hanya dipakai jika akun tidak terikat 1 cabang khusus)
+        if (!lockedToUserBranch) {
+            val uniqueCabangs = cabangs
+                .filter { !it.namaCabang.isNullOrBlank() && it.namaCabang != "-" }
+                .distinctBy { it.namaCabang?.trim()?.lowercase() }
+                .sortedBy { it.namaCabang }
 
-        uniqueCabangs.forEach { cab ->
-            val isCheckedThis = (tempCabName != null && cab.namaCabang.equals(tempCabName, ignoreCase = true)) ||
-                (tempCabId != null && tempCabId != 0 && cab.id == tempCabId)
+            uniqueCabangs.forEach { cab ->
+                val isCheckedThis = (tempCabName != null && cab.namaCabang.equals(tempCabName, ignoreCase = true)) ||
+                    (tempCabId != null && tempCabId != 0 && cab.id == tempCabId)
 
-            val rb = RadioButton(this).apply {
-                id = View.generateViewId()
-                text = cab.namaCabang ?: "-"
-                textSize = 13f
-                setTextColor(Color.parseColor("#333333"))
-                tag = Pair(cab.id, cab.namaCabang)
-                isChecked = isCheckedThis
+                val rb = RadioButton(this).apply {
+                    id = View.generateViewId()
+                    text = cab.namaCabang ?: "-"
+                    textSize = 13f
+                    setTextColor(Color.parseColor("#333333"))
+                    tag = Pair(cab.id, cab.namaCabang)
+                    isChecked = isCheckedThis
+                }
+                rgCabang.addView(rb)
             }
-            rgCabang.addView(rb)
         }
 
-        // Fungsi untuk mengisi ulang daftar Nama Aset sesuai kategori & cabang terpilih + jumlah tidak terpakai +(N)
+        // Fungsi untuk mengisi ulang daftar Nama Aset sesuai kategori terpilih + jumlah tidak terpakai +(N)
         val rebuildNamaAsetOptions = {
             // Hapus semua child kecuali rbNamaAsetSemua (index 0)
             while (rgNamaAset.childCount > 1) {
@@ -467,8 +532,8 @@ class InventoryActivity : AppCompatActivity() {
             val summaries = buildUnusedSummaries(
                 kategoriId = tempKatId,
                 kategoriName = tempKatName,
-                cabangId = tempCabId,
-                cabangName = tempCabName,
+                cabangId = if (lockedToUserBranch) null else tempCabId,
+                cabangName = if (lockedToUserBranch) null else tempCabName,
                 searchQuery = tempSearchNamaAset
             )
 
@@ -624,15 +689,21 @@ class InventoryActivity : AppCompatActivity() {
             }
         }
 
-        selectedCabangName?.let { cabName ->
-            val cleanSelected = cabName.trim().lowercase()
-            filtered = filtered.filter { item ->
-                val itemCab = item.cabang?.trim()?.lowercase() ?: ""
-                itemCab == cleanSelected || (selectedCabangId != null && selectedCabangId != 0 && item.cabangId == selectedCabangId)
-            }
-        } ?: run {
-            selectedCabangId?.let { cabId ->
-                filtered = filtered.filter { it.cabangId == cabId }
+        // Grid bawah: jika user login memiliki cabang, tampilkan HANYA aset milik cabangnya sendiri
+        val lockedToUserBranch = hasAssignedUserBranch()
+        if (lockedToUserBranch) {
+            filtered = filtered.filter { matchesUserBranch(it) }
+        } else {
+            selectedCabangName?.let { cabName ->
+                val cleanSelected = cabName.trim().lowercase()
+                filtered = filtered.filter { item ->
+                    val itemCab = item.cabang?.trim()?.lowercase() ?: ""
+                    itemCab == cleanSelected || (selectedCabangId != null && selectedCabangId != 0 && item.cabangId == selectedCabangId)
+                }
+            } ?: run {
+                selectedCabangId?.let { cabId ->
+                    filtered = filtered.filter { it.cabangId == cabId }
+                }
             }
         }
 
@@ -659,19 +730,23 @@ class InventoryActivity : AppCompatActivity() {
             }
         }
 
-        // Bangun ringkasan semua nama aset pada kategori/cabang terpilih beserta sisa tidak terpakainya
+        // Kartu atas "Aset Tidak Terpakai": selalu dihitung secara global agar cabang bisa mengajukan aset yang tersedia
         val unusedSummaries = buildUnusedSummaries(
             kategoriId = selectedKategoriId,
             kategoriName = selectedKategoriName,
-            cabangId = selectedCabangId,
-            cabangName = selectedCabangName,
+            cabangId = if (lockedToUserBranch) null else selectedCabangId,
+            cabangName = if (lockedToUserBranch) null else selectedCabangName,
             searchQuery = currentSearch
         )
         val totalUnusedInScope = unusedSummaries.sumOf { it.unusedCount }
 
         val scopeParts = mutableListOf<String>()
         scopeParts.add(selectedKategoriName ?: "Semua Kategori")
-        selectedCabangName?.let { scopeParts.add(it) }
+        if (lockedToUserBranch) {
+            scopeParts.add("Global")
+        } else {
+            selectedCabangName?.let { scopeParts.add(it) }
+        }
         val scopeLabel = scopeParts.joinToString(" • ")
 
         // Jika memilih nama aset dari daftar Aset Tidak Terpakai, tampilkan aset tidak terpakai dulu di urutan atas
@@ -700,7 +775,8 @@ class InventoryActivity : AppCompatActivity() {
             activeNamaAset = selectedNamaAset,
             onlyUnused = onlyUnusedFilter,
             expanded = isUnusedSectionExpanded,
-            hasHeader = hasAnyData
+            hasHeader = hasAnyData,
+            userCabangName = if (lockedToUserBranch) userCabangName else null
         )
     }
 

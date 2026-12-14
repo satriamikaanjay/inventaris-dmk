@@ -80,7 +80,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Ketuk nama aset untuk memfilter daftar di bawah • Angka di kanan = sisa tidak terpakai"
+                android:text="Ketuk nama aset untuk langsung membuat Pengajuan Aset • Angka kanan = sisa tidak terpakai"
                 android:textColor="#94A3B8"
                 android:textSize="10sp" />
 

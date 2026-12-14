@@ -42,6 +42,8 @@ class HomeActivity : AppCompatActivity() {
     private var userName: String = "Pengguna"
     private var userEmail: String = ""
     private var userRole: String = ""
+    private var userCabangId: Int = 0
+    private var userCabangName: String = ""
     private var latestPengajuanList: List<PengajuanItem> = emptyList()
 
     private val requestNotificationPermissionLauncher = registerForActivityResult(
@@ -67,7 +69,15 @@ class HomeActivity : AppCompatActivity() {
 
         readUserIntent(intent)
         bindUserHeader()
-        PengajuanLocalStore.saveActiveSession(this, userId, userName, userEmail, userRole)
+        PengajuanLocalStore.saveActiveSession(
+            context = this,
+            userId = userId,
+            userName = userName,
+            userEmail = userEmail,
+            userRole = userRole,
+            cabangId = userCabangId.takeIf { it > 0 },
+            cabangName = userCabangName.takeIf { it.isNotBlank() }
+        )
         StatusPollScheduler.scheduleAppUpdateCheck(this)
         requestNotificationPermissionAndStartMonitor()
 
@@ -99,6 +109,8 @@ class HomeActivity : AppCompatActivity() {
                 putExtra("USER_EMAIL", userEmail)
                 putExtra("USER_ROLE", userRole)
                 putExtra("USER_ID", userId)
+                putExtra("USER_CABANG_ID", userCabangId)
+                putExtra("USER_CABANG_NAME", userCabangName)
             }
             startActivity(nextIntent)
         }
@@ -117,6 +129,8 @@ class HomeActivity : AppCompatActivity() {
                 putExtra("USER_EMAIL", userEmail)
                 putExtra("USER_ROLE", userRole)
                 putExtra("USER_ID", userId)
+                putExtra("USER_CABANG_ID", userCabangId)
+                putExtra("USER_CABANG_NAME", userCabangName)
             }
             startActivity(nextIntent)
         }
@@ -130,6 +144,8 @@ class HomeActivity : AppCompatActivity() {
                 putExtra("USER_EMAIL", userEmail)
                 putExtra("USER_ROLE", userRole)
                 putExtra("USER_ID", userId)
+                putExtra("USER_CABANG_ID", userCabangId)
+                putExtra("USER_CABANG_NAME", userCabangName)
             }
             startActivity(nextIntent)
         }
@@ -145,6 +161,8 @@ class HomeActivity : AppCompatActivity() {
                 putExtra("USER_EMAIL", userEmail)
                 putExtra("USER_ROLE", userRole)
                 putExtra("USER_ID", userId)
+                putExtra("USER_CABANG_ID", userCabangId)
+                putExtra("USER_CABANG_NAME", userCabangName)
             }
             startActivity(nextIntent)
         }
@@ -182,7 +200,15 @@ class HomeActivity : AppCompatActivity() {
         setIntent(intent)
         readUserIntent(intent)
         bindUserHeader()
-        PengajuanLocalStore.saveActiveSession(this, userId, userName, userEmail, userRole)
+        PengajuanLocalStore.saveActiveSession(
+            context = this,
+            userId = userId,
+            userName = userName,
+            userEmail = userEmail,
+            userRole = userRole,
+            cabangId = userCabangId.takeIf { it > 0 },
+            cabangName = userCabangName.takeIf { it.isNotBlank() }
+        )
         PengajuanNotificationService.startMonitoring(this)
         if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT, false)) {
             intent.removeExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT)
@@ -357,27 +383,44 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun readUserIntent(src: Intent?) {
-        if (src == null) return
-        val emailExtra = src.getStringExtra("USER_EMAIL")
-        if (!emailExtra.isNullOrBlank()) userEmail = emailExtra
+        val savedSession = PengajuanLocalStore.getActiveSession(this)
+        if (src != null) {
+            val emailExtra = src.getStringExtra("USER_EMAIL")
+            if (!emailExtra.isNullOrBlank()) userEmail = emailExtra
 
-        val rawName = src.getStringExtra("USER_NAME") ?: ""
-        if (rawName.isNotBlank()) {
-            userName = rawName
-        } else if (userEmail.isNotBlank() && userName == "Pengguna") {
-            userName = userEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+            val rawName = src.getStringExtra("USER_NAME") ?: ""
+            if (rawName.isNotBlank()) {
+                userName = rawName
+            } else if (userEmail.isNotBlank() && userName == "Pengguna") {
+                userName = userEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+            }
+
+            val roleExtra = src.getStringExtra("USER_ROLE")
+            if (!roleExtra.isNullOrBlank()) userRole = roleExtra
+
+            val idExtra = src.getIntExtra("USER_ID", 0)
+            if (idExtra > 0) userId = idExtra
+
+            val cabangIdExtra = src.getIntExtra("USER_CABANG_ID", 0)
+            if (cabangIdExtra > 0) userCabangId = cabangIdExtra
+
+            val cabangNameExtra = src.getStringExtra("USER_CABANG_NAME")
+            if (!cabangNameExtra.isNullOrBlank()) userCabangName = cabangNameExtra.trim()
         }
 
-        val roleExtra = src.getStringExtra("USER_ROLE")
-        if (!roleExtra.isNullOrBlank()) userRole = roleExtra
-
-        val idExtra = src.getIntExtra("USER_ID", 0)
-        if (idExtra > 0) userId = idExtra
+        if (userCabangId <= 0 && savedSession?.cabangId != null && savedSession.cabangId > 0) {
+            userCabangId = savedSession.cabangId
+        }
+        if (userCabangName.isBlank() && !savedSession?.cabangName.isNullOrBlank()) {
+            userCabangName = savedSession!!.cabangName!!
+        }
     }
 
     private fun bindUserHeader() {
         findViewById<TextView>(R.id.tvUserName)?.text = userName
         findViewById<TextView>(R.id.tvUserNik)?.text = when {
+            userCabangName.isNotBlank() && userEmail.isNotBlank() -> "Cabang $userCabangName • $userEmail"
+            userCabangName.isNotBlank() -> "Cabang $userCabangName"
             userEmail.isNotBlank() -> userEmail
             userId > 0 -> String.format(Locale.US, "ID Pengguna: #%03d", userId)
             else -> "Pengguna Aktif"
@@ -419,11 +462,11 @@ class HomeActivity : AppCompatActivity() {
                         if (changed.isNotEmpty() && !isFinishing && !isDestroyed) {
                         val first = changed.first()
                         val stLabel = formatStatusUser(first.status)
-                        val jenisLabel = first.jenisPengajuan?.replaceFirstChar { it.uppercase() } ?: "Aset"
+                        val jenisLabel = formatJenisPengajuanLabel(first)
                         AlertDialog.Builder(this@HomeActivity)
                             .setTitle("🔔 Pembaruan Status Pengajuan")
                             .setMessage(
-                                "Pengajuan $jenisLabel Anda untuk aset \"${first.namaAset ?: "-"}\" (${first.nomorPengajuan ?: first.kodeAset ?: "-"}) kini berstatus:\n\n" +
+                                "$jenisLabel Anda untuk aset \"${first.namaAset ?: "-"}\" (${first.nomorPengajuan ?: first.kodeAset ?: "-"}) kini berstatus:\n\n" +
                                 "👉 $stLabel"
                             )
                             .setPositiveButton("Lihat Riwayat") { _, _ ->
@@ -433,6 +476,8 @@ class HomeActivity : AppCompatActivity() {
                                     putExtra("USER_EMAIL", userEmail)
                                     putExtra("USER_ROLE", userRole)
                                     putExtra("USER_ID", userId)
+                                    putExtra("USER_CABANG_ID", userCabangId)
+                                    putExtra("USER_CABANG_NAME", userCabangName)
                                 }
                                 startActivity(nextIntent)
                             }
@@ -509,6 +554,26 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    private fun formatJenisPengajuanLabel(item: PengajuanItem): String {
+        val raw = (item.jenisPengajuan ?: "").trim().lowercase(Locale.ROOT)
+        val cAsal = item.cabangAsal?.takeIf { it.isNotBlank() && it != "-" }
+        val cTujuan = item.cabangTujuan?.takeIf { it.isNotBlank() && it != "-" }
+        val isAntarCabang = raw == "perpindahan" && (
+            (cAsal != null && cTujuan != null && !cAsal.equals(cTujuan, ignoreCase = true)) ||
+            (item.keterangan?.contains("Antar Cabang", ignoreCase = true) == true)
+        )
+        return when {
+            raw == "lainnya_aset" || raw == "pengajuan_aset" || raw == "aset" -> "Pengajuan Aset"
+            raw == "lainnya_stok" -> "Pengajuan Stok"
+            raw == "perpindahan" && isAntarCabang -> "Perpindahan Antar Cabang"
+            raw == "perpindahan" -> "Perpindahan Antar Ruangan"
+            raw == "peleburan" -> "Pengajuan Peleburan"
+            raw == "servis" -> "Pengajuan Servis"
+            raw.isNotEmpty() -> "Pengajuan ${raw.replaceFirstChar { it.uppercase() }}"
+            else -> "Pengajuan Inventaris"
+        }
+    }
+
     private fun updateStatsUi(riwayat: List<PengajuanItem>) {
         val pendingCount = riwayat.count {
             val st = (it.status ?: "Menunggu").trim()
@@ -529,7 +594,6 @@ class HomeActivity : AppCompatActivity() {
 
             val latest = riwayat.firstOrNull()
             if (latest != null) {
-                val jenis = latest.jenisPengajuan?.replaceFirstChar { it.uppercase() } ?: "Inventaris"
                 val aset = latest.namaAset ?: "Aset"
                 val stRaw = (latest.status ?: "Menunggu").trim()
                 val stDisplay = when {
@@ -545,14 +609,7 @@ class HomeActivity : AppCompatActivity() {
                     (latest.keterangan?.contains("Antar Cabang", ignoreCase = true) == true)
                 )
 
-                val judulJenisLatest = when {
-                    latest.jenisPengajuan.equals("perpindahan", ignoreCase = true) && isLatestAntarCabang ->
-                        "Perpindahan Antar Cabang"
-                    latest.jenisPengajuan.equals("perpindahan", ignoreCase = true) ->
-                        "Perpindahan Antar Ruangan"
-                    else ->
-                        "Pengajuan $jenis"
-                }
+                val judulJenisLatest = formatJenisPengajuanLabel(latest)
 
                 findViewById<TextView>(R.id.tvNotifTitle)?.text =
                     "$judulJenisLatest — Status: $stDisplay"
@@ -590,7 +647,6 @@ class HomeActivity : AppCompatActivity() {
         }
 
         val lines = latestPengajuanList.take(8).map { item ->
-            val jenis = item.jenisPengajuan?.replaceFirstChar { it.uppercase() } ?: "Aset"
             val st = formatStatusUser(item.status)
             val icon = when {
                 st.startsWith("DITERIMA") -> "✅"
@@ -603,14 +659,7 @@ class HomeActivity : AppCompatActivity() {
                 (cAsal != null && cTujuan != null && !cAsal.equals(cTujuan, ignoreCase = true)) ||
                 (item.keterangan?.contains("Antar Cabang", ignoreCase = true) == true)
             )
-            val labelPengajuan = when {
-                item.jenisPengajuan.equals("perpindahan", ignoreCase = true) && isAntarCabang ->
-                    "Perpindahan Antar Cabang"
-                item.jenisPengajuan.equals("perpindahan", ignoreCase = true) ->
-                    "Perpindahan Antar Ruangan"
-                else ->
-                    "Pengajuan $jenis"
-            }
+            val labelPengajuan = formatJenisPengajuanLabel(item)
             val ruangStr = if (item.jenisPengajuan.equals("perpindahan", ignoreCase = true) && !item.ruanganTujuan.isNullOrBlank()) {
                 if (isAntarCabang) {
                     "\n   Cabang: ${cAsal ?: "-"} (${item.ruanganAsal ?: "-"}) → ${cTujuan ?: "-"} (${item.ruanganTujuan})"

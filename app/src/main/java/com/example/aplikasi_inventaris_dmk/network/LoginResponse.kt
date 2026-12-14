@@ -22,5 +22,7 @@ data class UserData(
     @SerializedName("user_name") val user_name: String?,
     val nama_lengkap: String?,
     val email: String?,
-    val role: String?
+    val role: String?,
+    @SerializedName("cabang_id") val cabangId: Int? = null,
+    @SerializedName("nama_cabang") val namaCabang: String? = null
 )

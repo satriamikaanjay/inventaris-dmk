@@ -380,7 +380,7 @@
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
-            <!-- Opsi 4: Pengajuan Lainnya (Khusus Data Aset) -->
+            <!-- Opsi 5: Pengajuan Aset (Khusus Data Aset) -->
             <androidx.cardview.widget.CardView
                 android:id="@+id/cardOpsiLainnyaAset"
                 android:layout_width="match_parent"
@@ -418,7 +418,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Pengajuan Lainnya (Aset)"
+                            android:text="Pengajuan Aset"
                             android:textColor="#0F172A"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -427,7 +427,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="Keperluan lain aset ini (upgrade, aksesoris, dll) di luar mutasi, servis &amp; peleburan"
+                            android:text="Ajukan permintaan aset cabang / keperluan lain aset di luar mutasi, servis &amp; peleburan"
                             android:textColor="#64748B"
                             android:textSize="12sp" />
                     </LinearLayout>

@@ -117,7 +117,7 @@ class PilihPengajuanActivity : AppCompatActivity() {
         // 2. Perpindahan Antar Cabang
         // 3. Pengajuan Peleburan
         // 4. Pengajuan Servis
-        // 5. Pengajuan Lainnya (Aset)
+        // 5. Pengajuan Aset
         findViewById<CardView>(R.id.cardOpsiPerpindahan)?.setOnClickListener {
             confirmAndOpenForm("Perpindahan Antar Ruangan", "RUANGAN")
         }
@@ -131,7 +131,7 @@ class PilihPengajuanActivity : AppCompatActivity() {
             confirmAndOpenForm("Pengajuan Servis", null)
         }
         findViewById<CardView>(R.id.cardOpsiLainnyaAset)?.setOnClickListener {
-            confirmAndOpenForm("Pengajuan Lainnya (Aset)", null)
+            confirmAndOpenForm("Pengajuan Aset", null)
         }
     }
 

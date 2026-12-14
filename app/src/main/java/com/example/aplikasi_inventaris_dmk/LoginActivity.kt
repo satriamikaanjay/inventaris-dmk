@@ -262,15 +262,19 @@ class LoginActivity : AppCompatActivity() {
                                 .replaceFirstChar { it.uppercase() }
                         val resolvedEmail = user?.email ?: email
                         val resolvedRole = user?.role ?: ""
+                        val resolvedCabangId = user?.cabangId
+                        val resolvedCabangName = user?.namaCabang?.trim() ?: ""
 
-                        // Simpan sesi aktif beserta pilihan "Ingat saya"
+                        // Simpan sesi aktif beserta pilihan "Ingat saya" dan cabang user
                         PengajuanLocalStore.saveActiveSession(
                             context = this@LoginActivity,
                             userId = resolvedUserId,
                             userName = displayName,
                             userEmail = resolvedEmail,
                             userRole = resolvedRole,
-                            rememberMe = rememberMe
+                            rememberMe = rememberMe,
+                            cabangId = resolvedCabangId,
+                            cabangName = resolvedCabangName.takeIf { it.isNotBlank() }
                         )
 
                         val nextIntent = Intent(this@LoginActivity, HomeActivity::class.java).apply {
@@ -278,6 +282,8 @@ class LoginActivity : AppCompatActivity() {
                             putExtra("USER_NAME", displayName)
                             putExtra("USER_EMAIL", resolvedEmail)
                             putExtra("USER_ROLE", resolvedRole)
+                            putExtra("USER_CABANG_ID", resolvedCabangId ?: 0)
+                            putExtra("USER_CABANG_NAME", resolvedCabangName)
                         }
                         startActivity(nextIntent)
                         finish()
@@ -395,6 +401,8 @@ class LoginActivity : AppCompatActivity() {
             putExtra("USER_NAME", session.userName)
             putExtra("USER_EMAIL", session.userEmail)
             putExtra("USER_ROLE", session.userRole)
+            putExtra("USER_CABANG_ID", session.cabangId ?: 0)
+            putExtra("USER_CABANG_NAME", session.cabangName ?: "")
             if (openUpdatePrompt) {
                 putExtra(NotificationHelper.EXTRA_OPEN_UPDATE_PROMPT, true)
             }

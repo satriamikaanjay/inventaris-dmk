@@ -158,39 +158,58 @@
             <!-- Item nama aset dalam kategori + jumlah tidak terpakai +(N) akan ditambah dari kode -->
         </RadioGroup>
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginTop="12dp"
-            android:layout_marginBottom="12dp"
-            android:background="#E0E0E0" />
-
         <!-- SEKSI CABANG -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Cabang"
-            android:textColor="#333333"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <RadioGroup
-            android:id="@+id/rgCabang"
+        <LinearLayout
+            android:id="@+id/layoutFilterCabangSection"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
             android:orientation="vertical">
 
-            <RadioButton
-                android:id="@+id/rbCabangSemua"
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="12dp"
+                android:background="#E0E0E0" />
+
+            <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:checked="true"
-                android:text="Semua Cabang"
+                android:text="Cabang"
                 android:textColor="#333333"
-                android:textSize="13sp" />
-            <!-- Item cabang dinamis akan ditambah dari kode -->
-        </RadioGroup>
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/rgCabang"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical">
+
+                <RadioButton
+                    android:id="@+id/rbCabangSemua"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="Semua Cabang"
+                    android:textColor="#333333"
+                    android:textSize="13sp" />
+                <!-- Item cabang dinamis akan ditambah dari kode -->
+            </RadioGroup>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvLockedCabangInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_nik_badge"
+            android:padding="10dp"
+            android:text="Menampilkan aset khusus cabang akun Anda."
+            android:textColor="#1C4E8F"
+            android:textSize="11.5sp"
+            android:visibility="gone" />
 
     </LinearLayout>
 </ScrollView>

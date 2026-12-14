@@ -137,6 +137,7 @@ data class PengajuanItem(
     @SerializedName("lampiran_nama") val lampiranNama: String? = null,
     @SerializedName("lampiran_url") val lampiranUrl: String? = null,
     @SerializedName("status") val status: String?,
+    @SerializedName("keputusan_aset") val keputusanAset: String? = null,
     @SerializedName("alasan_penolakan", alternate = ["catatan_admin"]) val alasanPenolakan: String?,
     @SerializedName("tanggal_pengajuan") val tanggalPengajuan: String?,
     @SerializedName("tanggal_respon") val tanggalRespon: String?,

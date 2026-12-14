@@ -17,13 +17,14 @@ import com.example.aplikasi_inventaris_dmk.network.AssetItem
 data class UnusedAssetSummary(
     val namaAset: String,
     val unusedCount: Int,
-    val totalCount: Int
+    val totalCount: Int,
+    val kategori: String? = null
 )
 
 class InventoryAdapter(
     private var items: List<AssetItem>,
     private val onItemClick: (AssetItem) -> Unit,
-    private val onUnusedAssetClick: (String) -> Unit = {},
+    private val onUnusedAssetClick: (UnusedAssetSummary) -> Unit = {},
     private val onToggleOnlyUnusedClick: () -> Unit = {},
     private val onToggleExpandUnusedClick: () -> Unit = {}
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -41,6 +42,7 @@ class InventoryAdapter(
     private var onlyUnusedActive: Boolean = false
     private var isUnusedExpanded: Boolean = false
     private var showHeader: Boolean = false
+    private var userCabangName: String? = null
 
     class HeaderViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         val tvUnusedSectionBadge: TextView = itemView.findViewById(R.id.tvUnusedSectionBadge)
@@ -149,7 +151,7 @@ class InventoryAdapter(
                     } else {
                         setBackgroundColor(Color.TRANSPARENT)
                     }
-                    setOnClickListener { onUnusedAssetClick(summary.namaAset) }
+                    setOnClickListener { onUnusedAssetClick(summary) }
                 }
 
                 val tvName = TextView(context).apply {
@@ -170,19 +172,19 @@ class InventoryAdapter(
 
                 val tvCount = TextView(context).apply {
                     text = if (summary.unusedCount > 0) {
-                        "+(${summary.unusedCount}) Sisa"
+                        "+(${summary.unusedCount}) • Ajukan ›"
                     } else {
-                        "+(0)"
+                        "+(0) • Pengadaan ›"
                     }
-                    textSize = 11.5f
+                    textSize = 11f
                     setTypeface(null, Typeface.BOLD)
                     setPadding(dp(8), dp(2), dp(8), dp(2))
                     if (summary.unusedCount > 0) {
                         setBackgroundResource(R.drawable.bg_badge_green)
                         setTextColor(Color.parseColor("#2E7D32"))
                     } else {
-                        setBackgroundResource(R.drawable.bg_circle_gray)
-                        setTextColor(Color.parseColor("#64748B"))
+                        setBackgroundResource(R.drawable.bg_badge_orange)
+                        setTextColor(Color.parseColor("#C2410C"))
                     }
                 }
 
@@ -217,7 +219,11 @@ class InventoryAdapter(
             }
         }
 
+        val branchTag = userCabangName?.trim()?.takeIf { it.isNotBlank() }?.uppercase()
         holder.tvAllSectionLabel.text = when {
+            branchTag != null && onlyUnusedActive -> "ASET CABANG $branchTag • TIDAK TERPAKAI (${items.size})"
+            branchTag != null && !selectedNamaAset.isNullOrBlank() -> "ASET CABANG $branchTag • $selectedNamaAset (${items.size})"
+            branchTag != null -> "ASET CABANG $branchTag (${items.size})"
             onlyUnusedActive -> "ASET TIDAK TERPAKAI (${items.size})"
             !selectedNamaAset.isNullOrBlank() -> "ALL • ${selectedNamaAset} (${items.size})"
             else -> "ALL (${items.size})"
@@ -371,7 +377,8 @@ class InventoryAdapter(
         activeNamaAset: String?,
         onlyUnused: Boolean,
         expanded: Boolean,
-        hasHeader: Boolean
+        hasHeader: Boolean,
+        userCabangName: String? = null
     ) {
         items = newItems
         unusedSummaries = newUnusedSummaries
@@ -381,6 +388,7 @@ class InventoryAdapter(
         onlyUnusedActive = onlyUnused
         isUnusedExpanded = expanded
         showHeader = hasHeader
+        this.userCabangName = userCabangName
         notifyDataSetChanged()
     }
 }

@@ -79,6 +79,14 @@ class FormPengajuanActivity : AppCompatActivity() {
 
     private var isPerpindahanRuangan = false
     private var isPerpindahanCabang = false
+    private var isFromUnusedAset = false
+    private var unusedCountFromList = -1
+    private var requestCabangId: Int? = null
+    private var requestCabangName: String = "-"
+    private val pengajuanAsetBranchOptions = mutableListOf<BranchOption>()
+    private var selectedPengajuanAsetBranch: BranchOption? = null
+    private var spinnerCabangPengajuanAsetRef: Spinner? = null
+    private var etRuanganPengajuanAsetRef: EditText? = null
 
     private val targetBranchOptions = mutableListOf<BranchOption>()
     private var selectedTargetBranch: BranchOption? = null
@@ -138,13 +146,18 @@ class FormPengajuanActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_form_pengajuan)
 
-        val jenisPengajuan  = intent.getStringExtra("JENIS_PENGAJUAN") ?: "Pengajuan Lainnya (Aset)"
+        val savedSession = PengajuanLocalStore.getActiveSession(this)
+        val jenisPengajuan  = intent.getStringExtra("JENIS_PENGAJUAN") ?: "Pengajuan Aset"
         val modePerpindahan = intent.getStringExtra("MODE_PERPINDAHAN") ?: ""
+        isFromUnusedAset    = intent.getBooleanExtra("FROM_UNUSED_ASET", false)
+        unusedCountFromList = intent.getIntExtra("UNUSED_COUNT", -1)
+
         val itemName        = intent.getStringExtra("ITEM_NAME")       ?: "Aset Inventaris"
         val itemCode        = intent.getStringExtra("ITEM_CODE")       ?: "Kode: -"
         val itemLocation    = intent.getStringExtra("ITEM_LOCATION")   ?: "-"
         val itemCategory    = intent.getStringExtra("ITEM_CATEGORY")   ?: "Umum"
         val itemCabang      = intent.getStringExtra("ITEM_CABANG")?.trim()?.ifBlank { "-" } ?: "-"
+        val itemCabangId    = intent.getIntExtra("ITEM_CABANG_ID", 0).takeIf { it > 0 }
         val itemRuangan     = intent.getStringExtra("ITEM_RUANGAN")?.trim()?.ifBlank { "-" } ?: "-"
         val roomsInCabang   = intent.getStringArrayListExtra("ITEM_RUANGAN_CABANG") ?: arrayListOf()
         val asetId          = intent.getIntExtra("ITEM_ASET_ID", 0).takeIf { it > 0 }
@@ -152,8 +165,18 @@ class FormPengajuanActivity : AppCompatActivity() {
         originCabangName = itemCabang
         originRuanganName = itemRuangan
 
-        val userId   = intent.getIntExtra("USER_ID", 0)
-        val userName = intent.getStringExtra("USER_NAME") ?: "Pengguna"
+        val userId   = intent.getIntExtra("USER_ID", 0).takeIf { it > 0 } ?: savedSession?.userId ?: 0
+        val userName = intent.getStringExtra("USER_NAME")?.takeIf { it.isNotBlank() } ?: savedSession?.userName ?: "Pengguna"
+
+        val sessionCabangId = intent.getIntExtra("USER_CABANG_ID", 0).takeIf { it > 0 }
+            ?: itemCabangId
+            ?: savedSession?.cabangId
+        val sessionCabangName = intent.getStringExtra("USER_CABANG_NAME")?.trim()?.takeIf { it.isNotBlank() }
+            ?: itemCabang.takeIf { it != "-" }
+            ?: savedSession?.cabangName
+            ?: "-"
+        requestCabangId = sessionCabangId
+        requestCabangName = sessionCabangName
 
         isPerpindahanCabang = modePerpindahan.equals("CABANG", ignoreCase = true) ||
             jenisPengajuan.contains("Antar Cabang", ignoreCase = true)
@@ -173,11 +196,56 @@ class FormPengajuanActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvHeaderTitle)?.text = headerLabel
         findViewById<TextView>(R.id.tvBadgeJenisPengajuan)?.text = jenisPengajuan.uppercase(Locale.getDefault())
         findViewById<TextView>(R.id.tvFormAssetName)?.text = itemName
-        findViewById<TextView>(R.id.tvFormAssetCode)?.text = itemCode
+        findViewById<TextView>(R.id.tvFormAssetCode)?.text = if (isFromUnusedAset) {
+            if (requestCabangName != "-") {
+                "Pengajuan Aset untuk Cabang: $requestCabangName • Kategori: $itemCategory"
+            } else {
+                "Pengajuan Aset Cabang • Kategori: $itemCategory"
+            }
+        } else {
+            itemCode
+        }
 
         // 1. Nama otomatis terisi sesuai akun yang login
         val etNamaPengaju = findViewById<EditText>(R.id.etNamaPengaju)
         etNamaPengaju?.setText(userName)
+
+        // 1B. Banner & Input Tambahan khusus Pengajuan Aset dari daftar "Aset Tidak Terpakai"
+        val layoutInfoPengajuanAset = findViewById<LinearLayout>(R.id.layoutInfoPengajuanAset)
+        val tvInfoPengajuanAsetTitle = findViewById<TextView>(R.id.tvInfoPengajuanAsetTitle)
+        val tvInfoPengajuanAsetDesc = findViewById<TextView>(R.id.tvInfoPengajuanAsetDesc)
+        val layoutPengajuanAsetCabang = findViewById<LinearLayout>(R.id.layoutPengajuanAsetCabang)
+        val layoutPilihCabangPengajuanAset = findViewById<LinearLayout>(R.id.layoutPilihCabangPengajuanAset)
+        spinnerCabangPengajuanAsetRef = findViewById(R.id.spinnerCabangPengajuanAset)
+        etRuanganPengajuanAsetRef = findViewById(R.id.etRuanganPengajuanAset)
+
+        if (isFromUnusedAset) {
+            layoutInfoPengajuanAset?.visibility = View.VISIBLE
+            layoutPengajuanAsetCabang?.visibility = View.VISIBLE
+            val cabangDisplay = if (requestCabangName != "-") "Cabang $requestCabangName" else "cabang tujuan Anda"
+
+            if (unusedCountFromList > 0) {
+                layoutInfoPengajuanAset?.setBackgroundResource(R.drawable.bg_badge_green)
+                tvInfoPengajuanAsetTitle?.setTextColor(Color.parseColor("#1B5E20"))
+                tvInfoPengajuanAsetTitle?.text = "✅ Tersedia $unusedCountFromList Unit Aset Tidak Terpakai"
+                tvInfoPengajuanAsetDesc?.text = "Admin akan memilih unit aset secara manual untuk diberikan ke $cabangDisplay."
+            } else {
+                layoutInfoPengajuanAset?.setBackgroundResource(R.drawable.bg_badge_orange)
+                tvInfoPengajuanAsetTitle?.setTextColor(Color.parseColor("#C2410C"))
+                tvInfoPengajuanAsetTitle?.text = "🛒 Sisa Tidak Terpakai: 0 (Usulan Pengadaan Barang Baru)"
+                tvInfoPengajuanAsetDesc?.text = "Karena stok aset tidak terpakai 0, pengajuan ini akan masuk Pengadaan Barang Baru sesuai keputusan Admin."
+            }
+
+            if (requestCabangName == "-") {
+                layoutPilihCabangPengajuanAset?.visibility = View.VISIBLE
+                setupBranchesForPengajuanAset()
+            } else {
+                layoutPilihCabangPengajuanAset?.visibility = View.GONE
+            }
+        } else {
+            layoutInfoPengajuanAset?.visibility = View.GONE
+            layoutPengajuanAsetCabang?.visibility = View.GONE
+        }
 
         // 2. Pengaturan Seksi Perpindahan (Terpisah: Antar Ruangan vs Antar Cabang)
         val layoutPerpindahan = findViewById<LinearLayout>(R.id.layoutPerpindahanRuangan)
@@ -335,11 +403,40 @@ class FormPengajuanActivity : AppCompatActivity() {
         btnSubmit?.text = defaultSubmitBtnText
 
         btnSubmit?.setOnClickListener {
+            var cabangAsalSubmit = itemCabang
             var cabangTujuanName = itemCabang
             var cabangTujuanId: Int? = originCabangId?.takeIf { it > 0 }
             var ruanganTujuanSelected: String? = null
+            var lokasiSubmit = itemLocation
 
-            if (isPerpindahanRuangan) {
+            if (isFromUnusedAset) {
+                val chosenBranch = selectedPengajuanAsetBranch
+                if (requestCabangName == "-") {
+                    if (chosenBranch == null || chosenBranch.isPlaceholder || chosenBranch.namaCabang.isBlank()) {
+                        Toast.makeText(
+                            this,
+                            "Silakan pilih Cabang Tujuan Penempatan Aset terlebih dahulu!",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        spinnerCabangPengajuanAsetRef?.performClick()
+                        return@setOnClickListener
+                    }
+                    cabangAsalSubmit = chosenBranch.namaCabang
+                    cabangTujuanName = chosenBranch.namaCabang
+                    cabangTujuanId = chosenBranch.id?.takeIf { it > 0 }
+                } else {
+                    cabangAsalSubmit = requestCabangName
+                    cabangTujuanName = requestCabangName
+                    cabangTujuanId = requestCabangId?.takeIf { it > 0 }
+                }
+                val ruangPenempatan = etRuanganPengajuanAsetRef?.text?.toString()?.trim() ?: ""
+                ruanganTujuanSelected = ruangPenempatan.ifBlank { "-" }
+                lokasiSubmit = if (ruangPenempatan.isNotBlank()) {
+                    "Cabang $cabangTujuanName • $ruangPenempatan"
+                } else {
+                    "Cabang $cabangTujuanName"
+                }
+            } else if (isPerpindahanRuangan) {
                 // Validasi khusus Perpindahan Antar Ruangan (Satu Cabang)
                 val pos = spinnerRuanganBaru?.selectedItemPosition ?: 0
                 val manualInput = etRuanganBaruManual?.text?.toString()?.trim() ?: ""
@@ -397,12 +494,12 @@ class FormPengajuanActivity : AppCompatActivity() {
             submitFormPengajuan(
                 userId = if (userId > 0) userId else null,
                 userName = userName,
-                asetId = asetId,
-                kodeAset = rawCode,
+                asetId = if (isFromUnusedAset) null else asetId,
+                kodeAset = if (isFromUnusedAset) "REQ-ASET" else rawCode,
                 namaAset = itemName,
                 kategori = itemCategory,
-                lokasi = itemLocation,
-                cabangAsal = itemCabang,
+                lokasi = lokasiSubmit,
+                cabangAsal = cabangAsalSubmit,
                 ruanganAsal = itemRuangan,
                 cabangTujuanId = cabangTujuanId,
                 cabangTujuan = cabangTujuanName,
@@ -413,6 +510,56 @@ class FormPengajuanActivity : AppCompatActivity() {
                 fileBase64 = selectedFileBase64
             )
         }
+    }
+
+    private fun setupBranchesForPengajuanAset() {
+        val buildOptions: (List<Pair<Int?, String>>) -> Unit = { pairs ->
+            pengajuanAsetBranchOptions.clear()
+            pengajuanAsetBranchOptions.add(
+                BranchOption(
+                    id = null,
+                    namaCabang = "",
+                    rooms = emptyList(),
+                    isPlaceholder = true,
+                    placeholderText = "-- Pilih Cabang Tujuan --"
+                )
+            )
+            pairs.distinctBy { it.second.lowercase(Locale.ROOT) }
+                .sortedBy { it.second.lowercase(Locale.ROOT) }
+                .forEach { (id, name) ->
+                    pengajuanAsetBranchOptions.add(
+                        BranchOption(id = id, namaCabang = name, rooms = emptyList(), isPlaceholder = false)
+                    )
+                }
+            val sp = spinnerCabangPengajuanAsetRef
+            sp?.adapter = createReadableSpinnerAdapter(pengajuanAsetBranchOptions.toList())
+            sp?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    selectedPengajuanAsetBranch = pengajuanAsetBranchOptions.getOrNull(position)
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+        }
+
+        val cachedPairs = ScanActivity.cachedInventory
+            .mapNotNull { a ->
+                val n = a.cabang?.trim()?.takeIf { it.isNotEmpty() && it != "-" } ?: return@mapNotNull null
+                Pair(a.cabangId?.takeIf { it > 0 }, n)
+            }
+        buildOptions(cachedPairs)
+
+        ApiClient.instance.getBranches().enqueue(object : Callback<BranchListResponse> {
+            override fun onResponse(call: Call<BranchListResponse>, response: Response<BranchListResponse>) {
+                if (isFinishing || isDestroyed) return
+                val list = response.body()?.data ?: return
+                val pairs = list.mapNotNull { b ->
+                    val n = b.namaCabang?.trim()?.takeIf { it.isNotEmpty() && it != "-" } ?: return@mapNotNull null
+                    Pair(b.id.takeIf { it > 0 }, n)
+                }
+                if (pairs.isNotEmpty()) buildOptions(pairs)
+            }
+            override fun onFailure(call: Call<BranchListResponse>, t: Throwable) {}
+        })
     }
 
     private fun collectOriginRoomsFromCache(originCabang: String, passedRooms: List<String>): List<String> {
@@ -895,7 +1042,18 @@ class FormPengajuanActivity : AppCompatActivity() {
         )
 
         val combinedKeterangan = buildString {
-            if (jenisApi == "perpindahan") {
+            if (isFromUnusedAset) {
+                val sisaVal = if (unusedCountFromList >= 0) unusedCountFromList else 0
+                if (sisaVal == 0) {
+                    append("[Pengajuan Aset • Sisa Tidak Terpakai: 0 • Usulan Pengadaan Barang Baru]")
+                } else {
+                    append("[Pengajuan Aset • Sisa Tidak Terpakai: $sisaVal unit]")
+                }
+                if (cabangTujuan != "-") {
+                    append(" Untuk Cabang $cabangTujuan")
+                    if (ruanganTujuan != "-") append(" (Ruang $ruanganTujuan)")
+                }
+            } else if (jenisApi == "perpindahan") {
                 if (isAntarCabang) {
                     append("[Perpindahan Antar Cabang] Mutasi dari Cabang $cabangAsal (Ruang $ruanganAsal) ke Cabang $cabangTujuan ($ruanganTujuan)")
                 } else {

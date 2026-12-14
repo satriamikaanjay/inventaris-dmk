@@ -159,6 +159,100 @@
                         android:textColor="#64748B"
                         android:textSize="11sp" />
 
+                    <!-- 1B. Info Banner & Penempatan Khusus Pengajuan Aset (dari Aset Tidak Terpakai) -->
+                    <LinearLayout
+                        android:id="@+id/layoutInfoPengajuanAset"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_nik_badge"
+                        android:orientation="vertical"
+                        android:padding="12dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/tvInfoPengajuanAsetTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Pengajuan Aset Cabang"
+                            android:textColor="#1C4E8F"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvInfoPengajuanAsetDesc"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Admin akan memilih unit aset secara manual untuk cabang Anda."
+                            android:textColor="#334155"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/layoutPengajuanAsetCabang"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:id="@+id/layoutPilihCabangPengajuanAset"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="12dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Cabang Tujuan Penempatan Aset"
+                                android:textColor="#1E293B"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <FrameLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="52dp"
+                                android:layout_marginTop="8dp"
+                                android:background="@drawable/bg_input_field"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp">
+
+                                <Spinner
+                                    android:id="@+id/spinnerCabangPengajuanAset"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:spinnerMode="dropdown" />
+                            </FrameLayout>
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Ruangan Penempatan di Cabang (Opsional)"
+                            android:textColor="#1E293B"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <EditText
+                            android:id="@+id/etRuanganPengajuanAset"
+                            android:layout_width="match_parent"
+                            android:layout_height="50dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_input_field"
+                            android:hint="Contoh: Ruang Operasional, Kasir, Gudang Cabang..."
+                            android:inputType="textCapWords"
+                            android:maxLines="1"
+                            android:paddingStart="14dp"
+                            android:paddingEnd="14dp"
+                            android:textColor="#0F172A"
+                            android:textColorHint="#94A3B8"
+                            android:textSize="13.5sp" />
+                    </LinearLayout>
+
                     <!-- 2. Khusus Pengajuan Perpindahan: Ruangan Lama & Ruangan Baru (Sesuai Cabang) -->
                     <LinearLayout
                         android:id="@+id/layoutPerpindahanRuangan"

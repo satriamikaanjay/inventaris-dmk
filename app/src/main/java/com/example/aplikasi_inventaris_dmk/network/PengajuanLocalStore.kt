@@ -13,7 +13,9 @@ data class ActiveUserSession(
     val userEmail: String,
     val userRole: String,
     val isLoggedIn: Boolean,
-    val rememberMe: Boolean = false
+    val rememberMe: Boolean = false,
+    val cabangId: Int? = null,
+    val cabangName: String? = null
 )
 
 object PengajuanLocalStore {
@@ -24,6 +26,8 @@ object PengajuanLocalStore {
     private const val KEY_SESSION_USER_NAME = "session_user_name"
     private const val KEY_SESSION_USER_EMAIL = "session_user_email"
     private const val KEY_SESSION_USER_ROLE = "session_user_role"
+    private const val KEY_SESSION_CABANG_ID = "session_cabang_id"
+    private const val KEY_SESSION_CABANG_NAME = "session_cabang_name"
     private const val KEY_SESSION_LOGGED_IN = "session_logged_in"
     private const val KEY_SESSION_REMEMBER_ME = "session_remember_me"
 
@@ -33,7 +37,9 @@ object PengajuanLocalStore {
         userName: String,
         userEmail: String,
         userRole: String,
-        rememberMe: Boolean? = null
+        rememberMe: Boolean? = null,
+        cabangId: Int? = null,
+        cabangName: String? = null
     ) {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val prevUserId = prefs.getInt(KEY_SESSION_USER_ID, -1)
@@ -54,6 +60,18 @@ object PengajuanLocalStore {
             .putString(KEY_SESSION_USER_ROLE, userRole)
             .putBoolean(KEY_SESSION_LOGGED_IN, true)
             .putBoolean(KEY_SESSION_REMEMBER_ME, resolvedRememberMe)
+
+        if (cabangId != null && cabangId > 0) {
+            editor.putInt(KEY_SESSION_CABANG_ID, cabangId)
+        } else if (isDifferentAccount) {
+            editor.remove(KEY_SESSION_CABANG_ID)
+        }
+
+        if (!cabangName.isNullOrBlank()) {
+            editor.putString(KEY_SESSION_CABANG_NAME, cabangName.trim())
+        } else if (isDifferentAccount) {
+            editor.remove(KEY_SESSION_CABANG_NAME)
+        }
 
         if (isDifferentAccount) {
             editor.remove(KEY_ITEMS)
@@ -77,7 +95,9 @@ object PengajuanLocalStore {
             userEmail = prefs.getString(KEY_SESSION_USER_EMAIL, "") ?: "",
             userRole = prefs.getString(KEY_SESSION_USER_ROLE, "") ?: "",
             isLoggedIn = true,
-            rememberMe = prefs.getBoolean(KEY_SESSION_REMEMBER_ME, false)
+            rememberMe = prefs.getBoolean(KEY_SESSION_REMEMBER_ME, false),
+            cabangId = prefs.getInt(KEY_SESSION_CABANG_ID, 0).takeIf { it > 0 },
+            cabangName = prefs.getString(KEY_SESSION_CABANG_NAME, "")?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -90,6 +110,8 @@ object PengajuanLocalStore {
             .remove(KEY_SESSION_USER_NAME)
             .remove(KEY_SESSION_USER_EMAIL)
             .remove(KEY_SESSION_USER_ROLE)
+            .remove(KEY_SESSION_CABANG_ID)
+            .remove(KEY_SESSION_CABANG_NAME)
             .remove(KEY_ITEMS)
             .remove(KEY_NOTIFIED_STATUS)
             .apply()
@@ -161,6 +183,7 @@ object PengajuanLocalStore {
             put("lampiran_nama", fileName ?: serverItem?.lampiranNama ?: "")
             put("lampiran_url", serverItem?.lampiranUrl ?: localFileUri ?: "")
             put("status", statusVal)
+            put("keputusan_aset", serverItem?.keputusanAset ?: "")
             put("tanggal_pengajuan", today)
         }
 
@@ -208,6 +231,7 @@ object PengajuanLocalStore {
             lampiranNama = fileName ?: serverItem?.lampiranNama,
             lampiranUrl = serverItem?.lampiranUrl ?: localFileUri,
             status = statusVal,
+            keputusanAset = serverItem?.keputusanAset,
             alasanPenolakan = null,
             tanggalPengajuan = today,
             tanggalRespon = null,
@@ -270,6 +294,7 @@ object PengajuanLocalStore {
                         lampiranNama = o.optString("lampiran_nama", "").takeIf { it.isNotBlank() },
                         lampiranUrl = o.optString("lampiran_url", "").takeIf { it.isNotBlank() },
                         status = o.optString("status", "Menunggu"),
+                        keputusanAset = o.optString("keputusan_aset", "").takeIf { it.isNotBlank() },
                         alasanPenolakan = o.optString("alasan_penolakan", "").takeIf { it.isNotBlank() },
                         tanggalPengajuan = o.optString("tanggal_pengajuan", "-"),
                         tanggalRespon = o.optString("tanggal_respon", "").takeIf { it.isNotBlank() },
@@ -322,6 +347,7 @@ object PengajuanLocalStore {
                 put("lampiran_nama", item.lampiranNama ?: "")
                 put("lampiran_url", item.lampiranUrl ?: "")
                 put("status", item.status ?: "Menunggu")
+                put("keputusan_aset", item.keputusanAset ?: "")
                 put("alasan_penolakan", item.alasanPenolakan ?: "")
                 put("tanggal_pengajuan", item.tanggalPengajuan ?: "-")
                 put("tanggal_respon", item.tanggalRespon ?: "")

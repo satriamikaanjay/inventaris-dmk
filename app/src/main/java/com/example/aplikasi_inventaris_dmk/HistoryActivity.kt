@@ -49,10 +49,13 @@ class HistoryActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_history)
 
-        userName = intent.getStringExtra("USER_NAME") ?: "Pengguna"
-        val userEmail = intent.getStringExtra("USER_EMAIL") ?: ""
-        val userRole = intent.getStringExtra("USER_ROLE") ?: ""
-        userId = intent.getIntExtra("USER_ID", 0)
+        val savedSession = PengajuanLocalStore.getActiveSession(this)
+        userName = intent.getStringExtra("USER_NAME")?.takeIf { it.isNotBlank() } ?: savedSession?.userName ?: "Pengguna"
+        val userEmail = intent.getStringExtra("USER_EMAIL")?.takeIf { it.isNotBlank() } ?: savedSession?.userEmail ?: ""
+        val userRole = intent.getStringExtra("USER_ROLE")?.takeIf { it.isNotBlank() } ?: savedSession?.userRole ?: ""
+        userId = intent.getIntExtra("USER_ID", 0).takeIf { it > 0 } ?: savedSession?.userId ?: 0
+        val userCabangId = intent.getIntExtra("USER_CABANG_ID", 0).takeIf { it > 0 } ?: savedSession?.cabangId ?: 0
+        val userCabangName = intent.getStringExtra("USER_CABANG_NAME")?.takeIf { it.isNotBlank() } ?: savedSession?.cabangName ?: ""
 
         // Navigasi ke Home (1x klik langsung kembali ke Home)
         findViewById<LinearLayout>(R.id.btnNavHome)?.setOnClickListener {
@@ -62,6 +65,8 @@ class HistoryActivity : AppCompatActivity() {
                 putExtra("USER_EMAIL", userEmail)
                 putExtra("USER_ROLE", userRole)
                 putExtra("USER_ID", userId)
+                putExtra("USER_CABANG_ID", userCabangId)
+                putExtra("USER_CABANG_NAME", userCabangName)
             }
             startActivity(intent)
             finish()
@@ -75,6 +80,8 @@ class HistoryActivity : AppCompatActivity() {
                 putExtra("USER_EMAIL", userEmail)
                 putExtra("USER_ROLE", userRole)
                 putExtra("USER_ID", userId)
+                putExtra("USER_CABANG_ID", userCabangId)
+                putExtra("USER_CABANG_NAME", userCabangName)
             }
             startActivity(intent)
             finish()
@@ -87,6 +94,8 @@ class HistoryActivity : AppCompatActivity() {
                 putExtra("USER_EMAIL", userEmail)
                 putExtra("USER_ROLE", userRole)
                 putExtra("USER_ID", userId)
+                putExtra("USER_CABANG_ID", userCabangId)
+                putExtra("USER_CABANG_NAME", userCabangName)
             }
             startActivity(intent)
         }
@@ -99,6 +108,8 @@ class HistoryActivity : AppCompatActivity() {
                 putExtra("USER_EMAIL", userEmail)
                 putExtra("USER_ROLE", userRole)
                 putExtra("USER_ID", userId)
+                putExtra("USER_CABANG_ID", userCabangId)
+                putExtra("USER_CABANG_NAME", userCabangName)
             }
             startActivity(intent)
             finish()
@@ -321,7 +332,7 @@ class HistoryActivity : AppCompatActivity() {
         val jenisDisplay = when {
             rawJenis == "permintaan" -> "Pengajuan Permintaan (Data Stok)"
             rawJenis == "lainnya_stok" || rawJenis == "stok_lainnya" -> "Pengajuan Lainnya (Data Stok)"
-            rawJenis == "lainnya_aset" -> "Pengajuan Lainnya (Data Aset)"
+            rawJenis == "lainnya_aset" || rawJenis == "pengajuan_aset" || rawJenis == "aset" -> "Pengajuan Aset"
             rawJenis == "perpindahan" && isPerpindahanAntarCabang -> "Perpindahan Antar Cabang"
             rawJenis == "perpindahan" -> "Perpindahan Antar Ruangan"
             else -> {
@@ -336,6 +347,32 @@ class HistoryActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#1C4E8F"))
         }
         inner.addView(tvJenis)
+
+        // Jika Pengajuan Aset sudah diputuskan Admin, tampilkan keputusannya (Unit diberikan vs Pengadaan Baru)
+        val isPengajuanAsetItem = rawJenis == "lainnya_aset" || rawJenis == "pengajuan_aset" || rawJenis == "aset"
+        if (isPengajuanAsetItem && statusLabel == "DITERIMA" && !item.keputusanAset.isNullOrBlank()) {
+            val keputusanText = when {
+                item.keputusanAset.equals("pilih_aset", ignoreCase = true) ->
+                    "✓ Keputusan Admin: Unit Aset Diberikan (${item.kodeAset ?: "-"})"
+                item.keputusanAset.equals("pengadaan_baru", ignoreCase = true) ->
+                    "🛒 Keputusan Admin: Masuk Pengadaan Barang Baru"
+                else -> null
+            }
+            if (keputusanText != null) {
+                val tvKeputusan = TextView(ctx).apply {
+                    text = keputusanText
+                    textSize = 11.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(
+                        Color.parseColor(
+                            if (item.keputusanAset.equals("pengadaan_baru", ignoreCase = true)) "#C2410C" else "#047857"
+                        )
+                    )
+                    setPadding(0, dpToPx(4), 0, 0)
+                }
+                inner.addView(tvKeputusan)
+            }
+        }
 
         // Jika Pengajuan Stok: tampilkan Jumlah Diajukan (+ Jumlah Disetujui Admin jika ada & Harga jika ada)
         if (isStokItem) {
