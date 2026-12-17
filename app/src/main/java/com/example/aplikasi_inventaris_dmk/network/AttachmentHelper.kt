@@ -11,9 +11,13 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -39,8 +43,32 @@ object AttachmentHelper {
     )
 
     private const val MAX_IMAGE_DIMENSION = 1280
-    private const val TARGET_MAX_IMAGE_BYTES = 550 * 1024 // ~550 KB (~730 KB Base64)
+    private const val TARGET_MAX_IMAGE_BYTES = 450 * 1024 // ~450 KB (~600 KB Base64 agar cepat & pasti bisa di-upload)
     private const val MAX_RAW_DOC_BYTES = 2 * 1024 * 1024 // Maks 2 MB untuk dokumen non-foto agar tidak timeout
+
+    /**
+     * Membuat file sementara di cache aplikasi & mengembalikan content:// URI via FileProvider
+     * untuk digunakan langsung oleh ActivityResultContracts.TakePicture().
+     */
+    fun createCameraPhotoUri(context: Context): Uri {
+        val dir = File(context.cacheDir, "camera_uploads").apply {
+            if (!exists()) mkdirs()
+        }
+        // Bersihkan file kamera lama (> 12 jam) agar cache tetap bersih
+        runCatching {
+            val cutoff = System.currentTimeMillis() - (12L * 60L * 60L * 1000L)
+            dir.listFiles()?.forEach { f ->
+                if (f.isFile && f.lastModified() < cutoff) f.delete()
+            }
+        }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val photoFile = File(dir, "KAMERA_${stamp}_${System.currentTimeMillis() % 1000}.jpg")
+        return FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            photoFile
+        )
+    }
 
     private val blockedTokens = listOf(
         "<?php",
@@ -157,21 +185,39 @@ object AttachmentHelper {
         }
 
         // 5. Jika gambar memiliki transparansi (misal PNG), gambar di atas latar putih agar tidak hitam di JPEG
-        val opaqueBitmap = flattenAlphaOnWhite(transformedBitmap)
-        if (opaqueBitmap !== transformedBitmap) {
+        var workingBitmap = flattenAlphaOnWhite(transformedBitmap)
+        if (workingBitmap !== transformedBitmap) {
             transformedBitmap.recycle()
         }
 
-        // 6. Kompres ke JPEG ringan & pastikan bebas dari false-positive byte filter di server
+        // 6. Kompres bertahap (multi-pass kualitas & skala) agar foto kamera resolusi tinggi pasti muat di-upload
         var jpegBytes = ByteArray(0)
-        val qualitySteps = listOf(82, 74, 66, 58, 50, 42)
-        for (baseQuality in qualitySteps) {
-            jpegBytes = compressToSafeJpeg(opaqueBitmap, baseQuality)
-            if (jpegBytes.size <= TARGET_MAX_IMAGE_BYTES) {
-                break
+        val dimensionPasses = intArrayOf(MAX_IMAGE_DIMENSION, 960, 720, 540)
+        val qualitySteps = intArrayOf(82, 72, 62, 52, 42, 34)
+
+        passLoop@ for (passIndex in dimensionPasses.indices) {
+            val maxDim = dimensionPasses[passIndex]
+            if (passIndex > 0) {
+                val longest = max(workingBitmap.width, workingBitmap.height)
+                if (longest > maxDim) {
+                    val scale = maxDim.toFloat() / longest.toFloat()
+                    val newW = (workingBitmap.width * scale).roundToInt().coerceAtLeast(1)
+                    val newH = (workingBitmap.height * scale).roundToInt().coerceAtLeast(1)
+                    val scaled = Bitmap.createScaledBitmap(workingBitmap, newW, newH, true)
+                    if (scaled !== workingBitmap) {
+                        workingBitmap.recycle()
+                        workingBitmap = scaled
+                    }
+                }
+            }
+            for (baseQuality in qualitySteps) {
+                jpegBytes = compressToSafeJpeg(workingBitmap, baseQuality)
+                if (jpegBytes.size <= TARGET_MAX_IMAGE_BYTES) {
+                    break@passLoop
+                }
             }
         }
-        opaqueBitmap.recycle()
+        workingBitmap.recycle()
 
         if (jpegBytes.isEmpty()) {
             return Result.failure(Exception("Gagal mengompresi foto lampiran."))
@@ -180,13 +226,18 @@ object AttachmentHelper {
         val safeFileName = buildSafeFileName(rawDisplayName, "jpg", fallbackPrefix = "foto_aset")
         val base64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
         val compressedSizeStr = formatFileSize(jpegBytes.size.toLong())
+        val effectiveOriginalSizeStr = if (originalSizeStr == "Ukuran tidak diketahui") {
+            "${boundsOpts.outWidth}x${boundsOpts.outHeight}px"
+        } else {
+            originalSizeStr
+        }
 
         return Result.success(
             PreparedAttachment(
                 uri = uri,
                 fileName = safeFileName,
                 fileSizeStr = compressedSizeStr,
-                originalSizeStr = originalSizeStr,
+                originalSizeStr = effectiveOriginalSizeStr,
                 mimeType = "image/jpeg",
                 base64Data = base64,
                 wasCompressed = true

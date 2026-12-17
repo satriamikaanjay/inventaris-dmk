@@ -414,13 +414,40 @@ class HomeActivity : AppCompatActivity() {
         if (userCabangName.isBlank() && !savedSession?.cabangName.isNullOrBlank()) {
             userCabangName = savedSession!!.cabangName!!
         }
+        val normCabang = userCabangName.trim().lowercase(Locale.ROOT)
+        if (normCabang == "ho" || normCabang == "h.o" || normCabang == "head office" || normCabang == "headoffice" || normCabang == "kantor pusat") {
+            userCabangName = "Head Office"
+        } else if (userCabangName.isBlank()) {
+            val roleLower = userRole.trim().lowercase(Locale.ROOT)
+            val isNotAdmin = roleLower != "admin" && roleLower != "masteradmin" && roleLower != "master_admin" && roleLower != "superadmin"
+            val combined = "$userName $userEmail".lowercase(Locale.ROOT)
+            val emailLocal = userEmail.substringBefore("@").lowercase(Locale.ROOT)
+            if (isNotAdmin && (
+                    Regex("\\b(ho|head[\\s._-]*office|kantor[\\s._-]*pusat)\\b").containsMatchIn(combined) ||
+                        emailLocal == "ho" ||
+                        emailLocal.endsWith(".ho") ||
+                        emailLocal.startsWith("ho.") ||
+                        emailLocal.contains("headoffice") ||
+                        emailLocal.contains("head_office")
+                    )
+            ) {
+                userCabangName = "Head Office"
+            }
+        }
     }
 
     private fun bindUserHeader() {
+        val isHeadOffice = userCabangName.equals("Head Office", ignoreCase = true) ||
+            userCabangName.equals("HO", ignoreCase = true)
+        val lokasiLabel = when {
+            userCabangName.isBlank() -> ""
+            isHeadOffice -> "Head Office"
+            else -> "Cabang $userCabangName"
+        }
         findViewById<TextView>(R.id.tvUserName)?.text = userName
         findViewById<TextView>(R.id.tvUserNik)?.text = when {
-            userCabangName.isNotBlank() && userEmail.isNotBlank() -> "Cabang $userCabangName • $userEmail"
-            userCabangName.isNotBlank() -> "Cabang $userCabangName"
+            lokasiLabel.isNotBlank() && userEmail.isNotBlank() -> "$lokasiLabel • $userEmail"
+            lokasiLabel.isNotBlank() -> lokasiLabel
             userEmail.isNotBlank() -> userEmail
             userId > 0 -> String.format(Locale.US, "ID Pengguna: #%03d", userId)
             else -> "Pengguna Aktif"

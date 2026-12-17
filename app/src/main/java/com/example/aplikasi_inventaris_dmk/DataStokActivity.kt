@@ -1,6 +1,8 @@
 package com.example.aplikasi_inventaris_dmk
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -29,10 +31,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.cardview.widget.CardView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.example.aplikasi_inventaris_dmk.network.ApiClient
+import com.example.aplikasi_inventaris_dmk.network.AttachmentHelper
 import com.example.aplikasi_inventaris_dmk.network.BranchListResponse
 import com.example.aplikasi_inventaris_dmk.network.PengajuanLocalStore
 import com.example.aplikasi_inventaris_dmk.network.PengajuanRequest
@@ -100,40 +104,95 @@ class DataStokActivity : AppCompatActivity() {
     )
 
     private var onFilePickedForDialog: ((SelectedAttachment) -> Unit)? = null
+    private var pendingCameraUri: Uri? = null
 
     private val pickAnyFileLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
+            handlePickedUriForDialog(uri, fromCamera = false)
+        }
+    }
+
+    private val takePictureLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success: Boolean ->
+        val capturedUri = pendingCameraUri
+        pendingCameraUri = null
+        if (success && capturedUri != null) {
+            handlePickedUriForDialog(capturedUri, fromCamera = true)
+        }
+    }
+
+    private val requestCameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted: Boolean ->
+        if (granted) {
+            launchCameraInternalForDialog()
+        } else {
+            Toast.makeText(
+                this,
+                "Izin kamera diperlukan untuk mengambil foto langsung dari kamera.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun openCameraForDialog(onPicked: (SelectedAttachment) -> Unit) {
+        onFilePickedForDialog = onPicked
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            launchCameraInternalForDialog()
+        } else {
+            requestCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun launchCameraInternalForDialog() {
+        try {
+            val uri = AttachmentHelper.createCameraPhotoUri(this)
+            pendingCameraUri = uri
+            takePictureLauncher.launch(uri)
+        } catch (e: Exception) {
+            pendingCameraUri = null
+            Toast.makeText(
+                this,
+                "Gagal membuka kamera: ${e.message ?: "Perangkat tidak mendukung kamera"}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun handlePickedUriForDialog(uri: Uri, fromCamera: Boolean) {
+        if (!fromCamera) {
             try {
                 contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             } catch (_: Exception) {}
+        }
 
-            val prepResult = com.example.aplikasi_inventaris_dmk.network.AttachmentHelper.prepareAttachment(this, uri)
-            prepResult.onFailure { err ->
-                Toast.makeText(
-                    this,
-                    "❌ ${err.message ?: "Gagal memproses file lampiran"}",
-                    Toast.LENGTH_LONG
-                ).show()
-            }.onSuccess { prepared ->
-                val sizeLabel = if (prepared.wasCompressed) {
-                    "${prepared.fileSizeStr} (dikompresi dari ${prepared.originalSizeStr})"
-                } else {
-                    prepared.fileSizeStr
-                }
-                val attachment = SelectedAttachment(
-                    uri = prepared.uri,
-                    fileName = prepared.fileName,
-                    fileSizeStr = sizeLabel,
-                    mimeType = prepared.mimeType,
-                    base64Data = prepared.base64Data
-                )
-                onFilePickedForDialog?.invoke(attachment)
+        val prepResult = AttachmentHelper.prepareAttachment(this, uri)
+        prepResult.onFailure { err ->
+            Toast.makeText(
+                this,
+                "❌ ${err.message ?: "Gagal memproses file lampiran"}",
+                Toast.LENGTH_LONG
+            ).show()
+        }.onSuccess { prepared ->
+            val sizeLabel = if (prepared.wasCompressed) {
+                "${prepared.fileSizeStr} (otomatis dikompresi dari ${prepared.originalSizeStr})"
+            } else {
+                prepared.fileSizeStr
             }
+            val attachment = SelectedAttachment(
+                uri = prepared.uri,
+                fileName = prepared.fileName,
+                fileSizeStr = sizeLabel,
+                mimeType = prepared.mimeType,
+                base64Data = prepared.base64Data
+            )
+            onFilePickedForDialog?.invoke(attachment)
         }
     }
 
@@ -171,7 +230,7 @@ class DataStokActivity : AppCompatActivity() {
 
     private var masterStokList: List<StokItem> = emptyList()
     private val stokCartMap: LinkedHashMap<Int, StokCartEntry> = LinkedHashMap()
-    private var availableBranches: MutableList<String> = mutableListOf("Pusat")
+    private var availableBranches: MutableList<String> = mutableListOf("Head Office")
     private var currentFilter: FilterStatus = FilterStatus.SEMUA
     private var currentQuery: String = ""
 
@@ -179,6 +238,8 @@ class DataStokActivity : AppCompatActivity() {
     private var currentUserName: String = "Pengguna"
     private var currentUserEmail: String = ""
     private var currentUserRole: String = ""
+    private var currentUserCabangId: Int = 0
+    private var currentUserCabangName: String = ""
 
     private val numberFormat = NumberFormat.getNumberInstance(Locale.Builder().setLanguage("id").setRegion("ID").build())
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
@@ -195,12 +256,29 @@ class DataStokActivity : AppCompatActivity() {
         loadBranchesForStok()
     }
 
+    private fun canonicalBranchName(raw: String?): String {
+        val cleaned = (raw ?: "").trim()
+        if (cleaned.isEmpty()) return ""
+        val lower = cleaned.lowercase(Locale.ROOT).replace(Regex("^cabang\\s+"), "").replace(Regex("\\s+"), " ")
+        return if (lower == "ho" || lower == "h.o" || lower == "h.o." || lower == "head office" || lower == "headoffice" || lower == "kantor pusat") {
+            "Head Office"
+        } else {
+            cleaned
+        }
+    }
+
+    private fun resolveEffectiveBranchForStok(): String {
+        return currentUserCabangName.takeIf { it.isNotBlank() } ?: "Head Office"
+    }
+
     private fun resolveActiveUserAccount() {
         val activeSession = PengajuanLocalStore.getActiveSession(this)
         val intentUserId = intent.getIntExtra("USER_ID", 0)
         val intentUserName = intent.getStringExtra("USER_NAME")?.trim()
         val intentUserEmail = intent.getStringExtra("USER_EMAIL")?.trim()
         val intentUserRole = intent.getStringExtra("USER_ROLE")?.trim()
+        val intentCabangId = intent.getIntExtra("USER_CABANG_ID", 0)
+        val intentCabangName = intent.getStringExtra("USER_CABANG_NAME")?.trim()
 
         currentUserId = if (intentUserId > 0) intentUserId else (activeSession?.userId ?: 0)
         currentUserName = if (!intentUserName.isNullOrBlank() && !intentUserName.equals("Pengguna", ignoreCase = true)) {
@@ -210,6 +288,20 @@ class DataStokActivity : AppCompatActivity() {
         }
         currentUserEmail = if (!intentUserEmail.isNullOrBlank()) intentUserEmail else (activeSession?.userEmail ?: "")
         currentUserRole = if (!intentUserRole.isNullOrBlank()) intentUserRole else (activeSession?.userRole ?: "")
+        currentUserCabangId = if (intentCabangId > 0) intentCabangId else (activeSession?.cabangId ?: 0)
+        currentUserCabangName = canonicalBranchName(
+            intentCabangName?.takeIf { it.isNotBlank() } ?: activeSession?.cabangName
+        )
+        if (currentUserCabangName.isBlank()) {
+            val combined = "$currentUserName $currentUserEmail".lowercase(Locale.ROOT)
+            val emailLocal = currentUserEmail.substringBefore("@").lowercase(Locale.ROOT)
+            if (Regex("\\b(ho|head[\\s._-]*office|kantor[\\s._-]*pusat)\\b").containsMatchIn(combined) ||
+                emailLocal == "ho" || emailLocal.endsWith(".ho") || emailLocal.startsWith("ho.") ||
+                emailLocal.contains("headoffice") || emailLocal.contains("head_office")
+            ) {
+                currentUserCabangName = "Head Office"
+            }
+        }
     }
 
     private fun initViews() {
@@ -880,9 +972,9 @@ class DataStokActivity : AppCompatActivity() {
         val boxValidasi = view.findViewById<LinearLayout>(R.id.boxValidasiStok)
         val tvValidasiInfo = view.findViewById<TextView>(R.id.tvValidasiStokInfo)
         val layoutSectionUpload = view.findViewById<LinearLayout>(R.id.layoutSectionUploadStok)
-        val layoutUploadFile = view.findViewById<LinearLayout>(R.id.layoutUploadFileStok)
         val tvSelectedFileName = view.findViewById<TextView>(R.id.tvSelectedFileNameStok)
         val tvSelectedFileInfo = view.findViewById<TextView>(R.id.tvSelectedFileInfoStok)
+        val btnKamera = view.findViewById<Button>(R.id.btnKameraStok)
         val btnPilihFile = view.findViewById<Button>(R.id.btnPilihFileStok)
         val layoutFileActions = view.findViewById<LinearLayout>(R.id.layoutFileActionsStok)
         val btnLihatFile = view.findViewById<Button>(R.id.btnLihatFileStok)
@@ -902,13 +994,13 @@ class DataStokActivity : AppCompatActivity() {
                 tvSelectedFileName.text = att.fileName
                 tvSelectedFileInfo.text = "Ukuran: ${att.fileSizeStr} • Siap dilampirkan"
                 tvSelectedFileInfo.setTextColor(Color.parseColor("#2E7D32"))
-                btnPilihFile.text = "Ganti File"
+                btnPilihFile.text = "📁 Ganti File"
                 layoutFileActions.visibility = View.VISIBLE
             } else {
                 tvSelectedFileName.text = "Belum ada file dipilih (Opsional)"
-                tvSelectedFileInfo.text = "Mendukung semua jenis file (Foto, PDF, Dokumen, Excel, dll)"
+                tvSelectedFileInfo.text = "Foto otomatis dikompresi • Mendukung Kamera, Galeri, PDF & Office"
                 tvSelectedFileInfo.setTextColor(Color.parseColor("#64748B"))
-                btnPilihFile.text = "Pilih File"
+                btnPilihFile.text = "📁 Pilih File"
                 layoutFileActions.visibility = View.GONE
             }
         }
@@ -921,8 +1013,12 @@ class DataStokActivity : AppCompatActivity() {
                 pickAnyFileLauncher.launch(arrayOf("*/*"))
             }
         }
+        btnKamera.setOnClickListener {
+            if (!isSubmitting) {
+                openCameraForDialog { att -> applySelectedFileUi(att) }
+            }
+        }
         btnPilihFile.setOnClickListener { triggerPickFile() }
-        layoutUploadFile.setOnClickListener { triggerPickFile() }
         btnLihatFile.setOnClickListener { openSelectedFilePreview(selectedAttachment) }
         btnHapusFile.setOnClickListener {
             if (!isSubmitting) {
@@ -963,8 +1059,9 @@ class DataStokActivity : AppCompatActivity() {
         // Jumlah stok tersedia disembunyikan sesuai revisi
         tvTersediaBadge.visibility = View.GONE
 
-        // 1. Nama otomatis terisi dari akun user yang login
-        etNamaPemohon.setText(currentUserName)
+        // 1. Permintaan dipatenkan atas nama cabang akun yang login
+        val cabangPeminta = resolveEffectiveBranchForStok()
+        etNamaPemohon.setText(cabangPeminta)
 
         // 2. Opsi satuan (Satuan dasar + Satuan konversi lebih besar sesuai aturan foto)
         val (conversionOptions, infoKonversiText) = getConversionOptionsForItem(item)
@@ -1154,7 +1251,7 @@ class DataStokActivity : AppCompatActivity() {
                     append(rawDeskripsi)
                 }
                 if (isEmpty()) {
-                    append("Permintaan peminjaman stok sebanyak $totalBaseQty ${selectedOpt.baseSatuan} oleh $currentUserName")
+                    append("Permintaan stok sebanyak $totalBaseQty ${selectedOpt.baseSatuan} untuk $cabangPeminta")
                 }
             }
 
@@ -1165,14 +1262,15 @@ class DataStokActivity : AppCompatActivity() {
             btnBatal.isEnabled = false
             spinnerSatuan.isEnabled = false
             etJumlah.isEnabled = false
+            btnKamera.isEnabled = false
             btnPilihFile.isEnabled = false
             btnHapusFile.isEnabled = false
             etDeskripsi.isEnabled = false
 
             val requestBody = PengajuanRequest(
                 userId = if (currentUserId > 0) currentUserId else null,
-                namaUser = currentUserName,
-                pemohon = currentUserName,
+                namaUser = cabangPeminta,
+                pemohon = cabangPeminta,
                 asetId = null,
                 dataStokId = item.id,
                 kodeAset = kodeStok,
@@ -1183,9 +1281,9 @@ class DataStokActivity : AppCompatActivity() {
                 satuan = selectedOpt.baseSatuan,
                 nilaiEstimasi = null,
                 lokasi = "Gudang Data Stok",
-                cabangAsal = "Pusat",
+                cabangAsal = cabangPeminta,
                 ruanganAsal = "Gudang Stok",
-                cabangTujuan = "Pusat",
+                cabangTujuan = cabangPeminta,
                 ruanganTujuan = "Gudang Stok",
                 jenis = jenisApi,
                 jenisPengajuan = jenisApi,
@@ -1217,9 +1315,9 @@ class DataStokActivity : AppCompatActivity() {
                             satuan = selectedOpt.baseSatuan,
                             nilaiEstimasi = null,
                             lokasi = "Gudang Data Stok",
-                            cabangAsal = "Pusat",
+                            cabangAsal = cabangPeminta,
                             ruanganAsal = "Gudang Stok",
-                            cabangTujuan = "Pusat",
+                            cabangTujuan = cabangPeminta,
                             ruanganTujuan = "Gudang Stok",
                             jenisPengajuan = jenisApi,
                             keterangan = keteranganFinal,
@@ -1241,7 +1339,7 @@ class DataStokActivity : AppCompatActivity() {
                             .setMessage(
                                 "Nomor Pengajuan: ${savedItem.nomorPengajuan ?: "-"}\n" +
                                 "Jenis: Pengajuan Permintaan (Data Stok)\n" +
-                                "Pemohon: $currentUserName\n" +
+                                "Cabang: $cabangPeminta\n" +
                                 "Barang: ${item.namaBarang ?: "-"} ($kodeStok)\n" +
                                 "Jumlah: $infoSatuanPinjam\n" +
                                 "Lampiran File: ${selectedAttachment?.fileName ?: "Tidak ada (Opsional)"}\n" +
@@ -1254,6 +1352,8 @@ class DataStokActivity : AppCompatActivity() {
                                     putExtra("USER_EMAIL", currentUserEmail)
                                     putExtra("USER_ROLE", currentUserRole)
                                     putExtra("USER_ID", currentUserId)
+                                    putExtra("USER_CABANG_ID", currentUserCabangId)
+                                    putExtra("USER_CABANG_NAME", currentUserCabangName)
                                 })
                             }
                             .setNegativeButton("Selesai", null)
@@ -1265,6 +1365,7 @@ class DataStokActivity : AppCompatActivity() {
                         btnBatal.isEnabled = true
                         spinnerSatuan.isEnabled = true
                         etJumlah.isEnabled = true
+                        btnKamera.isEnabled = true
                         btnPilihFile.isEnabled = true
                         btnHapusFile.isEnabled = true
                         etDeskripsi.isEnabled = true
@@ -1284,6 +1385,7 @@ class DataStokActivity : AppCompatActivity() {
                     btnBatal.isEnabled = true
                     spinnerSatuan.isEnabled = true
                     etJumlah.isEnabled = true
+                    btnKamera.isEnabled = true
                     btnPilihFile.isEnabled = true
                     btnHapusFile.isEnabled = true
                     etDeskripsi.isEnabled = true
@@ -1332,9 +1434,10 @@ class DataStokActivity : AppCompatActivity() {
         val btnTambahBarangLain = view.findViewById<Button>(R.id.btnCartTambahBarangLain)
         val etNamaPemohon = view.findViewById<EditText>(R.id.etCartNamaPemohon)
         val spinnerCabang = view.findViewById<Spinner>(R.id.spinnerCartCabang)
-        val layoutUploadFile = view.findViewById<LinearLayout>(R.id.layoutCartUploadFile)
+        val tvCartCabangHint = view.findViewById<TextView>(R.id.tvCartCabangHint)
         val tvSelectedFileName = view.findViewById<TextView>(R.id.tvCartSelectedFileName)
         val tvSelectedFileInfo = view.findViewById<TextView>(R.id.tvCartSelectedFileInfo)
+        val btnKamera = view.findViewById<Button>(R.id.btnCartKamera)
         val btnPilihFile = view.findViewById<Button>(R.id.btnCartPilihFile)
         val layoutFileActions = view.findViewById<LinearLayout>(R.id.layoutCartFileActions)
         val btnLihatFile = view.findViewById<Button>(R.id.btnCartLihatFile)
@@ -1343,9 +1446,16 @@ class DataStokActivity : AppCompatActivity() {
         val btnTutup = view.findViewById<Button>(R.id.btnCartTutup)
         val btnSubmitAll = view.findViewById<Button>(R.id.btnCartSubmitAll)
 
-        etNamaPemohon.setText(currentUserName)
+        val lockedUserBranch = currentUserCabangName.takeIf { it.isNotBlank() }
+        etNamaPemohon.setText(lockedUserBranch ?: currentUserName)
 
-        val branchList = if (availableBranches.isNotEmpty()) availableBranches.toList() else listOf("Pusat")
+        val branchList = if (lockedUserBranch != null) {
+            listOf(lockedUserBranch)
+        } else if (availableBranches.isNotEmpty()) {
+            availableBranches.toList()
+        } else {
+            listOf("Head Office")
+        }
         val branchAdapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_item,
@@ -1354,6 +1464,13 @@ class DataStokActivity : AppCompatActivity() {
             it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
         spinnerCabang.adapter = branchAdapter
+        if (lockedUserBranch != null) {
+            spinnerCabang.isEnabled = false
+            tvCartCabangHint?.text = "✓ Permintaan dipatenkan otomatis atas nama $lockedUserBranch"
+        } else {
+            spinnerCabang.isEnabled = true
+            tvCartCabangHint?.text = "✓ Permintaan dipatenkan dengan cabang (tanpa pilihan pemohon)"
+        }
 
         var selectedAttachment: SelectedAttachment? = null
         var isSubmitting = false
@@ -1364,13 +1481,13 @@ class DataStokActivity : AppCompatActivity() {
                 tvSelectedFileName.text = att.fileName
                 tvSelectedFileInfo.text = "Ukuran: ${att.fileSizeStr} • Berlaku untuk semua barang"
                 tvSelectedFileInfo.setTextColor(Color.parseColor("#2E7D32"))
-                btnPilihFile.text = "Ganti File"
+                btnPilihFile.text = "📁 Ganti File"
                 layoutFileActions.visibility = View.VISIBLE
             } else {
                 tvSelectedFileName.text = "Belum ada file dipilih (Opsional)"
-                tvSelectedFileInfo.text = "Berlaku untuk seluruh barang dalam pengajuan ini"
+                tvSelectedFileInfo.text = "Foto otomatis dikompresi • Berlaku untuk semua barang"
                 tvSelectedFileInfo.setTextColor(Color.parseColor("#64748B"))
-                btnPilihFile.text = "Pilih File"
+                btnPilihFile.text = "📁 Pilih File"
                 layoutFileActions.visibility = View.GONE
             }
         }
@@ -1381,8 +1498,12 @@ class DataStokActivity : AppCompatActivity() {
                 pickAnyFileLauncher.launch(arrayOf("*/*"))
             }
         }
+        btnKamera.setOnClickListener {
+            if (!isSubmitting) {
+                openCameraForDialog { att -> applySelectedFileUi(att) }
+            }
+        }
         btnPilihFile.setOnClickListener { triggerPickFile() }
-        layoutUploadFile.setOnClickListener { triggerPickFile() }
         btnLihatFile.setOnClickListener { openSelectedFilePreview(selectedAttachment) }
         btnHapusFile.setOnClickListener {
             if (!isSubmitting) applySelectedFileUi(null)
@@ -1518,10 +1639,12 @@ class DataStokActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            val selectedCabang = spinnerCabang.selectedItem?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "Pusat"
+            val selectedCabang = lockedUserBranch
+                ?: spinnerCabang.selectedItem?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "Head Office"
             val rawKetUmum = etDeskripsiUmum.text?.toString()?.trim() ?: ""
             val ketUmumFinal = rawKetUmum.ifEmpty {
-                "Pengajuan permintaan ${entries.size} jenis barang stok oleh $currentUserName ($selectedCabang)"
+                "Pengajuan permintaan ${entries.size} jenis barang stok untuk $selectedCabang"
             }
 
             val itemsPayload = entries.map { entry ->
@@ -1552,14 +1675,15 @@ class DataStokActivity : AppCompatActivity() {
             btnTutup.isEnabled = false
             btnTambahBarangLain.isEnabled = false
             spinnerCabang.isEnabled = false
+            btnKamera.isEnabled = false
             btnPilihFile.isEnabled = false
             btnHapusFile.isEnabled = false
             etDeskripsiUmum.isEnabled = false
 
             val requestBody = PengajuanRequest(
                 userId = if (currentUserId > 0) currentUserId else null,
-                namaUser = currentUserName,
-                pemohon = currentUserName,
+                namaUser = selectedCabang,
+                pemohon = selectedCabang,
                 asetId = null,
                 dataStokId = firstEntry.stokItem.id,
                 kodeAset = firstEntry.kodeStok,
@@ -1632,7 +1756,6 @@ class DataStokActivity : AppCompatActivity() {
                         AlertDialog.Builder(this@DataStokActivity)
                             .setTitle("✅ ${entries.size} Barang Berhasil Diajukan")
                             .setMessage(
-                                "Pemohon: $currentUserName\n" +
                                 "Cabang: $selectedCabang\n" +
                                 "Lampiran: ${selectedAttachment?.fileName ?: "Tidak ada (Opsional)"}\n\n" +
                                 "Daftar Barang:\n" +
@@ -1645,6 +1768,8 @@ class DataStokActivity : AppCompatActivity() {
                                     putExtra("USER_EMAIL", currentUserEmail)
                                     putExtra("USER_ROLE", currentUserRole)
                                     putExtra("USER_ID", currentUserId)
+                                    putExtra("USER_CABANG_ID", currentUserCabangId)
+                                    putExtra("USER_CABANG_NAME", currentUserCabangName)
                                 })
                             }
                             .setNegativeButton("Selesai", null)
@@ -1654,7 +1779,8 @@ class DataStokActivity : AppCompatActivity() {
                         btnSubmitAll.text = "Kirim Semua (${entries.size} Barang)"
                         btnTutup.isEnabled = true
                         btnTambahBarangLain.isEnabled = true
-                        spinnerCabang.isEnabled = true
+                        spinnerCabang.isEnabled = lockedUserBranch == null
+                        btnKamera.isEnabled = true
                         btnPilihFile.isEnabled = true
                         btnHapusFile.isEnabled = true
                         etDeskripsiUmum.isEnabled = true
@@ -1672,7 +1798,8 @@ class DataStokActivity : AppCompatActivity() {
                     btnSubmitAll.text = "Kirim Semua (${entries.size} Barang)"
                     btnTutup.isEnabled = true
                     btnTambahBarangLain.isEnabled = true
-                    spinnerCabang.isEnabled = true
+                    spinnerCabang.isEnabled = lockedUserBranch == null
+                    btnKamera.isEnabled = true
                     btnPilihFile.isEnabled = true
                     btnHapusFile.isEnabled = true
                     etDeskripsiUmum.isEnabled = true
@@ -1723,9 +1850,9 @@ class DataStokActivity : AppCompatActivity() {
         val layoutLainnyaCartBox = view.findViewById<LinearLayout>(R.id.layoutLainnyaCartBox)
         val tvLainnyaCartHeader = view.findViewById<TextView>(R.id.tvLainnyaCartHeader)
         val layoutLainnyaCartItems = view.findViewById<LinearLayout>(R.id.layoutLainnyaCartItems)
-        val layoutUploadFile = view.findViewById<LinearLayout>(R.id.layoutUploadFileLainnya)
         val tvSelectedFileName = view.findViewById<TextView>(R.id.tvSelectedFileNameLainnya)
         val tvSelectedFileInfo = view.findViewById<TextView>(R.id.tvSelectedFileInfoLainnya)
+        val btnKamera = view.findViewById<Button>(R.id.btnKameraLainnya)
         val btnPilihFile = view.findViewById<Button>(R.id.btnPilihFileLainnya)
         val layoutFileActions = view.findViewById<LinearLayout>(R.id.layoutFileActionsLainnya)
         val btnLihatFile = view.findViewById<Button>(R.id.btnLihatFileLainnya)
@@ -1791,13 +1918,13 @@ class DataStokActivity : AppCompatActivity() {
                 tvSelectedFileName.text = att.fileName
                 tvSelectedFileInfo.text = "Ukuran: ${att.fileSizeStr} • Siap dilampirkan"
                 tvSelectedFileInfo.setTextColor(Color.parseColor("#047857"))
-                btnPilihFile.text = "Ganti File"
+                btnPilihFile.text = "📁 Ganti File"
                 layoutFileActions.visibility = View.VISIBLE
             } else {
                 tvSelectedFileName.text = "Belum ada file dipilih (Opsional)"
-                tvSelectedFileInfo.text = "Mendukung semua jenis file (Foto, PDF, Dokumen, Excel, dll)"
+                tvSelectedFileInfo.text = "Foto otomatis dikompresi • Mendukung Kamera, Galeri, PDF & Office"
                 tvSelectedFileInfo.setTextColor(Color.parseColor("#64748B"))
-                btnPilihFile.text = "Pilih File"
+                btnPilihFile.text = "📁 Pilih File"
                 layoutFileActions.visibility = View.GONE
             }
         }
@@ -1810,8 +1937,12 @@ class DataStokActivity : AppCompatActivity() {
                 pickAnyFileLauncher.launch(arrayOf("*/*"))
             }
         }
+        btnKamera.setOnClickListener {
+            if (!isSubmitting) {
+                openCameraForDialog { att -> applySelectedFileUi(att) }
+            }
+        }
         btnPilihFile.setOnClickListener { triggerPickFile() }
-        layoutUploadFile.setOnClickListener { triggerPickFile() }
         btnLihatFile.setOnClickListener { openSelectedFilePreview(selectedAttachment) }
         btnHapusFile.setOnClickListener {
             if (!isSubmitting) {
@@ -1819,8 +1950,9 @@ class DataStokActivity : AppCompatActivity() {
             }
         }
 
-        // 1. Nama otomatis terisi dari akun yang login
-        etNamaPemohon.setText(currentUserName)
+        // 1. Pengajuan dipatenkan atas nama cabang akun yang login
+        val cabangPemintaLainnya = resolveEffectiveBranchForStok()
+        etNamaPemohon.setText(cabangPemintaLainnya)
 
         // 2. Pilihan satuan barang
         val daftarSatuan = listOf(
@@ -1984,7 +2116,7 @@ class DataStokActivity : AppCompatActivity() {
                         append(rawDeskripsi)
                     }
                 } else {
-                    append(rawDeskripsi.ifEmpty { "Pengajuan ${finalEntries.size} barang baru di luar stok oleh $currentUserName" })
+                    append(rawDeskripsi.ifEmpty { "Pengajuan ${finalEntries.size} barang baru di luar stok untuk $cabangPemintaLainnya" })
                 }
             }
 
@@ -2014,14 +2146,15 @@ class DataStokActivity : AppCompatActivity() {
             etJumlah.isEnabled = false
             spinnerSatuan.isEnabled = false
             etHarga.isEnabled = false
+            btnKamera.isEnabled = false
             btnPilihFile.isEnabled = false
             btnHapusFile.isEnabled = false
             etDeskripsi.isEnabled = false
 
             val requestBody = PengajuanRequest(
                 userId = if (currentUserId > 0) currentUserId else null,
-                namaUser = currentUserName,
-                pemohon = currentUserName,
+                namaUser = cabangPemintaLainnya,
+                pemohon = cabangPemintaLainnya,
                 asetId = null,
                 dataStokId = null,
                 kodeAset = kodeStokBaru,
@@ -2032,9 +2165,9 @@ class DataStokActivity : AppCompatActivity() {
                 satuan = firstEntry.satuan,
                 nilaiEstimasi = if (firstEntry.hargaLong > 0L) firstEntry.hargaLong.toDouble() else null,
                 lokasi = "Pengajuan Barang Baru",
-                cabangAsal = "Pusat",
+                cabangAsal = cabangPemintaLainnya,
                 ruanganAsal = "Gudang Stok",
-                cabangTujuan = "Pusat",
+                cabangTujuan = cabangPemintaLainnya,
                 ruanganTujuan = "Gudang Stok",
                 jenis = jenisApi,
                 jenisPengajuan = jenisApi,
@@ -2073,9 +2206,9 @@ class DataStokActivity : AppCompatActivity() {
                                 satuan = entry.satuan,
                                 nilaiEstimasi = if (entry.hargaLong > 0L) entry.hargaLong.toDouble() else null,
                                 lokasi = "Pengajuan Barang Baru",
-                                cabangAsal = "Pusat",
+                                cabangAsal = cabangPemintaLainnya,
                                 ruanganAsal = "Gudang Stok",
-                                cabangTujuan = "Pusat",
+                                cabangTujuan = cabangPemintaLainnya,
                                 ruanganTujuan = "Gudang Stok",
                                 jenisPengajuan = jenisApi,
                                 keterangan = srvItem?.keterangan ?: keteranganFinal,
@@ -2099,7 +2232,7 @@ class DataStokActivity : AppCompatActivity() {
                             .setTitle(titleText)
                             .setMessage(
                                 "Jenis: Pengajuan Lainnya (Data Stok)\n" +
-                                "Pemohon: $currentUserName\n" +
+                                "Cabang: $cabangPemintaLainnya\n" +
                                 "Lampiran File: ${selectedAttachment?.fileName ?: "Tidak ada (Opsional)"}\n" +
                                 "Keterangan: ${rawDeskripsi.ifEmpty { "-" }}\n\n" +
                                 "Barang Diajukan:\n" +
@@ -2112,6 +2245,8 @@ class DataStokActivity : AppCompatActivity() {
                                     putExtra("USER_EMAIL", currentUserEmail)
                                     putExtra("USER_ROLE", currentUserRole)
                                     putExtra("USER_ID", currentUserId)
+                                    putExtra("USER_CABANG_ID", currentUserCabangId)
+                                    putExtra("USER_CABANG_NAME", currentUserCabangName)
                                 })
                             }
                             .setNegativeButton("Selesai", null)
@@ -2125,6 +2260,7 @@ class DataStokActivity : AppCompatActivity() {
                         etJumlah.isEnabled = true
                         spinnerSatuan.isEnabled = true
                         etHarga.isEnabled = true
+                        btnKamera.isEnabled = true
                         btnPilihFile.isEnabled = true
                         btnHapusFile.isEnabled = true
                         etDeskripsi.isEnabled = true
@@ -2146,6 +2282,7 @@ class DataStokActivity : AppCompatActivity() {
                     etJumlah.isEnabled = true
                     spinnerSatuan.isEnabled = true
                     etHarga.isEnabled = true
+                    btnKamera.isEnabled = true
                     btnPilihFile.isEnabled = true
                     btnHapusFile.isEnabled = true
                     etDeskripsi.isEnabled = true

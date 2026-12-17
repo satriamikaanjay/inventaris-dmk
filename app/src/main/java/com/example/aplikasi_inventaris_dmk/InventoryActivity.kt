@@ -74,6 +74,7 @@ class InventoryActivity : AppCompatActivity() {
     )
 
     private val defaultCabangs = listOf(
+        BranchItem(0, "Head Office"),
         BranchItem(0, "Batu"),
         BranchItem(0, "Juanda"),
         BranchItem(0, "Kediri"),
@@ -102,8 +103,13 @@ class InventoryActivity : AppCompatActivity() {
         val userRole  = intent.getStringExtra("USER_ROLE")?.takeIf { it.isNotBlank() } ?: savedSession?.userRole ?: "Staff"
         val userId    = intent.getIntExtra("USER_ID", 0).takeIf { it > 0 } ?: savedSession?.userId ?: 0
         userCabangId = intent.getIntExtra("USER_CABANG_ID", 0).takeIf { it > 0 } ?: savedSession?.cabangId
-        userCabangName = intent.getStringExtra("USER_CABANG_NAME")?.trim()?.takeIf { it.isNotBlank() }
+        val rawUserCabangName = intent.getStringExtra("USER_CABANG_NAME")?.trim()?.takeIf { it.isNotBlank() }
             ?: savedSession?.cabangName
+        userCabangName = when {
+            !rawUserCabangName.isNullOrBlank() -> canonicalBranchDisplay(rawUserCabangName)
+            isLegacyHeadOfficeAccount(userName, userEmail, userRole) -> "Head Office"
+            else -> null
+        }
 
         rvInventory        = findViewById(R.id.rvInventory)
         progressBarLoading = findViewById(R.id.progressBarLoading)
@@ -322,6 +328,36 @@ class InventoryActivity : AppCompatActivity() {
         })
     }
 
+    private fun normalizeBranchKey(raw: String?): String {
+        val cleaned = (raw ?: "").trim()
+            .lowercase(java.util.Locale.ROOT)
+            .replace(Regex("^cabang\\s+"), "")
+            .replace(Regex("\\s+"), " ")
+        return when (cleaned) {
+            "ho", "h.o", "h.o.", "head office", "headoffice", "head-office", "kantor pusat" -> "head office"
+            else -> cleaned
+        }
+    }
+
+    private fun canonicalBranchDisplay(raw: String): String {
+        return if (normalizeBranchKey(raw) == "head office") "Head Office" else raw.trim()
+    }
+
+    private fun isLegacyHeadOfficeAccount(name: String, email: String, role: String): Boolean {
+        val r = role.trim().lowercase(java.util.Locale.ROOT)
+        if (r == "admin" || r == "masteradmin" || r == "master_admin" || r == "superadmin") {
+            return false
+        }
+        val combined = "$name $email".lowercase(java.util.Locale.ROOT)
+        val emailLocal = email.substringBefore("@").lowercase(java.util.Locale.ROOT)
+        return Regex("\\b(ho|head[\\s._-]*office|kantor[\\s._-]*pusat)\\b").containsMatchIn(combined) ||
+            emailLocal == "ho" ||
+            emailLocal.endsWith(".ho") ||
+            emailLocal.startsWith("ho.") ||
+            emailLocal.contains("headoffice") ||
+            emailLocal.contains("head_office")
+    }
+
     private fun hasAssignedUserBranch(): Boolean {
         return (userCabangId != null && userCabangId!! > 0) || !userCabangName.isNullOrBlank()
     }
@@ -329,8 +365,9 @@ class InventoryActivity : AppCompatActivity() {
     private fun matchesUserBranch(item: AssetItem): Boolean {
         if (!hasAssignedUserBranch()) return true
         val idMatch = userCabangId != null && userCabangId!! > 0 && item.cabangId == userCabangId
-        val nameMatch = !userCabangName.isNullOrBlank() &&
-            item.cabang?.trim().equals(userCabangName!!.trim(), ignoreCase = true)
+        val targetKey = normalizeBranchKey(userCabangName)
+        val itemKey = normalizeBranchKey(item.cabang)
+        val nameMatch = targetKey.isNotEmpty() && itemKey.isNotEmpty() && itemKey == targetKey
         return idMatch || nameMatch
     }
 
@@ -462,7 +499,12 @@ class InventoryActivity : AppCompatActivity() {
         if (lockedToUserBranch) {
             layoutFilterCabangSection.visibility = View.GONE
             tvLockedCabangInfo.visibility = View.VISIBLE
-            tvLockedCabangInfo.text = "Daftar aset di bawah otomatis difilter khusus Cabang: ${userCabangName ?: "Cabang Anda"}."
+            val displayBranch = userCabangName ?: "Cabang Anda"
+            tvLockedCabangInfo.text = if (normalizeBranchKey(displayBranch) == "head office") {
+                "Daftar aset di bawah otomatis difilter khusus Head Office."
+            } else {
+                "Daftar aset di bawah otomatis difilter khusus Cabang: $displayBranch."
+            }
         } else {
             layoutFilterCabangSection.visibility = View.VISIBLE
             tvLockedCabangInfo.visibility = View.GONE

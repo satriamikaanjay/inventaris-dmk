@@ -1,6 +1,8 @@
 package com.example.aplikasi_inventaris_dmk
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
@@ -22,6 +24,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.example.aplikasi_inventaris_dmk.network.ApiClient
 import com.example.aplikasi_inventaris_dmk.network.AttachmentHelper
 import com.example.aplikasi_inventaris_dmk.network.BranchListResponse
@@ -44,7 +47,12 @@ class FormPengajuanActivity : AppCompatActivity() {
         val placeholderText: String = "-- Pilih Cabang Tujuan Baru --"
     ) {
         override fun toString(): String {
-            return if (isPlaceholder) placeholderText else "Cabang $namaCabang"
+            if (isPlaceholder) return placeholderText
+            return if (namaCabang.equals("Head Office", ignoreCase = true) || namaCabang.equals("HO", ignoreCase = true)) {
+                "Head Office"
+            } else {
+                "Cabang $namaCabang"
+            }
         }
     }
 
@@ -52,9 +60,11 @@ class FormPengajuanActivity : AppCompatActivity() {
     private var selectedFileName: String? = null
     private var selectedFileBase64: String? = null
     private var selectedFileMime: String? = null
+    private var pendingCameraUri: Uri? = null
 
     private lateinit var tvSelectedFileName: TextView
     private lateinit var tvSelectedFileInfo: TextView
+    private lateinit var btnAmbilFotoKamera: Button
     private lateinit var btnPilihFile: Button
     private lateinit var btnLihatFile: Button
     private lateinit var btnHapusFile: Button
@@ -98,36 +108,93 @@ class FormPengajuanActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
+            handlePickedUri(uri, fromCamera = false)
+        }
+    }
+
+    private val takePictureLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success: Boolean ->
+        val capturedUri = pendingCameraUri
+        pendingCameraUri = null
+        if (success && capturedUri != null) {
+            handlePickedUri(capturedUri, fromCamera = true)
+        }
+    }
+
+    private val requestCameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted: Boolean ->
+        if (granted) {
+            launchCameraInternal()
+        } else {
+            Toast.makeText(
+                this,
+                "Izin kamera diperlukan untuk mengambil foto langsung dari kamera.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun openCameraCapture() {
+        if (isSubmitting) {
+            Toast.makeText(this, "Tidak dapat mengubah saat mengirim", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            launchCameraInternal()
+        } else {
+            requestCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun launchCameraInternal() {
+        try {
+            val uri = AttachmentHelper.createCameraPhotoUri(this)
+            pendingCameraUri = uri
+            takePictureLauncher.launch(uri)
+        } catch (e: Exception) {
+            pendingCameraUri = null
+            Toast.makeText(
+                this,
+                "Gagal membuka kamera: ${e.message ?: "Perangkat tidak mendukung kamera"}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun handlePickedUri(uri: Uri, fromCamera: Boolean) {
+        if (!fromCamera) {
             try {
                 contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             } catch (_: Exception) {}
+        }
 
-            val prepResult = AttachmentHelper.prepareAttachment(this, uri)
-            prepResult.onFailure { err ->
-                Toast.makeText(
-                    this,
-                    "❌ ${err.message ?: "Gagal memproses file lampiran"}",
-                    Toast.LENGTH_LONG
-                ).show()
-                resetSelectedFile()
-            }.onSuccess { prepared ->
-                selectedFileUri = prepared.uri
-                selectedFileMime = prepared.mimeType
-                selectedFileName = prepared.fileName
-                selectedFileBase64 = prepared.base64Data
+        val prepResult = AttachmentHelper.prepareAttachment(this, uri)
+        prepResult.onFailure { err ->
+            Toast.makeText(
+                this,
+                "❌ ${err.message ?: "Gagal memproses file lampiran"}",
+                Toast.LENGTH_LONG
+            ).show()
+            resetSelectedFile()
+        }.onSuccess { prepared ->
+            selectedFileUri = prepared.uri
+            selectedFileMime = prepared.mimeType
+            selectedFileName = prepared.fileName
+            selectedFileBase64 = prepared.base64Data
 
-                tvSelectedFileName.text = prepared.fileName
-                tvSelectedFileInfo.text = if (prepared.wasCompressed) {
-                    "Siap dikirim • ${prepared.fileSizeStr} (dikompresi otomatis dari ${prepared.originalSizeStr})"
-                } else {
-                    "Ukuran file: ${prepared.fileSizeStr} • Siap dilampirkan"
-                }
-                btnPilihFile.text = "Ganti File"
-                layoutSelectedFileActions.visibility = View.VISIBLE
+            tvSelectedFileName.text = prepared.fileName
+            tvSelectedFileInfo.text = if (prepared.wasCompressed) {
+                "Siap dikirim • ${prepared.fileSizeStr} (otomatis dikompresi dari ${prepared.originalSizeStr})"
+            } else {
+                "Ukuran file: ${prepared.fileSizeStr} • Siap dilampirkan"
             }
+            btnPilihFile.text = "📁 Ganti File"
+            layoutSelectedFileActions.visibility = View.VISIBLE
         }
     }
 
@@ -137,8 +204,8 @@ class FormPengajuanActivity : AppCompatActivity() {
         selectedFileBase64 = null
         selectedFileMime = null
         tvSelectedFileName.text = "Belum ada file dipilih (Opsional)"
-        tvSelectedFileInfo.text = "Foto otomatis dikompresi • Mendukung Foto, PDF, Word & Excel"
-        btnPilihFile.text = "Pilih File"
+        tvSelectedFileInfo.text = "Foto kamera/galeri otomatis dikompresi agar cepat di-upload"
+        btnPilihFile.text = "📁 Pilih File"
         layoutSelectedFileActions.visibility = View.GONE
     }
 
@@ -349,9 +416,10 @@ class FormPengajuanActivity : AppCompatActivity() {
             layoutPerpindahan?.visibility = View.GONE
         }
 
-        // 3. Upload File / Foto (Otomatis Kompresi Foto) + Lihat & Hapus Lampiran
+        // 3. Upload File / Foto Kamera (Otomatis Kompresi Foto) + Lihat & Hapus Lampiran
         tvSelectedFileName = findViewById(R.id.tvSelectedFileName)
         tvSelectedFileInfo = findViewById(R.id.tvSelectedFileInfo)
+        btnAmbilFotoKamera = findViewById(R.id.btnAmbilFotoKamera)
         btnPilihFile = findViewById(R.id.btnPilihFile)
         btnLihatFile = findViewById(R.id.btnLihatFile)
         btnHapusFile = findViewById(R.id.btnHapusFile)
@@ -364,8 +432,8 @@ class FormPengajuanActivity : AppCompatActivity() {
                 pickAnyFileLauncher.launch(arrayOf("*/*"))
             }
         }
+        btnAmbilFotoKamera.setOnClickListener { openCameraCapture() }
         btnPilihFile.setOnClickListener { openFilePicker() }
-        findViewById<LinearLayout>(R.id.layoutUploadBox)?.setOnClickListener { openFilePicker() }
 
         btnLihatFile.setOnClickListener {
             openSelectedFilePreview()
@@ -1234,6 +1302,7 @@ class FormPengajuanActivity : AppCompatActivity() {
         spinnerCabangTujuanRef?.isEnabled = !submitting
         spinnerRuanganBaruRef?.isEnabled = !submitting && !waitingForBranch
         etDeskripsiRef?.isEnabled = !submitting
+        btnAmbilFotoKamera.isEnabled = !submitting
         btnPilihFile.isEnabled = !submitting
         btnHapusFile.isEnabled = !submitting
 

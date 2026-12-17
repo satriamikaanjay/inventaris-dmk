@@ -219,11 +219,21 @@ class InventoryAdapter(
             }
         }
 
-        val branchTag = userCabangName?.trim()?.takeIf { it.isNotBlank() }?.uppercase()
+        val rawBranchTag = userCabangName?.trim()?.takeIf { it.isNotBlank() }
+        val isHeadOffice = rawBranchTag != null && (
+            rawBranchTag.equals("HO", ignoreCase = true) ||
+                rawBranchTag.equals("Head Office", ignoreCase = true) ||
+                rawBranchTag.equals("Kantor Pusat", ignoreCase = true)
+            )
+        val branchPrefix = when {
+            rawBranchTag == null -> null
+            isHeadOffice -> "ASET HEAD OFFICE"
+            else -> "ASET CABANG ${rawBranchTag.uppercase()}"
+        }
         holder.tvAllSectionLabel.text = when {
-            branchTag != null && onlyUnusedActive -> "ASET CABANG $branchTag • TIDAK TERPAKAI (${items.size})"
-            branchTag != null && !selectedNamaAset.isNullOrBlank() -> "ASET CABANG $branchTag • $selectedNamaAset (${items.size})"
-            branchTag != null -> "ASET CABANG $branchTag (${items.size})"
+            branchPrefix != null && onlyUnusedActive -> "$branchPrefix • TIDAK TERPAKAI (${items.size})"
+            branchPrefix != null && !selectedNamaAset.isNullOrBlank() -> "$branchPrefix • $selectedNamaAset (${items.size})"
+            branchPrefix != null -> "$branchPrefix (${items.size})"
             onlyUnusedActive -> "ASET TIDAK TERPAKAI (${items.size})"
             !selectedNamaAset.isNullOrBlank() -> "ALL • ${selectedNamaAset} (${items.size})"
             else -> "ALL (${items.size})"
