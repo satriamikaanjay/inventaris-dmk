@@ -37,8 +37,8 @@ android {
         applicationId = "com.example.aplikasi_inventaris_dmk"
         minSdk = 24
         targetSdk = 37
-        versionCode = 10 // WAJIB dinaikkan (+1) setiap kali merilis update APK baru agar Android mengizinkan update!
-        versionName = "1.0.9"
+        versionCode = 11 // WAJIB dinaikkan (+1) setiap kali merilis update APK baru agar Android mengizinkan update!
+        versionName = "1.0.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

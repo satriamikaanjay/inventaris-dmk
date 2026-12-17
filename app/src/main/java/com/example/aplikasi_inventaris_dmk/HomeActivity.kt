@@ -414,36 +414,18 @@ class HomeActivity : AppCompatActivity() {
         if (userCabangName.isBlank() && !savedSession?.cabangName.isNullOrBlank()) {
             userCabangName = savedSession!!.cabangName!!
         }
-        val normCabang = userCabangName.trim().lowercase(Locale.ROOT)
-        if (normCabang == "ho" || normCabang == "h.o" || normCabang == "head office" || normCabang == "headoffice" || normCabang == "kantor pusat") {
-            userCabangName = "Head Office"
-        } else if (userCabangName.isBlank()) {
-            val roleLower = userRole.trim().lowercase(Locale.ROOT)
-            val isNotAdmin = roleLower != "admin" && roleLower != "masteradmin" && roleLower != "master_admin" && roleLower != "superadmin"
-            val combined = "$userName $userEmail".lowercase(Locale.ROOT)
-            val emailLocal = userEmail.substringBefore("@").lowercase(Locale.ROOT)
-            if (isNotAdmin && (
-                    Regex("\\b(ho|head[\\s._-]*office|kantor[\\s._-]*pusat)\\b").containsMatchIn(combined) ||
-                        emailLocal == "ho" ||
-                        emailLocal.endsWith(".ho") ||
-                        emailLocal.startsWith("ho.") ||
-                        emailLocal.contains("headoffice") ||
-                        emailLocal.contains("head_office")
-                    )
-            ) {
-                userCabangName = "Head Office"
-            }
-        }
+        userCabangName = com.example.aplikasi_inventaris_dmk.network.BranchScopeHelper
+            .resolveEffectiveBranchName(
+                rawCabangName = userCabangName,
+                userName = userName,
+                userEmail = userEmail,
+                userRole = userRole
+            ) ?: ""
     }
 
     private fun bindUserHeader() {
-        val isHeadOffice = userCabangName.equals("Head Office", ignoreCase = true) ||
-            userCabangName.equals("HO", ignoreCase = true)
-        val lokasiLabel = when {
-            userCabangName.isBlank() -> ""
-            isHeadOffice -> "Head Office"
-            else -> "Cabang $userCabangName"
-        }
+        val lokasiLabel = com.example.aplikasi_inventaris_dmk.network.BranchScopeHelper
+            .formatLocationLabel(userCabangName)
         findViewById<TextView>(R.id.tvUserName)?.text = userName
         findViewById<TextView>(R.id.tvUserNik)?.text = when {
             lokasiLabel.isNotBlank() && userEmail.isNotBlank() -> "$lokasiLabel • $userEmail"

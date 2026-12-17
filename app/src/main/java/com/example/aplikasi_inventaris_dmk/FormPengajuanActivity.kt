@@ -234,16 +234,24 @@ class FormPengajuanActivity : AppCompatActivity() {
 
         val userId   = intent.getIntExtra("USER_ID", 0).takeIf { it > 0 } ?: savedSession?.userId ?: 0
         val userName = intent.getStringExtra("USER_NAME")?.takeIf { it.isNotBlank() } ?: savedSession?.userName ?: "Pengguna"
+        val userEmail = intent.getStringExtra("USER_EMAIL")?.takeIf { it.isNotBlank() } ?: savedSession?.userEmail ?: ""
+        val userRole = intent.getStringExtra("USER_ROLE")?.takeIf { it.isNotBlank() } ?: savedSession?.userRole ?: ""
 
         val sessionCabangId = intent.getIntExtra("USER_CABANG_ID", 0).takeIf { it > 0 }
             ?: itemCabangId
             ?: savedSession?.cabangId
-        val sessionCabangName = intent.getStringExtra("USER_CABANG_NAME")?.trim()?.takeIf { it.isNotBlank() }
+        val rawSessionCabangName = intent.getStringExtra("USER_CABANG_NAME")?.trim()?.takeIf { it.isNotBlank() }
             ?: itemCabang.takeIf { it != "-" }
             ?: savedSession?.cabangName
-            ?: "-"
+        val resolvedSessionCabangName = com.example.aplikasi_inventaris_dmk.network.BranchScopeHelper
+            .resolveEffectiveBranchName(
+                rawCabangName = rawSessionCabangName,
+                userName = userName,
+                userEmail = userEmail,
+                userRole = userRole
+            ) ?: "-"
         requestCabangId = sessionCabangId
-        requestCabangName = sessionCabangName
+        requestCabangName = resolvedSessionCabangName
 
         isPerpindahanCabang = modePerpindahan.equals("CABANG", ignoreCase = true) ||
             jenisPengajuan.contains("Antar Cabang", ignoreCase = true)
@@ -263,9 +271,11 @@ class FormPengajuanActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvHeaderTitle)?.text = headerLabel
         findViewById<TextView>(R.id.tvBadgeJenisPengajuan)?.text = jenisPengajuan.uppercase(Locale.getDefault())
         findViewById<TextView>(R.id.tvFormAssetName)?.text = itemName
+        val formattedRequestBranch = com.example.aplikasi_inventaris_dmk.network.BranchScopeHelper
+            .formatLocationLabel(requestCabangName)
         findViewById<TextView>(R.id.tvFormAssetCode)?.text = if (isFromUnusedAset) {
-            if (requestCabangName != "-") {
-                "Pengajuan Aset untuk Cabang: $requestCabangName • Kategori: $itemCategory"
+            if (formattedRequestBranch.isNotBlank()) {
+                "Pengajuan Aset untuk $formattedRequestBranch • Kategori: $itemCategory"
             } else {
                 "Pengajuan Aset Cabang • Kategori: $itemCategory"
             }
@@ -289,7 +299,7 @@ class FormPengajuanActivity : AppCompatActivity() {
         if (isFromUnusedAset) {
             layoutInfoPengajuanAset?.visibility = View.VISIBLE
             layoutPengajuanAsetCabang?.visibility = View.VISIBLE
-            val cabangDisplay = if (requestCabangName != "-") "Cabang $requestCabangName" else "cabang tujuan Anda"
+            val cabangDisplay = formattedRequestBranch.ifBlank { "cabang tujuan Anda" }
 
             if (unusedCountFromList > 0) {
                 layoutInfoPengajuanAset?.setBackgroundResource(R.drawable.bg_badge_green)

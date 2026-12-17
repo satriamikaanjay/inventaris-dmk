@@ -75,9 +75,11 @@ class InventoryActivity : AppCompatActivity() {
 
     private val defaultCabangs = listOf(
         BranchItem(0, "Head Office"),
+        BranchItem(0, "Bali"),
         BranchItem(0, "Batu"),
         BranchItem(0, "Juanda"),
         BranchItem(0, "Kediri"),
+        BranchItem(0, "KOE"),
         BranchItem(0, "Labuan Bajo"),
         BranchItem(0, "Perak"),
         BranchItem(0, "Semarang"),
@@ -92,6 +94,10 @@ class InventoryActivity : AppCompatActivity() {
     private var cabangs: List<BranchItem> = defaultCabangs
     private var hasApiCategories = false
     private var hasApiBranches = false
+    private var activeUserName: String = "User"
+    private var activeUserEmail: String = ""
+    private var activeUserRole: String = "Staff"
+    private var hasExplicitServerBranch: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,14 +108,21 @@ class InventoryActivity : AppCompatActivity() {
         val userEmail = intent.getStringExtra("USER_EMAIL")?.takeIf { it.isNotBlank() } ?: savedSession?.userEmail ?: ""
         val userRole  = intent.getStringExtra("USER_ROLE")?.takeIf { it.isNotBlank() } ?: savedSession?.userRole ?: "Staff"
         val userId    = intent.getIntExtra("USER_ID", 0).takeIf { it > 0 } ?: savedSession?.userId ?: 0
+        activeUserName = userName
+        activeUserEmail = userEmail
+        activeUserRole = userRole
+
         userCabangId = intent.getIntExtra("USER_CABANG_ID", 0).takeIf { it > 0 } ?: savedSession?.cabangId
         val rawUserCabangName = intent.getStringExtra("USER_CABANG_NAME")?.trim()?.takeIf { it.isNotBlank() }
             ?: savedSession?.cabangName
-        userCabangName = when {
-            !rawUserCabangName.isNullOrBlank() -> canonicalBranchDisplay(rawUserCabangName)
-            isLegacyHeadOfficeAccount(userName, userEmail, userRole) -> "Head Office"
-            else -> null
-        }
+        hasExplicitServerBranch = (userCabangId != null && userCabangId!! > 0) || !rawUserCabangName.isNullOrBlank()
+        userCabangName = com.example.aplikasi_inventaris_dmk.network.BranchScopeHelper
+            .resolveEffectiveBranchName(
+                rawCabangName = rawUserCabangName,
+                userName = userName,
+                userEmail = userEmail,
+                userRole = userRole
+            )
 
         rvInventory        = findViewById(R.id.rvInventory)
         progressBarLoading = findViewById(R.id.progressBarLoading)
@@ -322,6 +335,20 @@ class InventoryActivity : AppCompatActivity() {
                         .filter { !it.namaCabang.isNullOrBlank() && it.namaCabang != "-" }
                         .distinctBy { it.namaCabang?.trim()?.lowercase() }
                         .sortedBy { it.namaCabang }
+                    if (!hasExplicitServerBranch) {
+                        val refined = com.example.aplikasi_inventaris_dmk.network.BranchScopeHelper
+                            .resolveEffectiveBranchName(
+                                rawCabangName = null,
+                                userName = activeUserName,
+                                userEmail = activeUserEmail,
+                                userRole = activeUserRole,
+                                knownBranches = cabangs.mapNotNull { it.namaCabang }
+                            )
+                        if (!refined.isNullOrBlank() && !refined.equals(userCabangName, ignoreCase = true)) {
+                            userCabangName = refined
+                            applyFilterAndSearch()
+                        }
+                    }
                 }
             }
             override fun onFailure(call: Call<BranchListResponse>, t: Throwable) {}
@@ -329,33 +356,7 @@ class InventoryActivity : AppCompatActivity() {
     }
 
     private fun normalizeBranchKey(raw: String?): String {
-        val cleaned = (raw ?: "").trim()
-            .lowercase(java.util.Locale.ROOT)
-            .replace(Regex("^cabang\\s+"), "")
-            .replace(Regex("\\s+"), " ")
-        return when (cleaned) {
-            "ho", "h.o", "h.o.", "head office", "headoffice", "head-office", "kantor pusat" -> "head office"
-            else -> cleaned
-        }
-    }
-
-    private fun canonicalBranchDisplay(raw: String): String {
-        return if (normalizeBranchKey(raw) == "head office") "Head Office" else raw.trim()
-    }
-
-    private fun isLegacyHeadOfficeAccount(name: String, email: String, role: String): Boolean {
-        val r = role.trim().lowercase(java.util.Locale.ROOT)
-        if (r == "admin" || r == "masteradmin" || r == "master_admin" || r == "superadmin") {
-            return false
-        }
-        val combined = "$name $email".lowercase(java.util.Locale.ROOT)
-        val emailLocal = email.substringBefore("@").lowercase(java.util.Locale.ROOT)
-        return Regex("\\b(ho|head[\\s._-]*office|kantor[\\s._-]*pusat)\\b").containsMatchIn(combined) ||
-            emailLocal == "ho" ||
-            emailLocal.endsWith(".ho") ||
-            emailLocal.startsWith("ho.") ||
-            emailLocal.contains("headoffice") ||
-            emailLocal.contains("head_office")
+        return com.example.aplikasi_inventaris_dmk.network.BranchScopeHelper.normalizeKey(raw)
     }
 
     private fun hasAssignedUserBranch(): Boolean {
@@ -501,7 +502,7 @@ class InventoryActivity : AppCompatActivity() {
             tvLockedCabangInfo.visibility = View.VISIBLE
             val displayBranch = userCabangName ?: "Cabang Anda"
             tvLockedCabangInfo.text = if (normalizeBranchKey(displayBranch) == "head office") {
-                "Daftar aset di bawah otomatis difilter khusus Head Office."
+                "Daftar aset di bawah otomatis difilter khusus Head Office (HO)."
             } else {
                 "Daftar aset di bawah otomatis difilter khusus Cabang: $displayBranch."
             }

@@ -256,19 +256,9 @@ class DataStokActivity : AppCompatActivity() {
         loadBranchesForStok()
     }
 
-    private fun canonicalBranchName(raw: String?): String {
-        val cleaned = (raw ?: "").trim()
-        if (cleaned.isEmpty()) return ""
-        val lower = cleaned.lowercase(Locale.ROOT).replace(Regex("^cabang\\s+"), "").replace(Regex("\\s+"), " ")
-        return if (lower == "ho" || lower == "h.o" || lower == "h.o." || lower == "head office" || lower == "headoffice" || lower == "kantor pusat") {
-            "Head Office"
-        } else {
-            cleaned
-        }
-    }
-
     private fun resolveEffectiveBranchForStok(): String {
-        return currentUserCabangName.takeIf { it.isNotBlank() } ?: "Head Office"
+        return currentUserCabangName.takeIf { it.isNotBlank() }
+            ?: com.example.aplikasi_inventaris_dmk.network.BranchScopeHelper.HEAD_OFFICE_NAME
     }
 
     private fun resolveActiveUserAccount() {
@@ -289,19 +279,13 @@ class DataStokActivity : AppCompatActivity() {
         currentUserEmail = if (!intentUserEmail.isNullOrBlank()) intentUserEmail else (activeSession?.userEmail ?: "")
         currentUserRole = if (!intentUserRole.isNullOrBlank()) intentUserRole else (activeSession?.userRole ?: "")
         currentUserCabangId = if (intentCabangId > 0) intentCabangId else (activeSession?.cabangId ?: 0)
-        currentUserCabangName = canonicalBranchName(
-            intentCabangName?.takeIf { it.isNotBlank() } ?: activeSession?.cabangName
-        )
-        if (currentUserCabangName.isBlank()) {
-            val combined = "$currentUserName $currentUserEmail".lowercase(Locale.ROOT)
-            val emailLocal = currentUserEmail.substringBefore("@").lowercase(Locale.ROOT)
-            if (Regex("\\b(ho|head[\\s._-]*office|kantor[\\s._-]*pusat)\\b").containsMatchIn(combined) ||
-                emailLocal == "ho" || emailLocal.endsWith(".ho") || emailLocal.startsWith("ho.") ||
-                emailLocal.contains("headoffice") || emailLocal.contains("head_office")
-            ) {
-                currentUserCabangName = "Head Office"
-            }
-        }
+        currentUserCabangName = com.example.aplikasi_inventaris_dmk.network.BranchScopeHelper
+            .resolveEffectiveBranchName(
+                rawCabangName = intentCabangName?.takeIf { it.isNotBlank() } ?: activeSession?.cabangName,
+                userName = currentUserName,
+                userEmail = currentUserEmail,
+                userRole = currentUserRole
+            ) ?: ""
     }
 
     private fun initViews() {
