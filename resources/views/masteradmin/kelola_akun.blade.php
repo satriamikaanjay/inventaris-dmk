@@ -557,7 +557,7 @@
                         <div class="form-group">
                             <label>Lokasi / Cabang User <span style="font-weight: 400; color: var(--text-muted);">(untuk filter aset di APK)</span></label>
                             <select name="cabang_id">
-                                <option value="">— Pilih Head Office / Cabang (Opsional) —</option>
+                                <option value="">— Default: Head Office (Divisi HO) —</option>
                                 @if($__hoAkun)
                                     <optgroup label="Kantor Pusat (Berdiri Sendiri)">
                                         <option value="{{ $__hoAkun->id }}" {{ ($isiLama && (string) old('cabang_id') === (string) $__hoAkun->id) ? 'selected' : '' }}>{{ $__hoAkun->nama_cabang }}</option>
@@ -603,7 +603,7 @@
                                                     <span class="akun-tag" style="background: #fef3c7; color: #b45309;">Cabang: {{ $akun->cabang->nama_cabang }}</span>
                                                 @endif
                                             @else
-                                                <span class="akun-tag" style="background: #f1f5f9; color: #64748b;">Lokasi belum diatur</span>
+                                                <span class="akun-tag" style="background: #dbeafe; color: #1d4ed8;">Head Office (Divisi)</span>
                                             @endif
                                         @endif
                                     </div>
@@ -638,7 +638,7 @@
                                 <div class="form-group">
                                     <label>Lokasi / Cabang User <span style="font-weight: 400; color: var(--text-muted);">(aset yang tampil di APK)</span></label>
                                     <select name="cabang_id">
-                                        <option value="">— Semua / Belum Diatur —</option>
+                                        <option value="">— Default: Head Office (Divisi HO) —</option>
                                         @php $cabTerpilihEdit = $sedangEdit ? old('cabang_id') : $akun->cabang_id; @endphp
                                         @if($__hoAkun)
                                             <optgroup label="Kantor Pusat (Berdiri Sendiri)">

@@ -158,9 +158,12 @@ class AuthController extends Controller
                     }
                 }
 
-                // Fallback cerdas untuk akun role user lama yang belum diatur cabang_id-nya:
-                // cocokkan kata utuh nama cabang (termasuk alias HO / Head Office / Kantor Pusat) pada nama_lengkap / email
-                if ($cabangId === null && $normRole === 'user') {
+                // Fallback cerdas untuk akun non-admin (cabang maupun divisi HO seperti HRD, Finance, IT, dll.)
+                // yang belum diatur cabang_id-nya:
+                // 1) Cocokkan kata utuh nama cabang pada nama_lengkap / email
+                // 2) Jika tidak cocok cabang spesifik, otomatis dipetakan ke Head Office (HO)
+                $isAdminRole = in_array($normRole, ['admin', 'master_admin', 'super_admin', 'superadmin', 'developer'], true);
+                if ($cabangId === null && ! $isAdminRole) {
                     $haystack = mb_strtolower(trim($uname . ' ' . (string) ($dbUser->email ?? '')), 'UTF-8');
                     $matchedCabangs = [];
                     foreach (\App\Models\Cabang::orderBy('nama_cabang')->get(['id', 'nama_cabang']) as $c) {
@@ -183,6 +186,18 @@ class AuthController extends Controller
                     if (count($matchedCabangs) === 1) {
                         $cabangId = (int) $matchedCabangs[0]->id;
                         $namaCabang = (string) $matchedCabangs[0]->nama_cabang;
+                    }
+
+                    // Semua akun divisi (HRD, Finance, IT, GA, Marketing, Operasional, dll.) yang tidak terikat cabang
+                    // disamakan filter-nya agar hanya melihat aset dari Head Office (HO) di APK.
+                    if ($cabangId === null) {
+                        $hoCabang = \App\Models\Cabang::whereRaw("LOWER(TRIM(nama_cabang)) IN ('head office', 'ho', 'h.o', 'h.o.', 'headoffice', 'head-office', 'kantor pusat')")->first();
+                        if ($hoCabang) {
+                            $cabangId = (int) $hoCabang->id;
+                            $namaCabang = (string) $hoCabang->nama_cabang;
+                        } else {
+                            $namaCabang = \App\Models\Cabang::NAMA_HEAD_OFFICE;
+                        }
                     }
                 }
             }
