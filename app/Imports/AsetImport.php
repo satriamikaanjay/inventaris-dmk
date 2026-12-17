@@ -50,6 +50,13 @@ class AsetImport
     private const KOREKSI_CABANG = [
         'labohan bajo' => 'Labuan Bajo',
         'dmk labohan bajo' => 'DMK Labuan Bajo',
+        'ho' => 'Head Office',
+        'h.o' => 'Head Office',
+        'h.o.' => 'Head Office',
+        'head office' => 'Head Office',
+        'headoffice' => 'Head Office',
+        'head-office' => 'Head Office',
+        'kantor pusat' => 'Head Office',
     ];
 
     private array $cabangCache = [];

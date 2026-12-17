@@ -1330,7 +1330,9 @@
                     ? '\x3cspan style="color: #047857; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:6px; padding:1px 6px; font-size: 11.5px; font-weight: 800; margin-left:6px;"\x3eACC: ' + escHtml(item.jumlah_disetujui) + ' ' + escHtml(satuanStok) + '\x3c/span\x3e'
                     : '';
                 const stokGudangInfo = (item.jenis === 'permintaan' && stPermLow === 'menunggu' && item.stok_saat_ini !== null && item.stok_saat_ini !== undefined)
-                    ? (' • Stok gudang: \x3cstrong style="color:' + (Number(item.unit_jumlah || 1) > Number(item.stok_saat_ini) ? '#b45309' : '#334155') + ';"\x3e' + escHtml(item.stok_saat_ini) + ' ' + escHtml(satuanStok) + (Number(item.unit_jumlah || 1) > Number(item.stok_saat_ini) ? ' (Melebihi stok)' : '') + '\x3c/strong\x3e')
+                    ? (Number(item.stok_saat_ini) <= 0
+                        ? ' • \x3cstrong style="color:#dc2626;"\x3e⛔ Stok gudang: 0 (Tidak Bisa ACC)\x3c/strong\x3e'
+                        : (' • Stok gudang: \x3cstrong style="color:' + (Number(item.unit_jumlah || 1) > Number(item.stok_saat_ini) ? '#b45309' : '#334155') + ';"\x3e' + escHtml(item.stok_saat_ini) + ' ' + escHtml(satuanStok) + (Number(item.unit_jumlah || 1) > Number(item.stok_saat_ini) ? ' (Melebihi stok)' : '') + '\x3c/strong\x3e'))
                     : '';
                 const hargaBadge = (item.nilai_estimasi && Number(item.nilai_estimasi) > 0 && item.nilai_estimasi_fmt)
                     ? '\x3cspan style="color: #1d4ed8; font-size: 12px; font-weight: 800;"\x3e • Harga: ' + escHtml(item.nilai_estimasi_fmt) + '\x3c/span\x3e'
@@ -1902,25 +1904,35 @@
                 const melebihiStok = stokSaatIni !== null && qtyDiminta > stokSaatIni;
 
                 if (stPermLower === 'menunggu') {
+                    const stokKosongModal = stokSaatIni !== null && stokSaatIni <= 0;
                     const defaultAcc = (stokSaatIni !== null && stokSaatIni > 0) ? Math.min(qtyDiminta, stokSaatIni) : qtyDiminta;
                     const stokInfoHtml = stokSaatIni !== null
-                        ? '\x3cdiv style="font-size:12px;margin-top:4px;color:' + (melebihiStok ? '#b45309' : '#475569') + ';font-weight:700;"\x3eStok Gudang Saat Ini: ' + escHtml(stokSaatIni) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e' +
-                          (melebihiStok ? '\x3cdiv style="font-size:11.5px;margin-top:4px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:5px 8px;"\x3e⚠ Permintaan melebihi stok tersedia. Tentukan jumlah ACC yang mau diberikan di samping.\x3c/div\x3e' : '')
+                        ? '\x3cdiv style="font-size:12px;margin-top:4px;color:' + (stokKosongModal ? '#dc2626' : (melebihiStok ? '#b45309' : '#475569')) + ';font-weight:700;"\x3eStok Gudang Saat Ini: ' + escHtml(stokSaatIni) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e' +
+                          (stokKosongModal
+                              ? '\x3cdiv style="font-size:11.5px;margin-top:4px;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:5px 8px;font-weight:700;"\x3e⛔ Stok gudang saat ini 0 (habis). Pengajuan tidak bisa di-ACC sebelum dilakukan restok.\x3c/div\x3e'
+                              : (melebihiStok ? '\x3cdiv style="font-size:11.5px;margin-top:4px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:5px 8px;"\x3e⚠ Permintaan melebihi stok tersedia. Tentukan jumlah ACC yang mau diberikan di samping.\x3c/div\x3e' : ''))
                         : '\x3cdiv style="font-size:11.5px;margin-top:4px;color:#64748b;"\x3eItem non-katalog / belum tertaut Data Stok\x3c/div\x3e';
+                    const boxKananPermHtml = stokKosongModal
+                        ? '\x3cdiv class="detail-field-box" style="border-left: 3px solid #dc2626; background:#fef2f2;"\x3e' +
+                              '\x3cdiv class="detail-field-label" style="color:#991b1b;"\x3eStatus Persetujuan (ACC)\x3c/div\x3e' +
+                              '\x3cdiv class="detail-field-val" style="color:#b91c1c;margin-top:4px;"\x3e⛔ Tidak Bisa ACC (Stok 0)\x3c/div\x3e' +
+                              '\x3cdiv style="font-size:11.5px;color:#991b1b;margin-top:5px;"\x3eSilakan tambah stok terlebih dahulu di menu Data Stok agar pengajuan ini dapat disetujui.\x3c/div\x3e' +
+                          '\x3c/div\x3e'
+                        : '\x3cdiv class="detail-field-box" style="border-left: 3px solid #059669; background:#f0fdf4;"\x3e' +
+                              '\x3cdiv class="detail-field-label" style="color:#065f46;"\x3eJumlah Barang Disetujui (ACC Admin)\x3c/div\x3e' +
+                              '\x3cdiv style="display:flex;align-items:center;gap:8px;margin-top:6px;"\x3e' +
+                                  '\x3cinput type="number" id="input-jumlah-disetujui-modal" data-id="' + escHtml(item.id) + '" min="1" step="1" value="' + escHtml(defaultAcc) + '" style="width:120px;padding:7px 10px;border:1.5px solid #10b981;border-radius:8px;font-size:14px;font-weight:800;color:#065f46;background:#fff;font-family:inherit;"\x3e' +
+                                  '\x3cspan style="font-size:13px;font-weight:700;color:#065f46;"\x3e' + escHtml(satuanLabel) + '\x3c/span\x3e' +
+                              '\x3c/div\x3e' +
+                              '\x3cdiv style="font-size:11px;color:#047857;margin-top:5px;"\x3eAdmin bebas menentukan jumlah yang diberikan. Stok gudang berkurang sesuai jumlah ACC ini.\x3c/div\x3e' +
+                          '\x3c/div\x3e';
                     infoTambahanHtml =
-                        '\x3cdiv class="detail-field-box" style="border-left: 3px solid ' + (melebihiStok ? '#f59e0b' : '#64748b') + ';"\x3e' +
+                        '\x3cdiv class="detail-field-box" style="border-left: 3px solid ' + (stokKosongModal ? '#dc2626' : (melebihiStok ? '#f59e0b' : '#64748b')) + ';"\x3e' +
                             '\x3cdiv class="detail-field-label"\x3eJumlah Diminta User &amp; Stok Gudang\x3c/div\x3e' +
                             '\x3cdiv class="detail-field-val"\x3eDiminta: ' + escHtml(qtyDiminta) + ' ' + escHtml(satuanLabel) + '\x3c/div\x3e' +
                             stokInfoHtml +
                         '\x3c/div\x3e' +
-                        '\x3cdiv class="detail-field-box" style="border-left: 3px solid #059669; background:#f0fdf4;"\x3e' +
-                            '\x3cdiv class="detail-field-label" style="color:#065f46;"\x3eJumlah Barang Disetujui (ACC Admin)\x3c/div\x3e' +
-                            '\x3cdiv style="display:flex;align-items:center;gap:8px;margin-top:6px;"\x3e' +
-                                '\x3cinput type="number" id="input-jumlah-disetujui-modal" data-id="' + escHtml(item.id) + '" min="1" step="1" value="' + escHtml(defaultAcc) + '" style="width:120px;padding:7px 10px;border:1.5px solid #10b981;border-radius:8px;font-size:14px;font-weight:800;color:#065f46;background:#fff;font-family:inherit;"\x3e' +
-                                '\x3cspan style="font-size:13px;font-weight:700;color:#065f46;"\x3e' + escHtml(satuanLabel) + '\x3c/span\x3e' +
-                            '\x3c/div\x3e' +
-                            '\x3cdiv style="font-size:11px;color:#047857;margin-top:5px;"\x3eAdmin bebas menentukan jumlah yang diberikan. Stok gudang berkurang sesuai jumlah ACC ini.\x3c/div\x3e' +
-                        '\x3c/div\x3e';
+                        boxKananPermHtml;
                 } else {
                     const isHargaAda = item.nilai_estimasi && Number(item.nilai_estimasi) > 0;
                     const labelBoxKiri = isHargaAda ? 'Harga / Estimasi Harga' : 'Prioritas Pengajuan Stok';
@@ -1990,12 +2002,17 @@
                 '\x3c/div\x3e';
 
             const stLower = String(item.status || 'Menunggu').toLowerCase();
+            const isStokNolPermintaan = (item.jenis === 'permintaan')
+                && (item.stok_saat_ini !== null && item.stok_saat_ini !== undefined && Number(item.stok_saat_ini) <= 0);
             let aksiModalHtml = '';
             if (stLower === 'menunggu') {
+                const tombolTerimaModal = isStokNolPermintaan
+                    ? '\x3cbutton type="button" class="btn" disabled title="Stok barang saat ini 0 — tidak bisa di-ACC" style="background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;cursor:not-allowed;opacity:0.85;"\x3e⛔ Stok 0 — Tidak Bisa ACC\x3c/button\x3e'
+                    : '\x3cbutton type="button" class="btn btn-terima-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Disetujui\', this)"\x3e✓ Terima (ACC) Pengajuan\x3c/button\x3e';
                 aksiModalHtml =
                     '\x3cdiv style="display:flex;gap:8px;flex-wrap:wrap;"\x3e' +
                         '\x3cbutton type="button" class="btn btn-tolak-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Ditolak\', this)"\x3e✕ Tolak Pengajuan\x3c/button\x3e' +
-                        '\x3cbutton type="button" class="btn btn-terima-ajuan" data-id="' + escHtml(item.id) + '" onclick="eksekusiVerifikasiPengajuan(this.dataset.id, \'Disetujui\', this)"\x3e✓ Terima (ACC) Pengajuan\x3c/button\x3e' +
+                        tombolTerimaModal +
                     '\x3c/div\x3e';
             } else if (stLower === 'disetujui' && (item.jenis === 'lainnya_aset' || item.jenis === 'lainnya_stok' || item.jenis === 'servis')) {
                 aksiModalHtml =

@@ -180,7 +180,7 @@
         <header class="main-header">
             <div class="header-title">
                 <h1>Laporan Data Stok</h1>
-                <p>Rekap pengajuan permintaan data stok: siapa pemohon, dari cabang mana, barang apa yang diminta, dan tanggal permintaan.</p>
+                <p>Rekap pengajuan permintaan data stok dari cabang: cabang peminta, barang yang diminta, jumlah, dan tanggal permintaan.</p>
             </div>
             <div class="header-actions">
                 {{-- [KUIZ-PDF] FRONTEND TRIGGER: Tombol Cetak PDF meneruskan seluruh filter URL aktif (request()->query()) + autoprint=1 ke route exportPdf di tab baru (target="_blank") --}}
@@ -401,8 +401,10 @@
                                     </div>
                                     @if($item['stok_saat_ini'] !== null)
                                         <div class="sisa-stok-tag">
-                                            Sisa stok gudang: <strong>{{ number_format($item['stok_saat_ini'], 0, ',', '.') }} {{ $item['satuan'] !== '-' ? $item['satuan'] : '' }}</strong>
-                                            @if($item['stok_sudah_dipotong'])
+                                            Sisa stok gudang: <strong style="color: {{ (int) $item['stok_saat_ini'] <= 0 ? '#dc2626' : '#0f172a' }};">{{ number_format($item['stok_saat_ini'], 0, ',', '.') }} {{ $item['satuan'] !== '-' ? $item['satuan'] : '' }}</strong>
+                                            @if((int) $item['stok_saat_ini'] <= 0 && $stLow === 'menunggu')
+                                                • <span style="color: #dc2626; font-weight: 800;">Stok 0 (Tidak Bisa ACC)</span>
+                                            @elseif($item['stok_sudah_dipotong'])
                                                 • <span style="color: #059669; font-weight: 700;">Stok terpotong</span>
                                             @endif
                                         </div>
@@ -460,26 +462,28 @@
             <form id="form-tambah-permintaan-stok" action="{{ $storeUrl }}" method="POST">
                 @csrf
                 <div class="modal-body">
+                    @php
+                        $__pisahCabangLapStok = \App\Models\Cabang::pisahkanHeadOfficeDanCabang($daftarCabang);
+                        $__hoLapStok = $__pisahCabangLapStok['head_office'];
+                        $__cabangRegulerLapStok = $__pisahCabangLapStok['cabangs'];
+                    @endphp
                     <div class="form-grid-2">
                         <div class="form-group">
-                            <label for="inp_minta_pemohon">Nama Pemohon <span style="color: #dc2626;">*</span></label>
-                            <input type="text" id="inp_minta_pemohon" name="pemohon" required maxlength="150" placeholder="Nama karyawan / peminta">
-                        </div>
-                        <div class="form-group">
-                            <label for="inp_minta_divisi">Divisi / Bagian</label>
-                            <input type="text" id="inp_minta_divisi" name="divisi" maxlength="120" placeholder="Operasional, Gudang, Admin, ...">
-                        </div>
-                    </div>
-
-                    <div class="form-grid-2">
-                        <div class="form-group">
-                            <label for="inp_minta_cabang">Cabang Pemohon <span style="color: #dc2626;">*</span></label>
-                            <input type="text" id="inp_minta_cabang" name="cabang" list="datalist-cabang-lap-stok" required maxlength="120" placeholder="Pilih atau ketik nama cabang">
-                            <datalist id="datalist-cabang-lap-stok">
-                                @foreach($daftarCabang as $cab)
-                                    <option value="{{ $cab->nama_cabang }}"></option>
-                                @endforeach
-                            </datalist>
+                            <label for="inp_minta_cabang">Cabang / Lokasi Peminta <span style="color: #dc2626;">*</span></label>
+                            <select id="inp_minta_cabang" name="cabang" required>
+                                <option value="">-- Pilih Head Office / Cabang --</option>
+                                @if($__hoLapStok)
+                                    <optgroup label="Kantor Pusat (Berdiri Sendiri)">
+                                        <option value="{{ $__hoLapStok->nama_cabang }}">{{ $__hoLapStok->nama_cabang }}</option>
+                                    </optgroup>
+                                @endif
+                                <optgroup label="Daftar Cabang">
+                                    @foreach($__cabangRegulerLapStok as $cab)
+                                        <option value="{{ $cab->nama_cabang }}">{{ $cab->nama_cabang }}</option>
+                                    @endforeach
+                                </optgroup>
+                            </select>
+                            <span style="font-size: 11px; color: #64748b;">Permintaan stok langsung dicatat atas nama cabang terpilih.</span>
                         </div>
                         <div class="form-group">
                             <label for="inp_minta_tanggal">Tanggal Permintaan <span style="color: #dc2626;">*</span></label>
@@ -720,17 +724,23 @@
                     : 'Item non-katalog / belum tertaut Data Stok';
 
                 const isMenunggu = String(item.status || '').toLowerCase() === 'menunggu';
+                const stokKosong = stokSaatIni !== null && stokSaatIni <= 0;
                 const defaultAccLap = (stokSaatIni !== null && stokSaatIni > 0) ? Math.min(qtyDiminta, stokSaatIni) : qtyDiminta;
                 const jumlahAccInputHtml = isMenunggu
-                    ? '<div class="detail-box-item full" style="border-left: 3px solid #059669; background: #f0fdf4;">' +
-                          '<div class="detail-box-label" style="color:#065f46;">Jumlah Barang Disetujui (ACC Admin)</div>' +
-                          '<div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">' +
-                              '<input type="number" id="inp-jumlah-disetujui-lap-stok" min="1" step="1" value="' + escapeHtml(String(defaultAccLap)) + '" style="width:120px;padding:7px 10px;border:1.5px solid #10b981;border-radius:8px;font-size:14px;font-weight:800;color:#065f46;background:#fff;font-family:inherit;">' +
-                              '<span style="font-size:13px;font-weight:700;color:#065f46;">' + escapeHtml(satTampil) + '</span>' +
-                              '<span style="font-size:11.5px;color:#047857;">(Diminta user: ' + escapeHtml(String(qtyDiminta)) + ' ' + escapeHtml(satTampil) + ')</span>' +
-                          '</div>' +
-                          (melebihiStok ? '<div style="font-size:11.5px;margin-top:6px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:5px 8px;">⚠ Permintaan melebihi sisa stok gudang (' + escapeHtml(String(stokSaatIni)) + ' ' + escapeHtml(satTampil) + '). Silakan tentukan jumlah barang yang ingin di-ACC.</div>' : '<div style="font-size:11px;color:#047857;margin-top:4px;">Stok gudang akan berkurang sesuai jumlah ACC yang diisi Admin.</div>') +
-                      '</div>'
+                    ? (stokKosong
+                        ? '<div class="detail-box-item full" style="border-left: 4px solid #dc2626; background: #fef2f2;">' +
+                              '<div class="detail-box-label" style="color:#991b1b;">Stok Habis (0) — Tidak Dapat Di-ACC</div>' +
+                              '<div style="font-size:12.5px;color:#b91c1c;font-weight:700;margin-top:4px;">⛔ Sisa stok gudang saat ini 0 ' + escapeHtml(satTampil) + '. Pengajuan ini tidak dapat di-ACC sebelum stok diisi ulang (restok).</div>' +
+                          '</div>'
+                        : '<div class="detail-box-item full" style="border-left: 3px solid #059669; background: #f0fdf4;">' +
+                              '<div class="detail-box-label" style="color:#065f46;">Jumlah Barang Disetujui (ACC Admin)</div>' +
+                              '<div style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">' +
+                                  '<input type="number" id="inp-jumlah-disetujui-lap-stok" min="1" step="1" value="' + escapeHtml(String(defaultAccLap)) + '" style="width:120px;padding:7px 10px;border:1.5px solid #10b981;border-radius:8px;font-size:14px;font-weight:800;color:#065f46;background:#fff;font-family:inherit;">' +
+                                  '<span style="font-size:13px;font-weight:700;color:#065f46;">' + escapeHtml(satTampil) + '</span>' +
+                                  '<span style="font-size:11.5px;color:#047857;">(Diminta: ' + escapeHtml(String(qtyDiminta)) + ' ' + escapeHtml(satTampil) + ')</span>' +
+                              '</div>' +
+                              (melebihiStok ? '<div style="font-size:11.5px;margin-top:6px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:5px 8px;">⚠ Permintaan melebihi sisa stok gudang (' + escapeHtml(String(stokSaatIni)) + ' ' + escapeHtml(satTampil) + '). Silakan tentukan jumlah barang yang ingin di-ACC.</div>' : '<div style="font-size:11px;color:#047857;margin-top:4px;">Stok gudang akan berkurang sesuai jumlah ACC yang diisi Admin.</div>') +
+                          '</div>')
                     : (item.jumlah_disetujui !== null && item.jumlah_disetujui !== undefined
                         ? '<div class="detail-box-item full" style="border-left: 3px solid #059669; background: #f0fdf4;"><div class="detail-box-label" style="color:#065f46;">Jumlah Disetujui Admin (ACC)</div><div class="detail-box-val" style="color:#047857;">' + escapeHtml(String(item.jumlah_disetujui)) + ' ' + escapeHtml(satTampil) + ' <span style="font-size:12px;color:#64748b;font-weight:600;">(dari ' + escapeHtml(String(qtyDiminta)) + ' ' + escapeHtml(satTampil) + ' diminta)</span></div></div>'
                         : '');
@@ -742,23 +752,26 @@
                     '<div class="detail-box-grid">' +
                         '<div class="detail-box-item"><div class="detail-box-label">No. Pengajuan</div><div class="detail-box-val" style="color:#1a4f91;">' + escapeHtml(item.nomor_pengajuan) + '</div></div>' +
                         '<div class="detail-box-item"><div class="detail-box-label">Status &amp; Sumber</div><div class="detail-box-val">' + escapeHtml(item.status) + ' • ' + escapeHtml(item.sumber) + '</div></div>' +
-                        '<div class="detail-box-item"><div class="detail-box-label">Nama Pemohon</div><div class="detail-box-val">' + escapeHtml(item.pemohon) + (item.divisi && item.divisi !== '-' ? ' (' + escapeHtml(item.divisi) + ')' : '') + '</div></div>' +
-                        '<div class="detail-box-item"><div class="detail-box-label">Cabang Pemohon</div><div class="detail-box-val">' + escapeHtml(item.cabang) + '</div></div>' +
-                        '<div class="detail-box-item"><div class="detail-box-label">Barang Diminta</div><div class="detail-box-val">' + escapeHtml(item.nama_barang) + ' — ' + escapeHtml(String(item.jumlah)) + ' ' + escapeHtml(satTampil) + '</div></div>' +
+                        '<div class="detail-box-item"><div class="detail-box-label">Cabang / Peminta</div><div class="detail-box-val">' + escapeHtml(item.cabang) + '</div></div>' +
                         '<div class="detail-box-item"><div class="detail-box-label">Tanggal Permintaan</div><div class="detail-box-val">' + escapeHtml(item.tanggal_label) + (item.waktu_input ? ' (' + escapeHtml(item.waktu_input) + ' WIB)' : '') + '</div></div>' +
+                        '<div class="detail-box-item"><div class="detail-box-label">Barang Diminta</div><div class="detail-box-val">' + escapeHtml(item.nama_barang) + ' — ' + escapeHtml(String(item.jumlah)) + ' ' + escapeHtml(satTampil) + '</div></div>' +
+                        '<div class="detail-box-item"><div class="detail-box-label">Sisa Stok Gudang</div><div class="detail-box-val" style="color:' + (stokKosong ? '#dc2626' : '#0f172a') + ';">' + sisaStokHtml + '</div></div>' +
                         '<div class="detail-box-item"><div class="detail-box-label">Harga Satuan</div><div class="detail-box-val">' + formatRupiahStok(item.harga_satuan) + '</div></div>' +
                         '<div class="detail-box-item"><div class="detail-box-label">Total Harga</div><div class="detail-box-val" style="color:#065f46;">' + formatRupiahStok(item.total_harga) + '</div></div>' +
                         '<div class="detail-box-item"><div class="detail-box-label">Prioritas</div><div class="detail-box-val">' + escapeHtml(item.prioritas) + '</div></div>' +
-                        '<div class="detail-box-item"><div class="detail-box-label">Sisa Stok Gudang</div><div class="detail-box-val">' + sisaStokHtml + '</div></div>' +
+                        '<div class="detail-box-item"><div class="detail-box-label">Catatan Pemohon</div><div class="detail-box-val" style="font-weight:500;">' + escapeHtml(item.pemohon) + '</div></div>' +
                         '<div class="detail-box-item full"><div class="detail-box-label">Keterangan / Keperluan</div><div class="detail-box-val" style="font-weight:500;">' + escapeHtml(item.keterangan || '-') + '</div></div>' +
                         jumlahAccInputHtml +
                         catatanInputHtml +
                     '</div>';
 
                 if (isMenunggu) {
+                    const btnAccHtml = stokKosong
+                        ? '<button type="button" class="btn btn-sm" disabled title="Stok saat ini 0 — tidak dapat di-ACC" style="background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;cursor:not-allowed;opacity:0.85;">⛔ Stok 0 — Tidak Bisa ACC</button>'
+                        : '<button type="button" class="btn btn-secondary btn-sm" onclick="verifikasiPermintaanLapStok(\'Disetujui\')">Terima (ACC)</button>';
                     footerEl.innerHTML =
                         '<button type="button" class="btn btn-pdf btn-sm" onclick="verifikasiPermintaanLapStok(\'Ditolak\')">Tolak</button>' +
-                        '<button type="button" class="btn btn-secondary btn-sm" onclick="verifikasiPermintaanLapStok(\'Disetujui\')">Terima (ACC)</button>' +
+                        btnAccHtml +
                         '<button type="button" class="btn btn-sm" onclick="tutupModalDetailPermintaan()">Tutup</button>';
                 } else {
                     footerEl.innerHTML = '<button type="button" class="btn" onclick="tutupModalDetailPermintaan()">Tutup</button>';

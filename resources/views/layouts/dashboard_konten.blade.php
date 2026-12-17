@@ -109,12 +109,24 @@
         <form method="GET" action="{{ $urlAset }}">
             <input type="search" name="search" placeholder="Cari aset di sini..." aria-label="Cari aset">
         </form>
+        @php
+            $__pisahCabangDash = \App\Models\Cabang::pisahkanHeadOfficeDanCabang($daftarCabang);
+            $__hoDash = $__pisahCabangDash['head_office'];
+            $__cabangRegulerDash = $__pisahCabangDash['cabangs'];
+        @endphp
         <form method="GET" action="{{ $urlDashboard }}">
-            <select name="cabang" aria-label="Pilih cabang" onchange="this.form.requestSubmit()">
-                <option value="">Semua Cabang</option>
-                @foreach($daftarCabang as $pilihan)
-                    <option value="{{ $pilihan->id }}" @selected($cabangAktif?->id === $pilihan->id)>{{ $pilihan->nama_cabang }}</option>
-                @endforeach
+            <select name="cabang" aria-label="Pilih lokasi atau cabang" onchange="this.form.requestSubmit()">
+                <option value="">Semua Lokasi &amp; Cabang</option>
+                @if($__hoDash)
+                    <optgroup label="Kantor Pusat (Berdiri Sendiri)">
+                        <option value="{{ $__hoDash->id }}" @selected($cabangAktif?->id === $__hoDash->id)>{{ $__hoDash->nama_cabang }}</option>
+                    </optgroup>
+                @endif
+                <optgroup label="Daftar Cabang">
+                    @foreach($__cabangRegulerDash as $pilihan)
+                        <option value="{{ $pilihan->id }}" @selected($cabangAktif?->id === $pilihan->id)>{{ $pilihan->nama_cabang }}</option>
+                    @endforeach
+                </optgroup>
             </select>
         </form>
         <a class="dash-lonceng" href="#panel-tugas" title="{{ $totalTugas }} pengingat" data-no-loader>

@@ -63,6 +63,7 @@ class DataStokController extends Controller
         }
 
         DataStok::pastikanKolomBatasRestok();
+        DataStok::selaraskanNamaStokResmi();
         $semuaStok = DataStok::query()->get();
         $daftarSatuan = $semuaStok->pluck('satuan')
             ->map(fn ($s) => trim((string) $s))

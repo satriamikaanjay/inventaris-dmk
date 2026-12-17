@@ -148,6 +148,8 @@ class AuthController extends Controller
         $namaCabang = null;
         try {
             if (Schema::hasTable('cabangs')) {
+                \App\Models\Cabang::pastikanHeadOfficeSelaras();
+
                 if (Schema::hasColumn('users', 'cabang_id') && !empty($dbUser->cabang_id)) {
                     $cabObj = \App\Models\Cabang::find((int) $dbUser->cabang_id);
                     if ($cabObj) {
@@ -157,7 +159,7 @@ class AuthController extends Controller
                 }
 
                 // Fallback cerdas untuk akun role user lama yang belum diatur cabang_id-nya:
-                // cocokkan kata utuh nama cabang pada nama_lengkap / email jika tepat 1 cabang cocok
+                // cocokkan kata utuh nama cabang (termasuk alias HO / Head Office / Kantor Pusat) pada nama_lengkap / email
                 if ($cabangId === null && $normRole === 'user') {
                     $haystack = mb_strtolower(trim($uname . ' ' . (string) ($dbUser->email ?? '')), 'UTF-8');
                     $matchedCabangs = [];
@@ -166,9 +168,16 @@ class AuthController extends Controller
                         if ($cNama === '' || $cNama === '-') {
                             continue;
                         }
-                        $pattern = '/(^|[^a-z0-9])' . preg_quote(mb_strtolower($cNama, 'UTF-8'), '/') . '([^a-z0-9]|$)/u';
-                        if (preg_match($pattern, $haystack) === 1) {
-                            $matchedCabangs[] = $c;
+                        $kandidatPola = [mb_strtolower($cNama, 'UTF-8')];
+                        if (\App\Models\Cabang::apakahHeadOffice($cNama)) {
+                            $kandidatPola = array_merge($kandidatPola, ['ho', 'h.o', 'head office', 'headoffice', 'kantor pusat']);
+                        }
+                        foreach ($kandidatPola as $kata) {
+                            $pattern = '/(^|[^a-z0-9])' . preg_quote($kata, '/') . '([^a-z0-9]|$)/u';
+                            if (preg_match($pattern, $haystack) === 1) {
+                                $matchedCabangs[] = $c;
+                                break;
+                            }
                         }
                     }
                     if (count($matchedCabangs) === 1) {

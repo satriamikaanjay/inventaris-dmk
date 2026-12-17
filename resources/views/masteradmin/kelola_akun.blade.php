@@ -549,13 +549,25 @@
                         </div>
 
                         @if($kodeRole === 'user')
+                        @php
+                            $__pisahCabangAkun = \App\Models\Cabang::pisahkanHeadOfficeDanCabang($daftarCabang);
+                            $__hoAkun = $__pisahCabangAkun['head_office'];
+                            $__cabangRegulerAkun = $__pisahCabangAkun['cabangs'];
+                        @endphp
                         <div class="form-group">
-                            <label>Cabang User <span style="font-weight: 400; color: var(--text-muted);">(untuk filter aset di APK)</span></label>
+                            <label>Lokasi / Cabang User <span style="font-weight: 400; color: var(--text-muted);">(untuk filter aset di APK)</span></label>
                             <select name="cabang_id">
-                                <option value="">— Pilih Cabang (Opsional) —</option>
-                                @foreach($daftarCabang as $cab)
-                                    <option value="{{ $cab->id }}" {{ ($isiLama && (string) old('cabang_id') === (string) $cab->id) ? 'selected' : '' }}>{{ $cab->nama_cabang }}</option>
-                                @endforeach
+                                <option value="">— Pilih Head Office / Cabang (Opsional) —</option>
+                                @if($__hoAkun)
+                                    <optgroup label="Kantor Pusat (Berdiri Sendiri)">
+                                        <option value="{{ $__hoAkun->id }}" {{ ($isiLama && (string) old('cabang_id') === (string) $__hoAkun->id) ? 'selected' : '' }}>{{ $__hoAkun->nama_cabang }}</option>
+                                    </optgroup>
+                                @endif
+                                <optgroup label="Daftar Cabang">
+                                    @foreach($__cabangRegulerAkun as $cab)
+                                        <option value="{{ $cab->id }}" {{ ($isiLama && (string) old('cabang_id') === (string) $cab->id) ? 'selected' : '' }}>{{ $cab->nama_cabang }}</option>
+                                    @endforeach
+                                </optgroup>
                             </select>
                         </div>
                         @endif
@@ -585,9 +597,13 @@
                                         @if($akunSaya)<span class="akun-tag">Anda</span>@endif
                                         @if($kodeRole === 'user')
                                             @if($akun->cabang)
-                                                <span class="akun-tag" style="background: #fef3c7; color: #b45309;">Cabang: {{ $akun->cabang->nama_cabang }}</span>
+                                                @if(\App\Models\Cabang::apakahHeadOffice($akun->cabang->nama_cabang))
+                                                    <span class="akun-tag" style="background: #dbeafe; color: #1d4ed8;">{{ $akun->cabang->nama_cabang }}</span>
+                                                @else
+                                                    <span class="akun-tag" style="background: #fef3c7; color: #b45309;">Cabang: {{ $akun->cabang->nama_cabang }}</span>
+                                                @endif
                                             @else
-                                                <span class="akun-tag" style="background: #f1f5f9; color: #64748b;">Cabang belum diatur</span>
+                                                <span class="akun-tag" style="background: #f1f5f9; color: #64748b;">Lokasi belum diatur</span>
                                             @endif
                                         @endif
                                     </div>
@@ -620,13 +636,20 @@
                                 </div>
                                 @if($kodeRole === 'user')
                                 <div class="form-group">
-                                    <label>Cabang User <span style="font-weight: 400; color: var(--text-muted);">(aset yang tampil di APK)</span></label>
+                                    <label>Lokasi / Cabang User <span style="font-weight: 400; color: var(--text-muted);">(aset yang tampil di APK)</span></label>
                                     <select name="cabang_id">
                                         <option value="">— Semua / Belum Diatur —</option>
                                         @php $cabTerpilihEdit = $sedangEdit ? old('cabang_id') : $akun->cabang_id; @endphp
-                                        @foreach($daftarCabang as $cab)
-                                            <option value="{{ $cab->id }}" {{ (string) $cabTerpilihEdit === (string) $cab->id ? 'selected' : '' }}>{{ $cab->nama_cabang }}</option>
-                                        @endforeach
+                                        @if($__hoAkun)
+                                            <optgroup label="Kantor Pusat (Berdiri Sendiri)">
+                                                <option value="{{ $__hoAkun->id }}" {{ (string) $cabTerpilihEdit === (string) $__hoAkun->id ? 'selected' : '' }}>{{ $__hoAkun->nama_cabang }}</option>
+                                            </optgroup>
+                                        @endif
+                                        <optgroup label="Daftar Cabang">
+                                            @foreach($__cabangRegulerAkun as $cab)
+                                                <option value="{{ $cab->id }}" {{ (string) $cabTerpilihEdit === (string) $cab->id ? 'selected' : '' }}>{{ $cab->nama_cabang }}</option>
+                                            @endforeach
+                                        </optgroup>
                                     </select>
                                 </div>
                                 @endif

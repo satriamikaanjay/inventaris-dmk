@@ -10,14 +10,28 @@ class CabangController extends Controller
 {
     public function index()
     {
-        $cabangs = Cabang::withCount('asets')->orderBy('nama_cabang')->get();
+        Cabang::pastikanHeadOfficeSelaras();
+        $semua = Cabang::withCount('asets')->orderBy('nama_cabang')->get();
+        $terpisah = Cabang::pisahkanHeadOfficeDanCabang($semua);
+        $headOffice = $terpisah['head_office'];
+        $cabangs = $terpisah['cabangs'];
 
-        return view('masteradmin.cabang', compact('cabangs'));
+        return view('masteradmin.cabang', compact('cabangs', 'headOffice'));
     }
 
     public function store(Request $request)
     {
+        Cabang::pastikanHeadOfficeSelaras();
         $this->rapikanInput($request);
+
+        if (Cabang::apakahHeadOffice($request->nama_cabang)) {
+            $sudahAdaHo = Cabang::get()->first(fn (Cabang $c) => Cabang::apakahHeadOffice($c->nama_cabang));
+            if ($sudahAdaHo) {
+                return redirect()->route('cabang.index')->withErrors([
+                    'Head Office (Kantor Pusat) berdiri sendiri dan sudah terdaftar di sistem.',
+                ]);
+            }
+        }
 
         $request->validate([
             'nama_cabang' => ['required', 'string', 'max:100', 'unique:cabangs,nama_cabang'],
@@ -63,8 +77,9 @@ class CabangController extends Controller
 
     private function rapikanInput(Request $request): void
     {
+        $bersih = trim(preg_replace('/\s+/', ' ', (string) $request->input('nama_cabang')));
         $request->merge([
-            'nama_cabang' => trim(preg_replace('/\s+/', ' ', (string) $request->input('nama_cabang'))),
+            'nama_cabang' => Cabang::normalisasiNama($bersih),
         ]);
     }
 

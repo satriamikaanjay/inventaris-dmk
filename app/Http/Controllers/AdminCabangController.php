@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AdminCabang;
+use App\Models\Cabang;
 use App\Models\RiwayatAktivitas;
 use App\Support\RolePermission;
 use Illuminate\Http\Request;
@@ -14,8 +15,13 @@ class AdminCabangController extends Controller
 {
     public function index()
     {
-        $cabangs = AdminCabang::withCount('asets')->orderBy('nama_cabang')->get();
-        return view('admin.cabang', compact('cabangs'));
+        Cabang::pastikanHeadOfficeSelaras();
+        $semua = AdminCabang::withCount('asets')->orderBy('nama_cabang')->get();
+        $terpisah = Cabang::pisahkanHeadOfficeDanCabang($semua);
+        $headOffice = $terpisah['head_office'];
+        $cabangs = $terpisah['cabangs'];
+
+        return view('admin.cabang', compact('cabangs', 'headOffice'));
     }
 
     public function store(Request $request)
@@ -25,7 +31,18 @@ class AdminCabangController extends Controller
             return RolePermission::denyResponse($request, 'Anda tidak memiliki izin menambah Cabang. Hubungi Master Admin.');
         }
 
+        Cabang::pastikanHeadOfficeSelaras();
         $this->rapikanInput($request);
+        if (Cabang::apakahHeadOffice($request->nama_cabang)) {
+            $sudahAdaHo = AdminCabang::get()->first(fn ($c) => Cabang::apakahHeadOffice($c->nama_cabang));
+            if ($sudahAdaHo) {
+                $err = 'Head Office (Kantor Pusat) berdiri sendiri dan sudah terdaftar di sistem.';
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $err], 422);
+                }
+                return back()->withErrors(['error' => $err]);
+            }
+        }
         $validated = $request->validate([
             'nama_cabang' => ['required', 'string', 'max:100', 'unique:cabangs,nama_cabang'],
         ], $this->pesan());
@@ -99,8 +116,9 @@ class AdminCabangController extends Controller
 
     private function rapikanInput(Request $request): void
     {
+        $bersih = trim(preg_replace('/\s+/', ' ', (string) $request->input('nama_cabang')));
         $request->merge([
-            'nama_cabang' => trim(preg_replace('/\s+/', ' ', (string) $request->input('nama_cabang'))),
+            'nama_cabang' => Cabang::normalisasiNama($bersih),
         ]);
     }
 

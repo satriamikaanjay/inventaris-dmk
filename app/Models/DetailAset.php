@@ -764,4 +764,88 @@ class DetailAset extends Model
 
         return $diperbarui;
     }
+
+    /**
+     * Pastikan tabel riwayat_perpindahans tersedia agar pencatatan mutasi (mis. Gudang -> HRD) selalu tersimpan.
+     */
+    public static function pastikanTabelRiwayatPerpindahan(): bool
+    {
+        try {
+            if (! \Illuminate\Support\Facades\Schema::hasTable('riwayat_perpindahans')) {
+                \Illuminate\Support\Facades\Schema::create('riwayat_perpindahans', function (\Illuminate\Database\Schema\Blueprint $table) {
+                    $table->bigIncrements('id');
+                    $table->unsignedBigInteger('aset_id')->nullable()->index();
+                    $table->string('kode_aset', 120)->nullable()->index();
+                    $table->string('nama_aset', 255)->nullable();
+                    $table->unsignedBigInteger('kategori_id')->nullable();
+                    $table->string('kategori_nama', 120)->nullable();
+                    $table->unsignedBigInteger('cabang_asal_id')->nullable();
+                    $table->string('cabang_asal', 120)->nullable();
+                    $table->string('ruangan_asal', 120)->nullable();
+                    $table->unsignedBigInteger('cabang_tujuan_id')->nullable();
+                    $table->string('cabang_tujuan', 120)->nullable();
+                    $table->string('ruangan_tujuan', 120)->nullable();
+                    $table->string('penanggung_jawab', 150)->nullable();
+                    $table->string('sumber', 60)->default('Edit Aset');
+                    $table->string('nomor_referensi', 100)->nullable();
+                    $table->text('keterangan')->nullable();
+                    $table->date('tanggal_perpindahan')->nullable()->index();
+                    $table->unsignedBigInteger('created_by')->nullable();
+                    $table->timestamps();
+                });
+            }
+
+            return true;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Mencatat 1 baris log riwayat perpindahan aset ke tabel riwayat_perpindahans.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function catatRiwayatPerpindahan(array $data): void
+    {
+        try {
+            if (! self::pastikanTabelRiwayatPerpindahan()) {
+                return;
+            }
+
+            $cabAsal = trim((string) ($data['cabang_asal'] ?? '-')) ?: '-';
+            $ruangAsal = self::normalisasiRuangan($data['ruangan_asal'] ?? '-');
+            $cabTujuan = trim((string) ($data['cabang_tujuan'] ?? $cabAsal)) ?: $cabAsal;
+            $ruangTujuan = self::normalisasiRuangan($data['ruangan_tujuan'] ?? '-');
+            $ket = trim((string) ($data['keterangan'] ?? ''));
+            if ($ket === '' || $ket === '-') {
+                $ket = 'Perpindahan dari '.$ruangAsal.' ('.$cabAsal.') ke '.$ruangTujuan.' ('.$cabTujuan.')';
+            }
+
+            DB::table('riwayat_perpindahans')->insert([
+                'aset_id' => ! empty($data['aset_id']) ? (int) $data['aset_id'] : null,
+                'kode_aset' => trim((string) ($data['kode_aset'] ?? '-')) ?: '-',
+                'nama_aset' => trim((string) ($data['nama_aset'] ?? '-')) ?: '-',
+                'kategori_id' => ! empty($data['kategori_id']) ? (int) $data['kategori_id'] : null,
+                'kategori_nama' => trim((string) ($data['kategori_nama'] ?? '-')) ?: '-',
+                'cabang_asal_id' => ! empty($data['cabang_asal_id']) ? (int) $data['cabang_asal_id'] : null,
+                'cabang_asal' => $cabAsal,
+                'ruangan_asal' => $ruangAsal,
+                'cabang_tujuan_id' => ! empty($data['cabang_tujuan_id']) ? (int) $data['cabang_tujuan_id'] : null,
+                'cabang_tujuan' => $cabTujuan,
+                'ruangan_tujuan' => $ruangTujuan,
+                'penanggung_jawab' => trim((string) ($data['penanggung_jawab'] ?? '-')) ?: '-',
+                'sumber' => trim((string) ($data['sumber'] ?? 'Edit Aset')) ?: 'Edit Aset',
+                'nomor_referensi' => trim((string) ($data['nomor_referensi'] ?? '-')) ?: '-',
+                'keterangan' => $ket,
+                'tanggal_perpindahan' => ! empty($data['tanggal_perpindahan'])
+                    ? substr(trim((string) $data['tanggal_perpindahan']), 0, 10)
+                    : date('Y-m-d'),
+                'created_by' => $data['created_by'] ?? (\Illuminate\Support\Facades\Auth::check() ? \Illuminate\Support\Facades\Auth::id() : null),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        } catch (\Throwable $e) {
+        }
+    }
 }

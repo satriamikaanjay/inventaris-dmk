@@ -168,4 +168,148 @@ class DataStok extends Model
     {
         return ((int) $this->jumlah) <= $this->batasRestokEfektif();
     }
+
+    private static bool $stokResmiSudahDiselaraskan = false;
+
+    /**
+     * Normalisasi nama & penggabungan item Data Stok resmi:
+     * 1. Aqua & Cleo (Galon Aqua, Galon Cleo, Aqua, Cleo) digabung menjadi 1 item: "Air Mineral".
+     * 2. "Paku Packing" diubah menjadi "Paku".
+     * Berjalan idempoten dan aman jika sudah terselaraskan.
+     */
+    public static function selaraskanNamaStokResmi(bool $paksa = false): void
+    {
+        if (self::$stokResmiSudahDiselaraskan && ! $paksa) {
+            return;
+        }
+        self::$stokResmiSudahDiselaraskan = true;
+
+        try {
+            if (! Schema::hasTable('data_stoks')) {
+                return;
+            }
+
+            $semua = self::orderBy('urutan')->orderBy('id')->get();
+            if ($semua->isEmpty()) {
+                return;
+            }
+
+            // 1. Gabungkan Aqua & Cleo menjadi 1 item: "Air Mineral"
+            $barisAir = $semua->filter(function (self $item) {
+                $nm = mb_strtolower(trim((string) preg_replace('/\s+/', ' ', (string) $item->nama_barang)), 'UTF-8');
+
+                return in_array($nm, ['aqua', 'cleo', 'galon aqua', 'galon cleo', 'air mineral'], true)
+                    || str_contains($nm, 'galon aqua')
+                    || str_contains($nm, 'galon cleo')
+                    || $nm === 'air mineral galon';
+            })->values();
+
+            $adaAquaAtauCleo = $barisAir->contains(function (self $item) {
+                $nm = mb_strtolower(trim((string) $item->nama_barang), 'UTF-8');
+
+                return str_contains($nm, 'aqua') || str_contains($nm, 'cleo');
+            });
+
+            if ($adaAquaAtauCleo && $barisAir->isNotEmpty()) {
+                \Illuminate\Support\Facades\DB::transaction(function () use ($barisAir) {
+                    $utama = $barisAir->first(fn (self $r) => strcasecmp(trim((string) $r->nama_barang), 'Air Mineral') === 0)
+                        ?? $barisAir->first();
+                    $lainnya = $barisAir->filter(fn (self $r) => (int) $r->id !== (int) $utama->id)->values();
+
+                    $totalJumlah = (int) $barisAir->sum(fn (self $r) => max(0, (int) $r->jumlah));
+                    $hargaTerpilih = (float) ($utama->harga ?? 0);
+                    $fotoTerpilih = $utama->foto_barang;
+                    $satuanTerpilih = trim((string) ($utama->satuan ?? '')) ?: 'Buah';
+
+                    foreach ($lainnya as $dup) {
+                        if ($hargaTerpilih <= 0 && (float) ($dup->harga ?? 0) > 0) {
+                            $hargaTerpilih = (float) $dup->harga;
+                        }
+                        if (empty($fotoTerpilih) && ! empty($dup->foto_barang)) {
+                            $fotoTerpilih = $dup->foto_barang;
+                        }
+                        if (($satuanTerpilih === '' || $satuanTerpilih === '-') && ! empty($dup->satuan)) {
+                            $satuanTerpilih = (string) $dup->satuan;
+                        }
+                    }
+
+                    $dupIds = $lainnya->pluck('id')->map(fn ($id) => (int) $id)->all();
+                    if (! empty($dupIds)) {
+                        if (Schema::hasTable('pengajuan_asets') && Schema::hasColumn('pengajuan_asets', 'data_stok_id')) {
+                            \Illuminate\Support\Facades\DB::table('pengajuan_asets')
+                                ->whereIn('data_stok_id', $dupIds)
+                                ->update(['data_stok_id' => $utama->id]);
+                        }
+                        self::whereIn('id', $dupIds)->delete();
+                    }
+
+                    $updateUtama = [
+                        'nama_barang' => 'Air Mineral',
+                        'jumlah' => $totalJumlah,
+                        'satuan' => $satuanTerpilih,
+                        'foto_barang' => $fotoTerpilih,
+                    ];
+                    if (self::punyaKolomHarga()) {
+                        $updateUtama['harga'] = $hargaTerpilih;
+                    }
+                    $utama->update($updateUtama);
+                });
+            }
+
+            // 2. Ubah "Paku Packing" menjadi "Paku" (gabung aman jika "Paku" sudah ada)
+            $barisPakuPacking = self::whereRaw("LOWER(TRIM(nama_barang)) = 'paku packing'")->orderBy('id')->get();
+            if ($barisPakuPacking->isNotEmpty()) {
+                \Illuminate\Support\Facades\DB::transaction(function () use ($barisPakuPacking) {
+                    $existingPaku = self::whereRaw("LOWER(TRIM(nama_barang)) = 'paku'")->orderBy('id')->first();
+
+                    if ($existingPaku) {
+                        $tambahan = (int) $barisPakuPacking->sum(fn (self $r) => max(0, (int) $r->jumlah));
+                        $dupIds = $barisPakuPacking->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+                        if (Schema::hasTable('pengajuan_asets') && Schema::hasColumn('pengajuan_asets', 'data_stok_id')) {
+                            \Illuminate\Support\Facades\DB::table('pengajuan_asets')
+                                ->whereIn('data_stok_id', $dupIds)
+                                ->update(['data_stok_id' => $existingPaku->id]);
+                        }
+
+                        $updatePaku = ['jumlah' => max(0, (int) $existingPaku->jumlah) + $tambahan];
+                        if (empty($existingPaku->foto_barang)) {
+                            $fotoAlt = $barisPakuPacking->first(fn (self $r) => ! empty($r->foto_barang))?->foto_barang;
+                            if ($fotoAlt) {
+                                $updatePaku['foto_barang'] = $fotoAlt;
+                            }
+                        }
+                        if (self::punyaKolomHarga() && (float) ($existingPaku->harga ?? 0) <= 0) {
+                            $hargaAlt = (float) ($barisPakuPacking->first(fn (self $r) => (float) ($r->harga ?? 0) > 0)?->harga ?? 0);
+                            if ($hargaAlt > 0) {
+                                $updatePaku['harga'] = $hargaAlt;
+                            }
+                        }
+                        $existingPaku->update($updatePaku);
+                        self::whereIn('id', $dupIds)->delete();
+                    } else {
+                        $utamaPaku = $barisPakuPacking->first();
+                        $lainnyaPaku = $barisPakuPacking->slice(1);
+                        $totalPaku = (int) $barisPakuPacking->sum(fn (self $r) => max(0, (int) $r->jumlah));
+                        $dupIds = $lainnyaPaku->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+                        if (! empty($dupIds)) {
+                            if (Schema::hasTable('pengajuan_asets') && Schema::hasColumn('pengajuan_asets', 'data_stok_id')) {
+                                \Illuminate\Support\Facades\DB::table('pengajuan_asets')
+                                    ->whereIn('data_stok_id', $dupIds)
+                                    ->update(['data_stok_id' => $utamaPaku->id]);
+                            }
+                            self::whereIn('id', $dupIds)->delete();
+                        }
+
+                        $utamaPaku->update([
+                            'nama_barang' => 'Paku',
+                            'jumlah' => $totalPaku,
+                        ]);
+                    }
+                });
+            }
+        } catch (\Throwable $e) {
+        }
+    }
 }

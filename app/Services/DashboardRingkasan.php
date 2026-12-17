@@ -44,6 +44,8 @@ class DashboardRingkasan
     {
         try {
             Kategori::selaraskanKategoriMurni();
+            Cabang::pastikanHeadOfficeSelaras();
+            DataStok::selaraskanNamaStokResmi();
         } catch (\Throwable $e) {
         }
 
@@ -100,10 +102,10 @@ class DashboardRingkasan
     }
 
     public const JENIS_PENGAJUAN = [
+        'lainnya_aset' => 'Pengajuan Aset',
         'perpindahan' => 'Pengajuan Perpindahan',
         'peleburan' => 'Pengajuan Peleburan',
         'servis' => 'Pengajuan Servis',
-        'lainnya_aset' => 'Pengajuan Lainnya (Data Aset)',
         'permintaan' => 'Pengajuan Permintaan (Data Stok)',
         'lainnya_stok' => 'Pengajuan Lainnya (Data Stok)',
     ];

@@ -36,6 +36,9 @@ class LaporanDataStokController extends Controller
         $routeNames = $this->resolveRouteNames($isMasterAdmin);
         $filter = $this->ambilFilter($request);
 
+        Cabang::pastikanHeadOfficeSelaras();
+        DataStok::selaraskanNamaStokResmi();
+
         $daftarCabang = Schema::hasTable('cabangs')
             ? Cabang::orderBy('nama_cabang')->get(['id', 'nama_cabang'])
             : collect();
@@ -118,12 +121,14 @@ class LaporanDataStokController extends Controller
         }
 
         AdminPengajuanController::pastikanTabelTersedia();
+        Cabang::pastikanHeadOfficeSelaras();
+        DataStok::selaraskanNamaStokResmi();
 
         $rawItems = $request->input('items');
         $isMultiInput = is_array($rawItems) && count($rawItems) > 0;
 
         $rules = [
-            'pemohon' => 'required|string|max:150',
+            'pemohon' => 'nullable|string|max:150',
             'divisi' => 'nullable|string|max:120',
             'cabang' => 'required|string|max:120',
             'tanggal_pengajuan' => 'required|date',
@@ -146,8 +151,7 @@ class LaporanDataStokController extends Controller
         }
 
         $validated = $request->validate($rules, [
-            'pemohon.required' => 'Nama pemohon wajib diisi.',
-            'cabang.required' => 'Cabang pemohon wajib dipilih atau diisi.',
+            'cabang.required' => 'Cabang wajib dipilih atau diisi.',
             'unit_jumlah.required' => 'Jumlah permintaan wajib diisi.',
             'unit_jumlah.min' => 'Jumlah permintaan minimal 1.',
             'items.required' => 'Tambahkan minimal 1 item barang stok.',
@@ -205,15 +209,36 @@ class LaporanDataStokController extends Controller
             ];
         }
 
-        $cabangNama = trim((string) $validated['cabang']);
+        $cabangNama = Cabang::normalisasiNama((string) $validated['cabang']);
         $cabangObj = Schema::hasTable('cabangs')
-            ? Cabang::where('nama_cabang', $cabangNama)->first()
+            ? Cabang::whereRaw('LOWER(TRIM(nama_cabang)) = ?', [mb_strtolower($cabangNama, 'UTF-8')])->first()
             : null;
+        if ($cabangObj) {
+            $cabangNama = (string) $cabangObj->nama_cabang;
+        }
 
         $statusAwal = trim((string) ($validated['status'] ?? 'Menunggu')) ?: 'Menunggu';
+
+        // Revisi 1: Ketika stok barang 0, tidak bisa langsung ACC (Disetujui)
+        if ($statusAwal === 'Disetujui') {
+            foreach ($daftarItemSiap as $cekItem) {
+                $sObjCek = $cekItem['stok_obj'];
+                if ($sObjCek && (int) $sObjCek->jumlah <= 0) {
+                    $errStokNol = 'Tidak dapat di-ACC: Stok barang "'.$sObjCek->nama_barang.'" saat ini 0 (habis). Silakan restok terlebih dahulu atau simpan sebagai Menunggu.';
+                    if ($request->ajax() || $request->wantsJson()) {
+                        return response()->json(['success' => false, 'message' => $errStokNol, 'stok_kosong' => true], 422);
+                    }
+
+                    return redirect()->back()->withErrors(['status' => $errStokNol])->withInput();
+                }
+            }
+        }
+
         $roleUser = Auth::user()?->role;
         $isMaster = RolePermission::isMasterAdmin($roleUser);
-        $pemohonNama = trim((string) $validated['pemohon']);
+        // Revisi 2: Permintaan dari cabang dipatenkan dengan cabang saja tanpa pilihan pemohon terpisah
+        $pemohonInput = trim((string) ($validated['pemohon'] ?? ''));
+        $pemohonNama = $pemohonInput !== '' ? $pemohonInput : $cabangNama;
         $divisiNama = trim((string) ($validated['divisi'] ?? '-')) ?: '-';
         $prioritasNama = trim((string) ($validated['prioritas'] ?? 'Normal')) ?: 'Normal';
         $keteranganTeks = trim((string) ($validated['keterangan'] ?? '-')) ?: '-';
@@ -360,6 +385,17 @@ class LaporanDataStokController extends Controller
 
         $jumlahDisetujuiFinal = null;
         if (strtolower(trim((string) ($row->jenis ?? ''))) === 'permintaan' && in_array($statusBaru, ['Disetujui', 'Selesai'], true)) {
+            DataStok::selaraskanNamaStokResmi();
+            $stokCheckAcc = AdminPengajuanController::cariDataStokUntukPermintaan($row);
+            if ($stokCheckAcc && empty($row->stok_sudah_dipotong) && (int) $stokCheckAcc->jumlah <= 0) {
+                $errMsg = 'Tidak dapat di-ACC: Stok barang "'.$stokCheckAcc->nama_barang.'" saat ini 0 (habis). Silakan restok terlebih dahulu.';
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $errMsg, 'stok_kosong' => true], 422);
+                }
+
+                return redirect()->back()->withErrors(['status' => $errMsg]);
+            }
+
             $rawJmlAcc = $request->has('jumlah_disetujui')
                 ? $request->input('jumlah_disetujui')
                 : ($request->has('unit_disetujui') ? $request->input('unit_disetujui') : null);
@@ -386,14 +422,7 @@ class LaporanDataStokController extends Controller
 
             $qtyDimintaAwal = max(1, (int) ($row->unit_jumlah ?? 1));
             if ($jumlahDisetujuiFinal !== $qtyDimintaAwal) {
-                $stokObjHarga = null;
-                if (Schema::hasTable('data_stoks')) {
-                    if (! empty($row->data_stok_id)) {
-                        $stokObjHarga = DataStok::find((int) $row->data_stok_id);
-                    } elseif (! empty($row->nama_aset) && $row->nama_aset !== '-') {
-                        $stokObjHarga = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [mb_strtolower(trim((string) $row->nama_aset))])->first();
-                    }
-                }
+                $stokObjHarga = $stokCheckAcc;
                 if ($stokObjHarga && (float) $stokObjHarga->harga > 0) {
                     $dataUpdate['nilai_estimasi'] = round((float) $stokObjHarga->harga * $jumlahDisetujuiFinal, 2);
                 } elseif ((float) ($row->nilai_estimasi ?? 0) > 0) {

@@ -431,10 +431,41 @@ class ItemController extends Controller
             $fotoBarangBaru = null;
         }
 
+        // Tangkap posisi lama sebelum update untuk mendeteksi perpindahan (mis. Gudang -> HRD atau antar cabang)
+        $detail->loadMissing(['item', 'kategori', 'cabang']);
+        $cabangIdLama = $detail->cabang_id ? (int) $detail->cabang_id : null;
+        $cabangNamaLama = $detail->cabang ? (string) $detail->cabang->nama_cabang : (trim((string) ($detail->lokasi_saat_ini ?? '-')) ?: '-');
+        $ruanganLama = DetailAset::normalisasiRuangan($detail->Ruangan);
+        $riwayatMutasiLama = trim((string) ($detail->riwayat_mutasi ?? ''));
+
+        $cabangIdBaru = $request->cabang_id ? (int) $request->cabang_id : $cabangIdLama;
+        $cabangObjBaru = $cabangIdBaru ? Cabang::find($cabangIdBaru) : null;
+        $cabangNamaBaru = $cabangObjBaru ? (string) $cabangObjBaru->nama_cabang : $cabangNamaLama;
+        $ruanganBaru = DetailAset::normalisasiRuangan($request->Ruangan);
+
+        $ruanganBerubah = mb_strtolower($ruanganLama, 'UTF-8') !== mb_strtolower($ruanganBaru, 'UTF-8');
+        $cabangBerubah = $cabangIdLama !== $cabangIdBaru;
+        $adaPerpindahan = $ruanganBerubah || $cabangBerubah;
+
+        $inputRiwayatMutasi = trim((string) ($request->riwayat_mutasi ?? ''));
+        $mutasiFinal = $inputRiwayatMutasi !== '' ? $inputRiwayatMutasi : '-';
+        $tanggalMutasiFinal = $request->filled('tanggal_mutasi') ? $request->tanggal_mutasi : null;
+
+        if ($adaPerpindahan) {
+            $ringkasanPindah = 'Perpindahan dari '.$ruanganLama.' ('.$cabangNamaLama.') ke '.$ruanganBaru.' ('.$cabangNamaBaru.')';
+            // Jika user tidak mengetik riwayat mutasi baru (masih kosong, '-', atau sama dengan riwayat lama), isi otomatis
+            if ($mutasiFinal === '-' || strcasecmp($mutasiFinal, $riwayatMutasiLama) === 0) {
+                $mutasiFinal = $ringkasanPindah;
+            }
+            if (empty($tanggalMutasiFinal)) {
+                $tanggalMutasiFinal = date('Y-m-d');
+            }
+        }
+
         $detail->update([
             'item_id' => $request->item_id ?? $detail->item_id,
             'kategori_id' => $request->kategori_id,
-            'cabang_id' => $request->cabang_id ?? $detail->cabang_id,
+            'cabang_id' => $cabangIdBaru,
             'kategori' => $namaKategori,
             'kode_aset' => $request->kode_aset ?? $detail->kode_aset,
             'nomor_seri' => $request->nomor_seri ?? $detail->nomor_seri,
@@ -444,8 +475,8 @@ class ItemController extends Controller
             'harga_beli' => $request->harga_beli ?? 0,
             'vendor_pengadaan' => $request->vendor_pengadaan ?? '-',
             'no_berita_acara' => $request->no_berita_acara ?? '-',
-            'Ruangan' => DetailAset::normalisasiRuangan($request->Ruangan),
-            'lokasi_saat_ini' => $request->lokasi_saat_ini ?? '-',
+            'Ruangan' => $ruanganBaru,
+            'lokasi_saat_ini' => $request->filled('lokasi_saat_ini') ? $request->lokasi_saat_ini : ($cabangNamaBaru ?: '-'),
             'penanggung_jawab' => $request->penanggung_jawab ?? '-',
             'status_aset' => $request->status_aset ?? 'Tersedia',
             'status_berjalan' => $statusBerjalanValid,
@@ -454,8 +485,8 @@ class ItemController extends Controller
             'biaya_servis' => $request->biaya_servis ?? 0,
             'servis_terakhir' => $request->filled('servis_terakhir') ? $request->servis_terakhir : null,
             'servis_berikutnya' => $request->filled('servis_berikutnya') ? $request->servis_berikutnya : null,
-            'riwayat_mutasi' => $request->riwayat_mutasi ?? '-',
-            'tanggal_mutasi' => $request->filled('tanggal_mutasi') ? $request->tanggal_mutasi : null,
+            'riwayat_mutasi' => $mutasiFinal,
+            'tanggal_mutasi' => $tanggalMutasiFinal,
             'status_peleburan' => $request->status_peleburan ?? '-',
             'tanggal_peleburan' => $request->has('tanggal_peleburan')
                             ? ($request->filled('tanggal_peleburan') ? $request->tanggal_peleburan : null)
@@ -465,6 +496,28 @@ class ItemController extends Controller
             'lampiran' => json_encode($existingFiles),
             'foto_barang' => $fotoBarangBaru,
         ]);
+
+        if ($adaPerpindahan) {
+            $itemBaruObj = Item::find($detail->item_id);
+            DetailAset::catatRiwayatPerpindahan([
+                'aset_id' => $detail->aset_id,
+                'kode_aset' => $detail->kode_aset,
+                'nama_aset' => $itemBaruObj?->nama_aset ?? ($detail->item?->nama_aset ?? '-'),
+                'kategori_id' => $detail->kategori_id,
+                'kategori_nama' => $namaKategori,
+                'cabang_asal_id' => $cabangIdLama,
+                'cabang_asal' => $cabangNamaLama,
+                'ruangan_asal' => $ruanganLama,
+                'cabang_tujuan_id' => $cabangIdBaru,
+                'cabang_tujuan' => $cabangNamaBaru,
+                'ruangan_tujuan' => $ruanganBaru,
+                'penanggung_jawab' => $detail->penanggung_jawab,
+                'sumber' => 'Edit Data Aset',
+                'nomor_referensi' => $detail->kode_aset,
+                'keterangan' => $mutasiFinal,
+                'tanggal_perpindahan' => $tanggalMutasiFinal ?: date('Y-m-d'),
+            ]);
+        }
 
         if (Auth::check()) {
             RiwayatAktivitas::create([

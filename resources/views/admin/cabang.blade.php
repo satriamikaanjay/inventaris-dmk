@@ -423,6 +423,25 @@
         </div>
         @endif
 
+        @if(!empty($headOffice))
+        <div class="card-box" style="border-left: 5px solid #1a4f91; background: linear-gradient(135deg, #f8fbff 0%, #ffffff 100%);">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                <div>
+                    <div style="display: inline-flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                        <span style="background: #dbeafe; color: #1d4ed8; font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; letter-spacing: 0.4px; text-transform: uppercase;">Kantor Pusat • Berdiri Sendiri</span>
+                    </div>
+                    <h2 style="font-size: 20px; font-weight: 800; color: #0f172a; margin-top: 2px;">{{ $headOffice->nama_cabang }}</h2>
+                    <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 2px;">Head Office berdiri sendiri sebagai kantor pusat dan tidak digabungkan ke dalam daftar cabang.</p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="background: var(--primary-color); color: #fff; font-size: 13px; font-weight: 800; padding: 8px 16px; border-radius: 10px;" title="Jumlah aset di Head Office">
+                        {{ number_format($headOffice->asets_count ?? 0, 0, ',', '.') }} Aset
+                    </span>
+                </div>
+            </div>
+        </div>
+        @endif
+
         <div class="layout-grid">
 
             <div class="card-box" style="align-self: start; border-top: 4px solid var(--primary-color);">
@@ -440,7 +459,7 @@
             </div>
 
             <div class="card-box">
-                <h2 class="section-title">Daftar Cabang Tersimpan</h2>
+                <h2 class="section-title">Daftar Cabang Tersimpan <span style="font-size: 12px; font-weight: 700; color: #64748b; margin-left: 6px;">({{ $cabangs->count() }} Cabang)</span></h2>
                 <div class="category-chips" style="flex-direction: row; flex-wrap: wrap;">
                     @forelse($cabangs as $cabang)
                     <div class="chip-wrapper" id="chip-wrapper-cab-{{ $cabang->id }}" onclick="toggleChipActions(this)" style="width: auto;">

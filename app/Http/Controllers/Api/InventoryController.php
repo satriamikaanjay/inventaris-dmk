@@ -15,6 +15,7 @@ class InventoryController extends Controller
     public function index()
     {
         try {
+            Cabang::pastikanHeadOfficeSelaras();
             $asetList = DetailAset::with(['item', 'kategori', 'cabang'])->get();
 
             // Kumpulkan daftar ruangan unik per cabang (hanya ruangan valid selain '-')
@@ -124,6 +125,7 @@ class InventoryController extends Controller
     public function branches()
     {
         try {
+            Cabang::pastikanHeadOfficeSelaras();
             $cabangList = Cabang::select('id', 'nama_cabang')->get();
             $asetRooms = DetailAset::select('cabang_id', 'Ruangan')
                 ->whereNotNull('Ruangan')
@@ -163,6 +165,7 @@ class InventoryController extends Controller
             if (!Schema::hasTable('data_stoks')) {
                 return response()->json(['status' => 'success', 'total' => 0, 'data' => []], 200);
             }
+            DataStok::selaraskanNamaStokResmi();
             $stoks = DataStok::orderBy('urutan')->orderBy('id')->get()->map(function (DataStok $s) {
                 return [
                     'id'          => $s->id,

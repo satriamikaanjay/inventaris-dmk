@@ -465,6 +465,8 @@ class AdminPengajuanController extends Controller
     public function index(Request $request)
     {
         self::pastikanTabelTersedia();
+        Cabang::pastikanHeadOfficeSelaras();
+        DataStok::selaraskanNamaStokResmi();
 
         $pengajuanList = collect();
         try {
@@ -591,6 +593,17 @@ class AdminPengajuanController extends Controller
 
         $jumlahDisetujuiFinal = null;
         if ($normJenisRow === 'permintaan' && in_array($statusBaru, ['Disetujui', 'Selesai'], true)) {
+            DataStok::selaraskanNamaStokResmi();
+            $stokCheckAcc = self::cariDataStokUntukPermintaan($row);
+            if ($stokCheckAcc && empty($row->stok_sudah_dipotong) && (int) $stokCheckAcc->jumlah <= 0) {
+                $errMsg = 'Tidak dapat di-ACC: Stok barang "'.$stokCheckAcc->nama_barang.'" saat ini 0 (habis). Silakan restok terlebih dahulu.';
+                if ($request->wantsJson() || $request->ajax()) {
+                    return response()->json(['success' => false, 'message' => $errMsg, 'stok_kosong' => true], 422);
+                }
+
+                return redirect()->back()->withErrors([$errMsg]);
+            }
+
             $rawJmlAcc = $request->has('jumlah_disetujui')
                 ? $request->input('jumlah_disetujui')
                 : ($request->has('unit_disetujui') ? $request->input('unit_disetujui') : null);
@@ -617,14 +630,7 @@ class AdminPengajuanController extends Controller
 
             $qtyDimintaAwal = max(1, (int) ($row->unit_jumlah ?? 1));
             if ($jumlahDisetujuiFinal !== $qtyDimintaAwal) {
-                $stokObjHarga = null;
-                if (Schema::hasTable('data_stoks')) {
-                    if (! empty($row->data_stok_id)) {
-                        $stokObjHarga = DataStok::find((int) $row->data_stok_id);
-                    } elseif (! empty($row->nama_aset) && $row->nama_aset !== '-') {
-                        $stokObjHarga = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [mb_strtolower(trim((string) $row->nama_aset))])->first();
-                    }
-                }
+                $stokObjHarga = $stokCheckAcc;
                 if ($stokObjHarga && (float) $stokObjHarga->harga > 0) {
                     $dataUpdate['nilai_estimasi'] = round((float) $stokObjHarga->harga * $jumlahDisetujuiFinal, 2);
                 } elseif ((float) ($row->nilai_estimasi ?? 0) > 0) {
@@ -695,11 +701,13 @@ class AdminPengajuanController extends Controller
                         : 'Aset Tidak Berjalan';
                 }
 
+                $cabangAsalIdLama = $asetDipilih->cabang_id ? (int) $asetDipilih->cabang_id : null;
+                $ruanganAsalLama = DetailAset::normalisasiRuangan($asetDipilih->Ruangan);
                 $updateAsetDipilih = [
                     'Ruangan' => $ruanganBaru,
                     'lokasi_saat_ini' => $namaCabangTujuanFinal,
                     'tanggal_mutasi' => date('Y-m-d'),
-                    'riwayat_mutasi' => 'Diberikan dari '.$cabangAsalAset.' ke '.$namaCabangTujuanFinal.' ('.$ruanganBaru.') via Pengajuan Aset ['.$row->nomor_pengajuan.']',
+                    'riwayat_mutasi' => 'Diberikan dari '.$cabangAsalAset.' ('.$ruanganAsalLama.') ke '.$namaCabangTujuanFinal.' ('.$ruanganBaru.') via Pengajuan Aset ['.$row->nomor_pengajuan.']',
                     'status_berjalan' => $tipeBerjalanBaru,
                 ];
                 if ($targetCabangObj) {
@@ -709,6 +717,25 @@ class AdminPengajuanController extends Controller
                     $updateAsetDipilih['penanggung_jawab'] = $row->pemohon;
                 }
                 $asetDipilih->update($updateAsetDipilih);
+
+                DetailAset::catatRiwayatPerpindahan([
+                    'aset_id' => $asetDipilih->aset_id,
+                    'kode_aset' => $asetDipilih->kode_aset,
+                    'nama_aset' => $namaItemAset,
+                    'kategori_id' => $asetDipilih->kategori_id,
+                    'kategori_nama' => $asetDipilih->kategori?->nama_kategori ?? ($row->kategori_nama ?? '-'),
+                    'cabang_asal_id' => $cabangAsalIdLama,
+                    'cabang_asal' => $cabangAsalAset,
+                    'ruangan_asal' => $ruanganAsalLama,
+                    'cabang_tujuan_id' => $targetCabangObj?->id ?? $asetDipilih->cabang_id,
+                    'cabang_tujuan' => $namaCabangTujuanFinal,
+                    'ruangan_tujuan' => $ruanganBaru,
+                    'penanggung_jawab' => (! empty($row->pemohon) && $row->pemohon !== '-') ? $row->pemohon : $asetDipilih->penanggung_jawab,
+                    'sumber' => 'Pengajuan Aset',
+                    'nomor_referensi' => $row->nomor_pengajuan,
+                    'keterangan' => $updateAsetDipilih['riwayat_mutasi'],
+                    'tanggal_perpindahan' => date('Y-m-d'),
+                ]);
 
                 $dataUpdate['aset_id'] = $asetDipilih->aset_id;
                 $dataUpdate['kode_aset'] = $asetDipilih->kode_aset;
@@ -853,9 +880,15 @@ class AdminPengajuanController extends Controller
                         ? $targetCabangObj->nama_cabang
                         : ($cabangTujuanTeks !== '' && $cabangTujuanTeks !== '-' ? $cabangTujuanTeks : ($aset->lokasi_saat_ini ?: '-'));
 
+                    $cabangAsalIdPindah = $aset->cabang_id ? (int) $aset->cabang_id : null;
+                    $ruanganAsalPindah = DetailAset::normalisasiRuangan($row->ruangan_asal ?: $aset->Ruangan);
+                    $cabangAsalNamaPindah = ($row->cabang_asal && $row->cabang_asal !== '-')
+                        ? (string) $row->cabang_asal
+                        : ($aset->cabang?->nama_cabang ?? ($aset->lokasi_saat_ini ?: '-'));
+
                     $updateAset = [
                         'Ruangan' => $ruanganBaru,
-                        'riwayat_mutasi' => 'Mutasi dari '.($row->cabang_asal ?: '-').' ('.($row->ruangan_asal ?: '-').') ke '.$namaCabangTujuanFinal.' ('.$ruanganBaru.') ['.$row->nomor_pengajuan.']',
+                        'riwayat_mutasi' => 'Mutasi dari '.$cabangAsalNamaPindah.' ('.$ruanganAsalPindah.') ke '.$namaCabangTujuanFinal.' ('.$ruanganBaru.') ['.$row->nomor_pengajuan.']',
                         'tanggal_mutasi' => $tglAksi,
                         'status_berjalan' => DetailAset::tentukanTipeAsetOtomatis($namaItemAset, $ruanganBaru, $namaCabangTujuanFinal, $aset->kategori_id),
                     ];
@@ -869,6 +902,25 @@ class AdminPengajuanController extends Controller
                         $updateAset['penanggung_jawab'] = $row->penanggung_jawab_baru;
                     }
                     $aset->update($updateAset);
+
+                    DetailAset::catatRiwayatPerpindahan([
+                        'aset_id' => $aset->aset_id,
+                        'kode_aset' => $aset->kode_aset,
+                        'nama_aset' => $namaItemAset ?: '-',
+                        'kategori_id' => $aset->kategori_id,
+                        'kategori_nama' => $aset->kategori?->nama_kategori ?? ($row->kategori_nama ?? '-'),
+                        'cabang_asal_id' => $cabangAsalIdPindah,
+                        'cabang_asal' => $cabangAsalNamaPindah,
+                        'ruangan_asal' => $ruanganAsalPindah,
+                        'cabang_tujuan_id' => $targetCabangObj?->id ?? $aset->cabang_id,
+                        'cabang_tujuan' => $namaCabangTujuanFinal,
+                        'ruangan_tujuan' => $ruanganBaru,
+                        'penanggung_jawab' => (! empty($row->penanggung_jawab_baru) && $row->penanggung_jawab_baru !== '-') ? $row->penanggung_jawab_baru : ($row->pemohon ?: $aset->penanggung_jawab),
+                        'sumber' => 'Pengajuan Perpindahan',
+                        'nomor_referensi' => $row->nomor_pengajuan,
+                        'keterangan' => $updateAset['riwayat_mutasi'],
+                        'tanggal_perpindahan' => $tglAksi,
+                    ]);
                 } elseif ($jenis === 'peleburan') {
                     $aset->update([
                         'status_peleburan' => 'Dilebur ('.$row->nomor_pengajuan.')',
@@ -1089,6 +1141,38 @@ class AdminPengajuanController extends Controller
     }
 
     /**
+     * Cari baris DataStok yang terkait dengan sebuah pengajuan permintaan stok.
+     */
+    public static function cariDataStokUntukPermintaan(object $row): ?DataStok
+    {
+        if (! Schema::hasTable('data_stoks')) {
+            return null;
+        }
+        if (! empty($row->data_stok_id)) {
+            $stok = DataStok::find((int) $row->data_stok_id);
+            if ($stok) {
+                return $stok;
+            }
+        }
+        if (empty($row->aset_id) && ! empty($row->nama_aset) && $row->nama_aset !== '-') {
+            $namaLower = mb_strtolower(trim((string) $row->nama_aset), 'UTF-8');
+            $stok = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [$namaLower])->first();
+            if ($stok) {
+                return $stok;
+            }
+            // Fallback untuk nama lama sebelum normalisasi (Aqua/Cleo -> Air Mineral, Paku Packing -> Paku)
+            if (str_contains($namaLower, 'aqua') || str_contains($namaLower, 'cleo')) {
+                return DataStok::whereRaw("LOWER(TRIM(nama_barang)) = 'air mineral'")->first();
+            }
+            if ($namaLower === 'paku packing') {
+                return DataStok::whereRaw("LOWER(TRIM(nama_barang)) = 'paku'")->first();
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Kurangi jumlah DataStok sekali saja ketika pengajuan permintaan stok berstatus Disetujui/Selesai.
      * Admin dapat menentukan jumlah_disetujui berbeda dari unit_jumlah yang diminta user.
      */
@@ -1104,13 +1188,7 @@ class AdminPengajuanController extends Controller
             return null;
         }
 
-        $stokObj = null;
-        if (! empty($row->data_stok_id)) {
-            $stokObj = DataStok::find((int) $row->data_stok_id);
-        } elseif (empty($row->aset_id) && ! empty($row->nama_aset) && $row->nama_aset !== '-') {
-            $namaLower = mb_strtolower(trim((string) $row->nama_aset));
-            $stokObj = DataStok::whereRaw('LOWER(TRIM(nama_barang)) = ?', [$namaLower])->first();
-        }
+        $stokObj = self::cariDataStokUntukPermintaan($row);
 
         $qtyDiminta = max(1, (int) ($row->unit_jumlah ?? 1));
         $qtyDisetujui = $jumlahDisetujui !== null

@@ -33,12 +33,11 @@ class DataStokSeeder extends Seeder
             ['urutan' => 16, 'nama_barang' => 'Tali rafia',        'jumlah' => 1,    'satuan' => 'Ball',  'keterangan' => null],
             ['urutan' => 17, 'nama_barang' => 'Tinta Spidol',      'jumlah' => 12,   'satuan' => 'Botol', 'keterangan' => null],
             ['urutan' => 18, 'nama_barang' => 'Plastik Buah besar','jumlah' => 2,    'satuan' => 'Roll',  'keterangan' => null],
-            ['urutan' => 19, 'nama_barang' => 'Paku Packing',      'jumlah' => 3,    'satuan' => 'Kilo',  'keterangan' => null],
-            ['urutan' => 20, 'nama_barang' => 'Galon Cleo',        'jumlah' => 10,   'satuan' => 'Buah',  'keterangan' => null],
-            ['urutan' => 21, 'nama_barang' => 'Galon Aqua',        'jumlah' => 6,    'satuan' => 'Buah',  'keterangan' => null],
-            ['urutan' => 22, 'nama_barang' => 'Kayu Packing',      'jumlah' => 356,  'satuan' => 'Ikat',  'keterangan' => null],
-            ['urutan' => 23, 'nama_barang' => 'Kardus',            'jumlah' => 1,    'satuan' => 'Ikat',  'keterangan' => null],
-            ['urutan' => 24, 'nama_barang' => 'Pallet',            'jumlah' => 5,    'satuan' => 'Biji',  'keterangan' => null],
+            ['urutan' => 19, 'nama_barang' => 'Paku',              'jumlah' => 3,    'satuan' => 'Kilo',  'keterangan' => null],
+            ['urutan' => 20, 'nama_barang' => 'Air Mineral',       'jumlah' => 16,   'satuan' => 'Buah',  'keterangan' => null],
+            ['urutan' => 21, 'nama_barang' => 'Kayu Packing',      'jumlah' => 356,  'satuan' => 'Ikat',  'keterangan' => null],
+            ['urutan' => 22, 'nama_barang' => 'Kardus',            'jumlah' => 1,    'satuan' => 'Ikat',  'keterangan' => null],
+            ['urutan' => 23, 'nama_barang' => 'Pallet',            'jumlah' => 5,    'satuan' => 'Biji',  'keterangan' => null],
         ];
     }
 

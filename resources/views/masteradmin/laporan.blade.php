@@ -214,36 +214,161 @@
         }
 
         $dataLaporanDatabase['pengajuan'] = $ambilDariTabelTransaksi(['pengajuan_asets', 'pengajuans', 'pengajuan', 'permohonan_asets']);
-        $dataLaporanDatabase['perpindahan'] = $ambilDariTabelTransaksi(['pengajuan_asets'], 'perpindahan');
-        if (empty($dataLaporanDatabase['perpindahan'])) {
-            foreach ($semuaDetailAset as $idx => $da) {
-                $mutasiTxt = trim((string) ($da->riwayat_mutasi ?? ''));
-                if ($mutasiTxt !== '' && $mutasiTxt !== '-') {
-                    $tglMutasi = (!empty($da->tanggal_mutasi) && $da->tanggal_mutasi !== '-')
-                        ? substr(trim((string) $da->tanggal_mutasi), 0, 10)
-                        : ($da->updated_at ? $da->updated_at->format('Y-m-d') : '');
-                    $dataLaporanDatabase['perpindahan'][] = [
-                        'id'               => (string) ($da->aset_id ?? $da->id ?? ($idx + 1)),
-                        'kode_aset'        => (string) ($da->kode_aset ?? '-'),
-                        'nomor_seri'       => (string) ($da->nomor_seri ?? '-'),
-                        'nama_aset'        => (string) ($da->item->nama_aset ?? '-'),
-                        'kategori_id'      => (string) ($da->kategori_id ?? ''),
-                        'nama_kategori'    => (string) ($da->kategori->nama_kategori ?? '-'),
-                        'cabang_id'        => (string) ($da->cabang_id ?? ''),
-                        'nama_cabang'      => (string) ($da->cabang->nama_cabang ?? '-'),
-                        'ruangan'          => (string) ($da->Ruangan ?? $da->lokasi_saat_ini ?? '-'),
-                        'merk'             => (string) ($da->merk ?? '-'),
+
+        // Gabungkan SEMUA sumber perpindahan (riwayat_perpindahans + pengajuan perpindahan + pengajuan aset pilih_aset + DetailAset.riwayat_mutasi)
+        $barisPerpindahanGabung = [];
+        $kunciPerpindahanSeen = [];
+        $tambahBarisPerpindahan = function (array $baris, string $kunciDedup = '') use (&$barisPerpindahanGabung, &$kunciPerpindahanSeen): void {
+            $kunci = $kunciDedup !== ''
+                ? strtolower(trim($kunciDedup))
+                : strtolower(trim(($baris['kode_aset'] ?? '-') . '|' . ($baris['tanggal'] ?? '') . '|' . ($baris['ruangan'] ?? '-') . '|' . ($baris['status_aset'] ?? '-')));
+            if (isset($kunciPerpindahanSeen[$kunci])) {
+                return;
+            }
+            $kunciPerpindahanSeen[$kunci] = true;
+            $barisPerpindahanGabung[] = $baris;
+        };
+
+        // 1. Sumber utama: tabel riwayat_perpindahans (mencatat mutasi dari Edit Data Aset mis. Gudang -> HRD, Pengajuan Perpindahan, & Pengajuan Aset)
+        try {
+            \App\Models\DetailAset::pastikanTabelRiwayatPerpindahan();
+            if (\Illuminate\Support\Facades\Schema::hasTable('riwayat_perpindahans')) {
+                $rowsRiwayatPindah = \Illuminate\Support\Facades\DB::table('riwayat_perpindahans')
+                    ->orderByDesc('tanggal_perpindahan')
+                    ->orderByDesc('id')
+                    ->get();
+                foreach ($rowsRiwayatPindah as $idxRp => $rp) {
+                    $asetRef = !empty($rp->aset_id) ? ($petaDetailById[(int) $rp->aset_id] ?? null) : null;
+                    if (!$asetRef && !empty($rp->kode_aset) && $rp->kode_aset !== '-') {
+                        $asetRef = $petaDetailByKode[strtolower(trim((string) $rp->kode_aset))] ?? null;
+                    }
+                    $rAsal = trim((string) ($rp->ruangan_asal ?? '-')) ?: '-';
+                    $rTujuan = trim((string) ($rp->ruangan_tujuan ?? '-')) ?: '-';
+                    $cAsal = trim((string) ($rp->cabang_asal ?? '-')) ?: '-';
+                    $cTujuan = trim((string) ($rp->cabang_tujuan ?? $cAsal)) ?: $cAsal;
+                    $ruteRingkas = $rAsal . ' → ' . $rTujuan;
+                    $ketMutasi = trim((string) ($rp->keterangan ?? ''));
+                    if ($ketMutasi === '' || $ketMutasi === '-') {
+                        $ketMutasi = 'Perpindahan dari ' . $rAsal . ' (' . $cAsal . ') ke ' . $rTujuan . ' (' . $cTujuan . ')';
+                    }
+                    $tglRp = !empty($rp->tanggal_perpindahan)
+                        ? substr(trim((string) $rp->tanggal_perpindahan), 0, 10)
+                        : (!empty($rp->created_at) ? substr((string) $rp->created_at, 0, 10) : date('Y-m-d'));
+                    $noRef = trim((string) ($rp->nomor_referensi ?? ''));
+                    $kunciDedupRp = ($noRef !== '' && $noRef !== '-' && $noRef !== ($rp->kode_aset ?? ''))
+                        ? ('ref|' . $noRef . '|' . ($rp->kode_aset ?? '-'))
+                        : ('rp|' . ($rp->kode_aset ?? '-') . '|' . $tglRp . '|' . $rAsal . '|' . $rTujuan);
+                    $tambahBarisPerpindahan([
+                        'id'               => 'rp-' . ($rp->id ?? ($idxRp + 1)),
+                        'kode_aset'        => (string) ($rp->kode_aset ?: ($asetRef->kode_aset ?? '-')),
+                        'nomor_seri'       => (string) ($asetRef->nomor_seri ?? '-'),
+                        'nama_aset'        => (string) ($rp->nama_aset ?: ($asetRef->item->nama_aset ?? '-')),
+                        'kategori_id'      => (string) ($rp->kategori_id ?? ($asetRef->kategori_id ?? '')),
+                        'nama_kategori'    => (string) ($rp->kategori_nama ?: ($asetRef->kategori->nama_kategori ?? '-')),
+                        'cabang_id'        => (string) ($rp->cabang_tujuan_id ?? ($asetRef->cabang_id ?? '')),
+                        'nama_cabang'      => $cTujuan,
+                        'ruangan'          => $ruteRingkas,
+                        'merk'             => (string) ($asetRef->merk ?? '-'),
                         'unit'             => 1,
-                        'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
-                        'status_aset'      => $mutasiTxt,
-                        'harga_beli'       => (float) ($da->harga_beli ?? 0),
-                        'kunci_nilai'      => $da->getKey(),
+                        'penanggung_jawab' => (string) ($rp->penanggung_jawab ?: ($asetRef->penanggung_jawab ?? '-')),
+                        'status_aset'      => $ketMutasi,
+                        'harga_beli'       => (float) ($asetRef->harga_beli ?? 0),
+                        'kunci_nilai'      => $asetRef ? $asetRef->getKey() : ('rp-' . ($rp->id ?? ($idxRp + 1))),
                         'biaya_terkait'    => 0,
-                        'tanggal'          => $tglMutasi,
-                    ];
+                        'tanggal'          => $tglRp,
+                    ], $kunciDedupRp);
                 }
             }
+        } catch (\Throwable $e) {
         }
+
+        // 2. Pengajuan Perpindahan & Pengajuan Aset (unit diberikan ke cabang) yang belum ada di riwayat_perpindahans
+        foreach ($ambilDariTabelTransaksi(['pengajuan_asets'], 'perpindahan') as $rowPindah) {
+            $tambahBarisPerpindahan($rowPindah, 'pgj|' . ($rowPindah['id'] ?? '') . '|' . ($rowPindah['kode_aset'] ?? '-'));
+        }
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('pengajuan_asets') && \Illuminate\Support\Facades\Schema::hasColumn('pengajuan_asets', 'keputusan_aset')) {
+                $rowsPilihAset = \Illuminate\Support\Facades\DB::table('pengajuan_asets')
+                    ->where('jenis', 'lainnya_aset')
+                    ->where('keputusan_aset', 'pilih_aset')
+                    ->whereIn('status', ['Disetujui', 'Selesai'])
+                    ->orderByDesc('id')
+                    ->get();
+                foreach ($rowsPilihAset as $rpa) {
+                    $asetRef = !empty($rpa->aset_id) ? ($petaDetailById[(int) $rpa->aset_id] ?? null) : null;
+                    $tglPa = !empty($rpa->tanggal_pengajuan) ? substr((string) $rpa->tanggal_pengajuan, 0, 10) : substr((string) ($rpa->updated_at ?? date('Y-m-d')), 0, 10);
+                    $noPgj = trim((string) ($rpa->nomor_pengajuan ?? ''));
+                    $tambahBarisPerpindahan([
+                        'id'               => 'pja-' . $rpa->id,
+                        'kode_aset'        => (string) ($rpa->kode_aset ?: ($asetRef->kode_aset ?? '-')),
+                        'nomor_seri'       => (string) ($asetRef->nomor_seri ?? '-'),
+                        'nama_aset'        => (string) ($rpa->nama_aset ?: ($asetRef->item->nama_aset ?? '-')),
+                        'kategori_id'      => (string) ($asetRef->kategori_id ?? ''),
+                        'nama_kategori'    => (string) ($rpa->kategori_nama ?: ($asetRef->kategori->nama_kategori ?? '-')),
+                        'cabang_id'        => (string) ($rpa->cabang_tujuan_id ?? ($asetRef->cabang_id ?? '')),
+                        'nama_cabang'      => (string) ($rpa->cabang_tujuan ?: ($asetRef->cabang->nama_cabang ?? '-')),
+                        'ruangan'          => 'Gudang → ' . (string) ($rpa->ruangan_tujuan ?: ($asetRef->Ruangan ?? '-')),
+                        'merk'             => (string) ($asetRef->merk ?? '-'),
+                        'unit'             => 1,
+                        'penanggung_jawab' => (string) ($rpa->pemohon ?: '-'),
+                        'status_aset'      => 'Diberikan ke ' . ($rpa->cabang_tujuan ?: '-') . ' (' . ($rpa->ruangan_tujuan ?: '-') . ') [' . $noPgj . ']',
+                        'harga_beli'       => (float) ($asetRef->harga_beli ?? 0),
+                        'kunci_nilai'      => $asetRef ? $asetRef->getKey() : ('pja-' . $rpa->id),
+                        'biaya_terkait'    => 0,
+                        'tanggal'          => $tglPa,
+                    ], $noPgj !== '' ? ('ref|' . $noPgj . '|' . ($rpa->kode_aset ?? '-')) : '');
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
+        // 3. Fallback DetailAset.riwayat_mutasi lama agar mutasi sebelum pembaruan tetap tampil
+        foreach ($semuaDetailAset as $idx => $da) {
+            $mutasiTxt = trim((string) ($da->riwayat_mutasi ?? ''));
+            if ($mutasiTxt !== '' && $mutasiTxt !== '-' && !str_starts_with(strtolower($mutasiTxt), 'pengadaan barang baru')) {
+                $tglMutasi = (!empty($da->tanggal_mutasi) && $da->tanggal_mutasi !== '-')
+                    ? substr(trim((string) $da->tanggal_mutasi), 0, 10)
+                    : ($da->updated_at ? $da->updated_at->format('Y-m-d') : '');
+                $sudahAdaKodeTgl = false;
+                foreach ($barisPerpindahanGabung as $existingPindah) {
+                    if (
+                        strcasecmp((string) ($existingPindah['kode_aset'] ?? ''), (string) ($da->kode_aset ?? '')) === 0
+                        && (
+                            ($existingPindah['tanggal'] ?? '') === $tglMutasi
+                            || strcasecmp((string) ($existingPindah['status_aset'] ?? ''), $mutasiTxt) === 0
+                        )
+                    ) {
+                        $sudahAdaKodeTgl = true;
+                        break;
+                    }
+                }
+                if ($sudahAdaKodeTgl) {
+                    continue;
+                }
+                $tambahBarisPerpindahan([
+                    'id'               => 'da-' . ($da->aset_id ?? $da->id ?? ($idx + 1)),
+                    'kode_aset'        => (string) ($da->kode_aset ?? '-'),
+                    'nomor_seri'       => (string) ($da->nomor_seri ?? '-'),
+                    'nama_aset'        => (string) ($da->item->nama_aset ?? '-'),
+                    'kategori_id'      => (string) ($da->kategori_id ?? ''),
+                    'nama_kategori'    => (string) ($da->kategori->nama_kategori ?? '-'),
+                    'cabang_id'        => (string) ($da->cabang_id ?? ''),
+                    'nama_cabang'      => (string) ($da->cabang->nama_cabang ?? '-'),
+                    'ruangan'          => (string) ($da->Ruangan ?? $da->lokasi_saat_ini ?? '-'),
+                    'merk'             => (string) ($da->merk ?? '-'),
+                    'unit'             => 1,
+                    'penanggung_jawab' => (string) ($da->penanggung_jawab ?: '-'),
+                    'status_aset'      => $mutasiTxt,
+                    'harga_beli'       => (float) ($da->harga_beli ?? 0),
+                    'kunci_nilai'      => $da->getKey(),
+                    'biaya_terkait'    => 0,
+                    'tanggal'          => $tglMutasi,
+                ]);
+            }
+        }
+
+        usort($barisPerpindahanGabung, fn ($a, $b) => strcmp((string) ($b['tanggal'] ?? ''), (string) ($a['tanggal'] ?? '')));
+        $dataLaporanDatabase['perpindahan'] = $barisPerpindahanGabung;
         if (empty($dataLaporanDatabase['pengajuan'])) {
             foreach ($semuaDetailAset as $idx => $da) {
                 $st = strtolower(trim((string) ($da->status_aset ?? '')));

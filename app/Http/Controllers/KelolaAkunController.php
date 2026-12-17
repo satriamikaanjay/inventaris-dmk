@@ -42,6 +42,7 @@ class KelolaAkunController extends Controller
     {
         $this->wajibMasterAdmin();
         $this->pastikanKolomCabangUser();
+        Cabang::pastikanHeadOfficeSelaras();
 
         $daftarCabang = Schema::hasTable('cabangs')
             ? Cabang::orderBy('nama_cabang')->get(['id', 'nama_cabang'])
